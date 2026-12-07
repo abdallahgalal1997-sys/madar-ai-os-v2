@@ -1,0 +1,101 @@
+name: madar
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      MADAR_BIND: "0.0.0.0"
+      MADAR_PORT: "8000"
+      MADAR_WEB_PUSH_PUBLIC_KEY: "${MADAR_WEB_PUSH_PUBLIC_KEY:-}"
+      MADAR_PUBLIC_ORIGIN: "https://${MADAR_DOMAIN:?Set MADAR_DOMAIN in .env}"
+      MADAR_DATABASE: "/var/lib/madar/${MADAR_DB_FILENAME:-madar.sqlite3}"
+    volumes:
+      - madar_data:/var/lib/madar
+    networks: [backend]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=3).read()"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  backup:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["python", "-m", "madar.backup_worker"]
+    environment:
+      MADAR_DATABASE: "/var/lib/madar/${MADAR_DB_FILENAME:-madar.sqlite3}"
+      MADAR_BACKUP_DIRECTORY: "/var/lib/madar-backups"
+      MADAR_BACKUP_INTERVAL_HOURS: "${MADAR_BACKUP_INTERVAL_HOURS:-24}"
+      MADAR_BACKUP_RETAIN: "${MADAR_BACKUP_RETAIN:-7}"
+    volumes:
+      - madar_data:/var/lib/madar
+      - madar_backups:/var/lib/madar-backups
+    network_mode: none
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "python", "-m", "madar.backup_worker", "--healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  push:
+    profiles: [push]
+    build: .
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    command: ["python", "-m", "madar.web_push", "worker"]
+    environment:
+      MADAR_DATABASE: "/var/lib/madar/${MADAR_DB_FILENAME:-madar.sqlite3}"
+      MADAR_WEB_PUSH_PUBLIC_KEY: "${MADAR_WEB_PUSH_PUBLIC_KEY:-}"
+      MADAR_WEB_PUSH_PRIVATE_KEY: "${MADAR_WEB_PUSH_PRIVATE_KEY:-}"
+      MADAR_WEB_PUSH_SUBJECT: "https://${MADAR_DOMAIN:?Set MADAR_DOMAIN in .env}"
+    volumes:
+      - madar_data:/var/lib/madar
+    networks: [edge]
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      MADAR_DOMAIN: "${MADAR_DOMAIN:?Set MADAR_DOMAIN in .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [edge, backend]
+
+networks:
+  edge:
+  backend:
+    internal: true
+
+volumes:
+  madar_data:
+  madar_backups:
+  caddy_data:
+  caddy_config:
