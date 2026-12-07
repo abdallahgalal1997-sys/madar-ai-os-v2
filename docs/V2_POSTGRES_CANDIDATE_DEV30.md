@@ -32,6 +32,12 @@ python -m madar.postgres_v2 import-synthetic backup.sqlite3 --synthetic
 
 The rehearsal first runs the existing SQLite finance, wallet, and inventory reconciliation. It then imports 87 mapped tables in one transaction and verifies a canonical row count and SHA-256 fingerprint for every table before committing. An identical retry checks the same fingerprints and succeeds without inserting duplicate rows. The command refuses reconciliation findings, populated tracking tables, unexpected source tables, and a target that contains different mapped data, sessions, tracking data, or tenant bindings. It omits login sessions and the Web Push credentials absent from the PostgreSQL history schema. PostgreSQL remains a candidate for this rehearsal. The application continues to use SQLite, and the 47/48 guards still apply to the legacy pilot.
 
+### Tracking archive
+
+For a fresh, disposable schema and a synthetic snapshot containing tracking history, add `--include-tracking`. This brings the transfer to 92 tables and keeps policies, site revisions, sessions and observations associated with their original company. Closed sessions retain their recorded end. Open sessions end just after the latest recorded observation so it remains visible with the exclusive end bound, capped at expiry. Empty sessions end at their start.
+
+Device identifiers remain as historical references. The import replaces credential hashes with inert markers, preserves prior revocations, and records `revoked_at=0` for devices retired by the archive. Any later operational cutover requires representatives to enroll devices again through the authenticated enrollment flow and start new sessions. The import requires default-deny RLS on all five archive tables and rejects grants to non-owners. Use a fresh target if it already holds a rehearsal with different table coverage or data.
+
 ## Historical Dev.30 evidence
 
 - Source/metadata tests: 5 passed; PostgreSQL test skipped locally. Targeted regression: 18 passed / 1 skipped (19 discovered). See `evidence/dev30-targeted.log`.

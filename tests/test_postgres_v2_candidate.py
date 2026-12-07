@@ -124,6 +124,77 @@ class CandidateSourceTests(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv('MADAR_TEST_POSTGRES_DSN'), 'Isolated PostgreSQL test DSN required')
 class CandidateImportTests(SalesFixture, unittest.TestCase):
+    def test_tracking_archive_retires_devices_without_cross_company_history(self):
+        from madar import postgres_storage as pg
+        from psycopg import errors, sql
+
+        self.seed()
+        snapshot = self.live.with_name('tracking-archive.sqlite3')
+        with closing(core.connect(self.live)) as db, core.write(db):
+            for company, customer, captured_at, ended_at in (
+                (self.a, self.customer_a, 1250, None), (self.b, self.customer_b, 1750, 1800),
+            ):
+                rep = core.new_user(db, {'email': f'{company}@example.test', 'password': 'synthetic-tracking-only'})
+                db.execute("INSERT INTO members VALUES (?,?,'rep')", (company, rep))
+                db.execute("INSERT INTO location_policies VALUES (?,1,'{}')", (company,))
+                db.execute("INSERT INTO location_devices VALUES (?,'same-device',?,'old-device-credential',?)",
+                           (company, rep, None if company == self.a else 1900))
+                db.execute("INSERT INTO tracking_sessions VALUES (?,'same-session',?,'same-device',1,1000,2000,?)",
+                           (company, rep, ended_at))
+                db.execute("""INSERT INTO location_events VALUES
+                    (?,'same-event','same-session',?,?,NULL,'point',30.1,31.2,4.5,0)""",
+                           (company, captured_at, captured_at + 5))
+                db.execute("""INSERT INTO customer_tracking_sites VALUES
+                    (?,?,'same-site',1,'Synthetic',30.1,31.2,1,?,1000,'test')""", (company, customer, rep))
+        operations.snapshot(self.live, snapshot)
+        before = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+
+        dsn = os.environ['MADAR_TEST_POSTGRES_DSN']
+        schema = 'madar_pilot_v2_' + uuid4().hex
+        role = 'madar_archive_login_' + uuid4().hex
+        def drop():
+            with closing(pg.connect(dsn, schema)) as db:
+                db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))
+                db.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(sql.Identifier(role)))
+        self.addCleanup(drop)
+        v2.initialize(dsn, schema)
+        with closing(pg.connect(dsn, schema)) as db:
+            db.execute('GRANT SELECT ON location_events TO PUBLIC')
+        with self.assertRaisesRegex(ValueError, 'default-deny'):
+            v2.import_synthetic(snapshot, dsn, schema, include_tracking=True)
+        with closing(pg.connect(dsn, schema)) as db:
+            self.assertEqual(0, pg.one(db, 'SELECT count(*) AS n FROM companies')['n'])
+            db.execute('REVOKE SELECT ON location_events FROM PUBLIC')
+
+        result = v2.import_synthetic(snapshot, dsn, schema, include_tracking=True)
+        self.assertTrue(result['tracking_archived'])
+        self.assertEqual(92, len(result['tables']))
+        self.assertNotIn('old-device-credential', json.dumps(result))
+        for table in legacy.FIELD_LOCATION_TABLES:
+            self.assertEqual(2, result['tables'][table]['rows'])
+        self.assertEqual('already_imported', v2.import_synthetic(
+            snapshot, dsn, schema, include_tracking=True)['status'])
+        self.assertEqual(before, hashlib.sha256(snapshot.read_bytes()).hexdigest())
+        with closing(pg.connect(dsn, schema)) as db:
+            self.assertEqual({self.a: 1251, self.b: 1800}, {
+                row['company']: row['ended_at'] for row in pg.rows(db, 'SELECT company,ended_at FROM tracking_sessions')})
+            self.assertEqual({self.a: 0, self.b: 1900}, {
+                row['company']: row['revoked_at'] for row in pg.rows(db, 'SELECT company,revoked_at FROM location_devices')})
+            self.assertEqual([{'credential_hash': 'archived:same-device'}],
+                             pg.rows(db, 'SELECT DISTINCT credential_hash FROM location_devices'))
+            self.assertEqual({self.a: 1250, self.b: 1750}, {
+                row['company']: row['captured_at'] for row in pg.rows(db, 'SELECT company,captured_at FROM location_events')})
+            db.execute(sql.SQL('CREATE ROLE {} NOLOGIN').format(sql.Identifier(role)))
+            db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(schema), sql.Identifier(role)))
+            db.execute(sql.SQL('SET ROLE {}').format(sql.Identifier(role)))
+            try:
+                with self.assertRaises(errors.InsufficientPrivilege):
+                    db.execute('SELECT latitude FROM location_events')
+                with self.assertRaises(errors.InsufficientPrivilege):
+                    db.execute("UPDATE tracking_sessions SET ended_at = NULL WHERE id='same-session'")
+            finally:
+                db.execute('RESET ROLE')
+
     def test_transactional_rehearsal_preserves_two_companies_and_drops_sessions(self):
         from madar import postgres_storage as pg
         from psycopg import sql

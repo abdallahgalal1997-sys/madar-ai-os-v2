@@ -310,6 +310,13 @@ class LocationTests(TestCase):
         with closing(core.connect(self.fx.database)) as db:
             record = db.execute('SELECT credential_hash FROM location_devices').fetchone()
             self.assertEqual(core.digest(self.headers['X-Madar-Device']), record[0])
+        old_device, old_headers = self.identity['device'], self.headers
+        replacement = self.start()
+        self.assertNotEqual(old_device, self.identity['device'])
+        new_event = self.point(replacement['started_at'])
+        self.clock += 500
+        self.push([new_event], expected=403, headers=old_headers)
+        self.assertEqual('accepted', self.push([new_event])['events'][0]['status'])
 
     def test_customer_sites_with_revision_overlap_and_scope(self):
         self.configure({'enabled': True})
