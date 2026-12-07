@@ -173,7 +173,8 @@ def require_no_unmapped_location(db):
         raise ValueError('Field location data is outside the PostgreSQL import pilot scope.')
 
 
-def import_tables(original, dsn, schema, *, tables, target_version, verify=None, max_target_version=None):
+def import_tables(original, dsn, schema, *, tables, target_version, verify=None, max_target_version=None,
+                  copy_tables=()):
     from madar import postgres_storage as postgres
 
     require_no_unmapped_location(original)
@@ -204,8 +205,15 @@ def import_tables(original, dsn, schema, *, tables, target_version, verify=None,
             columns = ','.join(table.columns)
             bind = ','.join(['%s']*len(table.columns))
             with target.cursor() as cursor:
-                cursor.executemany(f'INSERT INTO {table.name} ({columns}) VALUES ({bind})',
-                                   canonical_rows(original,table))
+                rows = canonical_rows(original, table)
+                if table.name in copy_tables:
+                    # A single statement checks self-referential keys after
+                    # all rows have arrived, regardless of identifier order.
+                    with cursor.copy(f'COPY {table.name} ({columns}) FROM STDIN') as copy:
+                        for row in rows:
+                            copy.write_row(row)
+                else:
+                    cursor.executemany(f'INSERT INTO {table.name} ({columns}) VALUES ({bind})', rows)
         if manifest(target,postgres=True,tables=tables) != expected:
             raise ValueError('Post-import verification found differences.')
         if verify is not None:

@@ -1,6 +1,6 @@
 """Opt-in V2 relational migration candidate and read-only schema-55 preflight.
 
-No runtime switch, tenant grants, row import, or production cutover is authorized.
+Also supports an isolated synthetic data rehearsal without switching the runtime.
 """
 import argparse
 import json
@@ -8,7 +8,7 @@ import os
 import re
 from contextlib import closing
 
-from madar import postgres_migration as legacy, storage
+from madar import postgres_migration as legacy, postgres_sales_migration as sales, storage
 from madar.migration_readiness import identifier
 from madar.postgres_migration import Table
 
@@ -35,6 +35,11 @@ TABLES = (
     Table('quotations', ('company','id','number','customer','product','actor','qty','unit_price','issued_date','valid_until','status','order_id','commercial_total'), ('company','id'), integers=('number','qty','unit_price','commercial_total'), dates=('issued_date','valid_until'), nullable=('valid_until','order_id','commercial_total')),
 )
 CANDIDATE_TABLES = frozenset(t.name for t in TABLES if t.name != 'quotations') | {'sessions'}
+# Replace the legacy quotation mapping in place so its new field is copied
+# without changing the established foreign-key order for the older tables.
+IMPORT_TABLES = tuple({t.name: t for t in (*sales.PUSH_HISTORY_TABLES, *TABLES)}.values())
+EXCLUDED_SOURCE = ('sessions', *legacy.FIELD_LOCATION_TABLES)
+EXCLUDED_TARGET = (*EXCLUDED_SOURCE, 'tenant_bindings')
 
 
 def require_schema(schema):
@@ -61,6 +66,28 @@ def preflight(source):
         return {'source_schema': SOURCE_VERSION, 'source_table_count': len(catalog),
                 'validated_tables': checked, 'sessions_excluded': True,
                 'operational_postgres_supported': False, 'import_performed': False}
+
+
+def import_synthetic(source, dsn, schema):
+    """Import a synthetic schema-55 snapshot into an isolated 031 candidate."""
+    require_schema(schema)
+    from madar import postgres_storage as pg
+
+    def verify_target(db):
+        db.execute('LOCK TABLE ' + ','.join(EXCLUDED_TARGET) + ' IN SHARE ROW EXCLUSIVE MODE')
+        if any(pg.one(db, f'SELECT 1 FROM {table} LIMIT 1') for table in EXCLUDED_TARGET):
+            raise ValueError('The rehearsal target contains sessions, tracking data or tenant bindings.')
+
+    with legacy.open_snapshot(source, IMPORT_TABLES, supported_versions=(SOURCE_VERSION,)) as db:
+        if set(source_catalog(db)) != {t.name for t in IMPORT_TABLES}.union(EXCLUDED_SOURCE):
+            raise ValueError('Unexpected tables in the schema-55 rehearsal source.')
+        try:
+            report = legacy.import_tables(db, dsn, schema, tables=IMPORT_TABLES,
+                                          target_version=TARGET_VERSION, verify=verify_target,
+                                          copy_tables=('sales_documents',))
+        except pg.DatabaseError as error:
+            raise ValueError(f'Candidate import failed ({pg.error_kind(error)}).') from None
+    return {**report, 'sessions_excluded': True, 'operational_postgres_supported': False}
 
 
 def initialize(dsn, schema):
@@ -141,17 +168,25 @@ def main():
     sub.add_parser('initialize')
     sub.add_parser('preflight').add_argument('source')
     sub.add_parser('compare').add_argument('source')
+    rehearsal = sub.add_parser('import-synthetic')
+    rehearsal.add_argument('source')
+    rehearsal.add_argument('--synthetic', action='store_true',
+                           help='Confirm this snapshot contains synthetic data only.')
     args = parser.parse_args()
+    if args.action == 'import-synthetic' and not args.synthetic:
+        rehearsal.error('--synthetic is required for a disposable rehearsal')
     dsn, schema = os.getenv('MADAR_POSTGRES_DSN'), os.getenv('MADAR_POSTGRES_SCHEMA')
     try:
         if args.action == 'initialize':
             result = {'target_schema': initialize(dsn, schema), 'operational_postgres_supported': False}
         elif args.action == 'preflight':
             result = preflight(args.source)
+        elif args.action == 'import-synthetic':
+            result = import_synthetic(args.source, dsn, schema)
         else:
             result = compare(args.source, dsn, schema)
     except (ImportError, OSError, ValueError, RuntimeError, storage.DatabaseError):
-        parser.exit(1, 'V2 preflight or candidate initialization failed; verify isolated configuration, schema and dependencies.\n')
+        parser.exit(1, 'V2 candidate operation failed; verify isolated configuration, schema and source.\n')
     print(json.dumps(result, indent=2, ensure_ascii=True))
 
 

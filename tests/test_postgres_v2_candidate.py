@@ -8,7 +8,8 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
-from madar import core, operations, postgres_migration as legacy, postgres_v2 as v2, storage
+from madar import core, financial_wallets, operations, postgres_migration as legacy, postgres_v2 as v2, quotations, storage
+from test_postgres_sales_migration import SalesFixture
 
 
 class CandidateSourceTests(unittest.TestCase):
@@ -74,6 +75,14 @@ class CandidateSourceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 v2.require_schema(schema)
 
+    def test_rehearsal_rejects_unmapped_tracking_before_connecting(self):
+        with closing(core.connect(self.live)) as db, core.write(db):
+            db.execute("INSERT INTO companies VALUES ('a','A')")
+            db.execute("INSERT INTO location_policies VALUES ('a',1,'{}')")
+        self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'Field location data is outside'):
+            v2.import_synthetic(self.backup, None, 'madar_pilot_v2_test')
+
     def test_candidate_covers_all_missing_table_names(self):
         migrations = Path(v2.__file__).with_name('postgres_migrations')
         previous = '\n'.join(p.read_text() for p in sorted(migrations.glob('0*.sql')) if p.name[:3] < '031')
@@ -101,6 +110,77 @@ class CandidateSourceTests(unittest.TestCase):
         self.assertTrue(diff['primary_key_differs'])
         self.assertEqual('money',diff['type_conversions'][0]['column'])
         self.assertFalse(result['operational_postgres_supported'])
+
+
+@unittest.skipUnless(os.getenv('MADAR_TEST_POSTGRES_DSN'), 'Isolated PostgreSQL test DSN required')
+class CandidateImportTests(SalesFixture, unittest.TestCase):
+    def test_transactional_rehearsal_preserves_two_companies_and_drops_sessions(self):
+        from madar import postgres_storage as pg
+        from psycopg import sql
+
+        self.seed()
+        snapshot = self.live.with_name('rehearsal.sqlite3')
+        with closing(core.connect(self.live)) as db, core.write(db):
+            owner = core.one(db, "SELECT id FROM users WHERE email='a@example.test'")
+            wallet = financial_wallets.create(db, self.a, owner, 'owner',
+                                              {'name': 'Rehearsal wallet', 'kind': 'bank'})['id']
+            financial_wallets.receive(db, self.a, owner, 'owner',
+                                      {'customer': self.customer_a, 'wallet': wallet, 'amount': 400})
+            quote = quotations.create(db, self.a, owner, 'owner', {
+                'customer': self.customer_a, 'product': self.product_a, 'qty': 2,
+            }, commercial_total=1800)['id']
+            db.execute("""INSERT INTO sales_documents(company,id,kind,number,customer,actor,source_quote)
+                          VALUES (?,?,?,?,?,?,?)""",
+                       (self.a, 'z-quote', 'quotations', 1, self.customer_a, owner['id'], None))
+            db.execute("""INSERT INTO sales_documents(company,id,kind,number,customer,actor,source_quote)
+                          VALUES (?,?,?,?,?,?,?)""",
+                       (self.a, 'a-order', 'orders', 1, self.customer_a, owner['id'], 'z-quote'))
+            db.execute("""INSERT INTO sales_document_lines(company,document,position,quote_id,list_price)
+                          VALUES (?,?,?,?,?)""", (self.a, 'z-quote', 1, quote, 950))
+            db.execute("""INSERT INTO sales_document_lines(company,document,position,order_id,list_price)
+                          VALUES (?,?,?,?,?)""", (self.a, 'a-order', 1, self.order, 950))
+            db.execute('INSERT INTO sessions VALUES (?,?,?)', ('synthetic-session', owner['id'], 9000))
+        operations.snapshot(self.live, snapshot)
+        before = hashlib.sha256(snapshot.read_bytes()).hexdigest()
+
+        dsn = os.environ['MADAR_TEST_POSTGRES_DSN']
+        schema = 'madar_pilot_v2_' + uuid4().hex
+        def drop():
+            with closing(pg.connect(dsn, schema)) as db:
+                db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))
+        self.addCleanup(drop)
+        v2.initialize(dsn, schema)
+        with closing(pg.connect(dsn, schema)) as db:
+            db.execute('ALTER TABLE financial_allocations ADD CONSTRAINT rehearsal_reject CHECK (amount < 400)')
+        with self.assertRaisesRegex(ValueError, 'Candidate import failed'):
+            v2.import_synthetic(snapshot, dsn, schema)
+        with closing(pg.connect(dsn, schema)) as db:
+            self.assertEqual(0, pg.one(db, 'SELECT count(*) AS n FROM companies')['n'])
+            self.assertEqual(0, pg.one(db, 'SELECT count(*) AS n FROM sales_documents')['n'])
+            db.execute('ALTER TABLE financial_allocations DROP CONSTRAINT rehearsal_reject')
+
+        result = v2.import_synthetic(snapshot, dsn, schema)
+        self.assertEqual('imported', result['status'])
+        self.assertEqual(87, len(result['tables']))
+        self.assertEqual(2, result['tables']['companies']['rows'])
+        self.assertNotIn('sessions', result['tables'])
+        self.assertNotIn('synthetic-session', json.dumps(result))
+        self.assertFalse(result['operational_postgres_supported'])
+        self.assertEqual('already_imported', v2.import_synthetic(snapshot, dsn, schema)['status'])
+        self.assertEqual(before, hashlib.sha256(snapshot.read_bytes()).hexdigest())
+        with closing(pg.connect(dsn, schema)) as db:
+            self.assertEqual(0, pg.one(db, 'SELECT count(*) AS n FROM sessions')['n'])
+            self.assertEqual(1800, pg.one(db, 'SELECT commercial_total FROM quotations')['commercial_total'])
+            self.assertEqual('z-quote', pg.one(db, "SELECT source_quote FROM sales_documents WHERE id='a-order'")['source_quote'])
+            self.assertEqual(400, pg.one(db, 'SELECT amount FROM financial_allocations WHERE company=%s AND destination=%s',
+                                         self.a, wallet)['amount'])
+            self.assertEqual([], pg.rows(db, 'SELECT id FROM financial_wallets WHERE company=%s', self.b))
+            self.assertEqual({self.a: 900, self.b: 300}, {
+                row['company']: row['balance'] for row in pg.rows(db,
+                    'SELECT company, sum(debit-credit) AS balance FROM sales_account_entries GROUP BY company')})
+            self.assertEqual({self.a: (18, 3), self.b: (11, 0)}, {
+                row['company']: (row['stock'], row['reserved']) for row in pg.rows(db,
+                    'SELECT company,stock,reserved FROM sales_stock_check')})
 
 
 @unittest.skipUnless(os.getenv('MADAR_TEST_POSTGRES_DSN'), 'Isolated PostgreSQL test DSN required')

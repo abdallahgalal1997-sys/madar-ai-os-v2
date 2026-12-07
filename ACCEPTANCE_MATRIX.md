@@ -8,7 +8,7 @@
 | 04 | Business engines | PARTIAL | Sales/receipts, ageing/wallet, selected-wallet refunds and bounded XLSX import targeted integration and browser bridge tests; commercial/financial/inventory complete acceptance pending. |
 | 05 | Field/mobile | PARTIAL | Signed debug APK built and tracking-core JVM checks passed. Physical-device, GPS, push and field workflow acceptance remain open. |
 | 06 | Universal master | PARTIAL | Safe access rollback tested; full builders, configuration and cross-company acceptance pending. |
-| 07 | PostgreSQL/infra | PARTIAL | PostgreSQL 17.12 live candidate upgrade and synthetic logical restore passed. Schema-55 data migration, operational parity and self-hosting acceptance remain open. See [V8 checklist](docs/FINAL_RELEASE_CHECKLIST.md). |
+| 07 | PostgreSQL/infra | PARTIAL | PostgreSQL 17.12 upgrade and transactional rehearsal of 87 schema-55 tables passed, including cross-cluster restore. Tracking migration, runtime parity and public self-hosting acceptance remain open. See [V8 checklist](docs/FINAL_RELEASE_CHECKLIST.md). |
 | 08 | Commercial certification | NOT ACCEPTED | Mandatory test gates and business approval remain open. |
 
 Production approval: **FALSE**. Neither Stable nor RC. No waiver of any mandatory gate.

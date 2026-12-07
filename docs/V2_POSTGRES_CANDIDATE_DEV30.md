@@ -22,7 +22,17 @@ python -m madar.postgres_v2 compare backup.sqlite3
 
 The initializer uses the existing transactional migration runner, accepts only dedicated V2 pilot schema names, and stops on invalid history. The live comparison reports table/column names, primary keys, nullability and storage-type conversions. It is metadata-only, not proof of relational constraints, business rules, data parity or security. PostgreSQL 031 deliberately remains outside existing operational pilot guards. The CLI always reports `operational_postgres_supported: false`.
 
-## Evidence and next step
+## V8 synthetic row transfer
+
+After initializing an empty, disposable schema at migration 031, run:
+
+```sh
+python -m madar.postgres_v2 import-synthetic backup.sqlite3 --synthetic
+```
+
+The rehearsal imports 87 mapped tables in one transaction and verifies a canonical row count and SHA-256 fingerprint for every table before committing. An identical retry checks the same fingerprints and succeeds without inserting duplicate rows. The command refuses populated tracking tables, unexpected source tables, and a target that contains different mapped data, sessions, tracking data, or tenant bindings. It omits login sessions and the Web Push credentials absent from the PostgreSQL history schema. PostgreSQL remains a candidate for this rehearsal. The application continues to use SQLite, and the 47/48 guards still apply to the legacy pilot.
+
+## Historical Dev.30 evidence
 
 - Source/metadata tests: 5 passed; PostgreSQL test skipped locally. Targeted regression: 18 passed / 1 skipped (19 discovered). See `evidence/dev30-targeted.log`.
 - New manual CI job `.github/workflows/postgres-v2-candidate.yml` provisions a disposable PostgreSQL 17 service and runs the candidate tests. It has not been triggered here. CI-only credentials are disposable placeholders, not deployed secrets.
