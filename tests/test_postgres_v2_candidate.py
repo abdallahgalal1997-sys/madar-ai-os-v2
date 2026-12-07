@@ -83,6 +83,16 @@ class CandidateSourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Field location data is outside'):
             v2.import_synthetic(self.backup, None, 'madar_pilot_v2_test')
 
+    def test_rehearsal_rejects_unreconciled_wallets_before_connecting(self):
+        with closing(core.connect(self.live)) as db, core.write(db):
+            db.execute("INSERT INTO companies VALUES ('a','A')")
+            db.execute("INSERT INTO users VALUES ('u','synthetic@example.test','hash',1)")
+            db.execute("""INSERT INTO financial_allocations(company,id,source,destination,amount,actor,reason)
+                          VALUES ('a','move','main','missing-wallet',100,'u','synthetic')""")
+        self.snapshot()
+        with self.assertRaisesRegex(ValueError, 'source finance and inventory reconciliation requires review'):
+            v2.import_synthetic(self.backup, None, 'madar_pilot_v2_test')
+
     def test_candidate_covers_all_missing_table_names(self):
         migrations = Path(v2.__file__).with_name('postgres_migrations')
         previous = '\n'.join(p.read_text() for p in sorted(migrations.glob('0*.sql')) if p.name[:3] < '031')
@@ -161,6 +171,7 @@ class CandidateImportTests(SalesFixture, unittest.TestCase):
 
         result = v2.import_synthetic(snapshot, dsn, schema)
         self.assertEqual('imported', result['status'])
+        self.assertEqual({'status': 'consistent', 'companies': 2}, result['source_reconciliation'])
         self.assertEqual(87, len(result['tables']))
         self.assertEqual(2, result['tables']['companies']['rows'])
         self.assertNotIn('sessions', result['tables'])

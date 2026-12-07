@@ -8,7 +8,7 @@ import os
 import re
 from contextlib import closing
 
-from madar import postgres_migration as legacy, postgres_sales_migration as sales, storage
+from madar import operational_preflight, postgres_migration as legacy, postgres_sales_migration as sales, storage
 from madar.migration_readiness import identifier
 from madar.postgres_migration import Table
 
@@ -81,13 +81,19 @@ def import_synthetic(source, dsn, schema):
     with legacy.open_snapshot(source, IMPORT_TABLES, supported_versions=(SOURCE_VERSION,)) as db:
         if set(source_catalog(db)) != {t.name for t in IMPORT_TABLES}.union(EXCLUDED_SOURCE):
             raise ValueError('Unexpected tables in the schema-55 rehearsal source.')
+        legacy.require_no_unmapped_location(db)
+        reconciliation = operational_preflight.snapshot_report(db)
+        if reconciliation['status'] != 'consistent':
+            raise ValueError('The source finance and inventory reconciliation requires review.')
         try:
             report = legacy.import_tables(db, dsn, schema, tables=IMPORT_TABLES,
                                           target_version=TARGET_VERSION, verify=verify_target,
                                           copy_tables=('sales_documents',))
         except pg.DatabaseError as error:
             raise ValueError(f'Candidate import failed ({pg.error_kind(error)}).') from None
-    return {**report, 'sessions_excluded': True, 'operational_postgres_supported': False}
+    return {**report, 'sessions_excluded': True, 'operational_postgres_supported': False,
+            'source_reconciliation': {'status': reconciliation['status'],
+                                      'companies': len(reconciliation['companies'])}}
 
 
 def initialize(dsn, schema):

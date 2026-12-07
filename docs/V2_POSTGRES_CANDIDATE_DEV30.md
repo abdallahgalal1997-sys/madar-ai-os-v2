@@ -30,7 +30,7 @@ After initializing an empty, disposable schema at migration 031, run:
 python -m madar.postgres_v2 import-synthetic backup.sqlite3 --synthetic
 ```
 
-The rehearsal imports 87 mapped tables in one transaction and verifies a canonical row count and SHA-256 fingerprint for every table before committing. An identical retry checks the same fingerprints and succeeds without inserting duplicate rows. The command refuses populated tracking tables, unexpected source tables, and a target that contains different mapped data, sessions, tracking data, or tenant bindings. It omits login sessions and the Web Push credentials absent from the PostgreSQL history schema. PostgreSQL remains a candidate for this rehearsal. The application continues to use SQLite, and the 47/48 guards still apply to the legacy pilot.
+The rehearsal first runs the existing SQLite finance, wallet, and inventory reconciliation. It then imports 87 mapped tables in one transaction and verifies a canonical row count and SHA-256 fingerprint for every table before committing. An identical retry checks the same fingerprints and succeeds without inserting duplicate rows. The command refuses reconciliation findings, populated tracking tables, unexpected source tables, and a target that contains different mapped data, sessions, tracking data, or tenant bindings. It omits login sessions and the Web Push credentials absent from the PostgreSQL history schema. PostgreSQL remains a candidate for this rehearsal. The application continues to use SQLite, and the 47/48 guards still apply to the legacy pilot.
 
 ## Historical Dev.30 evidence
 
