@@ -10,9 +10,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
     && install -m 0600 -o madar -g madar /dev/null /var/lib/madar-backups/.initialized
 COPY requirements-push.txt ./requirements-push.txt
 COPY requirements-excel.txt ./requirements-excel.txt
-RUN python -m pip install --no-cache-dir -r requirements-push.txt -r requirements-excel.txt
+RUN --mount=type=secret,id=pip_ca \
+    if [ -r /run/secrets/pip_ca ]; then export PIP_CERT=/run/secrets/pip_ca; fi; \
+    python -m pip install --no-cache-dir -r requirements-push.txt -r requirements-excel.txt
 COPY madar/ ./madar/
 COPY web/ ./web/
+RUN chmod -R a+rX madar web
 USER 10001:10001
 EXPOSE 8000
 CMD ["python", "-m", "madar.server"]

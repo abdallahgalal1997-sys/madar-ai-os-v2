@@ -1,3 +1,9 @@
+# V8 — قبول PostgreSQL المعزول
+
+- نقطة البداية `52164e5` (Dev.31). نجحت ترقية 030→031 على PostgreSQL 17.12 وفحوص الكتالوج وقيود العزل للمرشح. نجحت بروفة نسخ واسترجاع بيانات اصطناعية.
+- استُعيدت تغطية عقد الاستيراد التاريخي وشرائح البيع والمرتجعات والعزل باستخدام نسخ اختبار بالمخطط 47. تشغيل V2 مستمر على SQLite 55. راجع [قائمة القبول النهائية](docs/FINAL_RELEASE_CHECKLIST.md) للأدلة والبوابات المفتوحة.
+- بُني APK تصحيحي وتحقق توقيعه. نجح اختبار نواة التتبع على JVM، بينما بقي اعتماد الجهاز الفعلي معلقًا.
+
 # MADAR V2 — Dev.31 checkpoint
 
 - Authorized predecessor: Dev.30 commit `58089b2`. Reused existing worktree; no new baseline extraction. Current 0.120.0-dev.31; Phase 04 Business Engine Completion partial; SQLite schema 55 / 93 tables unchanged. Not Stable or RC.

@@ -6,7 +6,7 @@ from http.client import HTTPConnection
 from threading import Thread
 from uuid import uuid4
 
-from madar import core, operations, server
+from madar import core, server
 from test_postgres_sales_migration import SalesFixture
 
 
@@ -42,7 +42,7 @@ class PostgreSQLHTTPReadTests(SalesFixture, unittest.TestCase):
         capture = self.snapshot.with_name('http-backup.sqlite3')
         bundle = self.snapshot.with_name('pg-bundle')
         self.config = self.snapshot.with_name('pg-read.json')
-        operations.snapshot(self.live, capture)
+        self.capture_legacy_snapshot(capture)
         self.assertEqual(3, self.pg.initialize_sales_rls(source_dsn, self.schema))
         self.assertEqual('imported', postgres_sales_migration.apply_snapshot(capture, source_dsn, self.schema)['status'])
         self.assertEqual('backed_up', postgres_recovery.backup(source_dsn, self.schema, bundle)['status'])

@@ -29,10 +29,15 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-postgres.txt
-      - name: Candidate preflight and real migration 30 to 31
+      - name: Candidate migration and legacy storage regression
         run: |
           set -o pipefail
-          python -m unittest test_postgres_v2_candidate -v 2>&1 | tee postgres-v2-candidate.log
+          python -m unittest -v \
+            test_postgres_v2_candidate \
+            test_postgres_migration \
+            test_postgres_sales_migration \
+            test_postgres_tenant \
+            test_command_storage_contract 2>&1 | tee postgres-v2-candidate.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

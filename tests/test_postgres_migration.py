@@ -27,7 +27,10 @@ class SnapshotFixture:
         self.path = Path(temporary.name)
         self.live = self.path/'sqlite.sqlite3'
         self.source = self.path/'backup.sqlite3'
-        core.initialize(self.live)
+        # The legacy import contract accepts schema 47/48. Build the fixture
+        # from the real historical migrations so it exercises that contract.
+        storage.migrate(self.live, tuple(Path(core.__file__).with_name(name)
+                                         for name in core.MIGRATIONS[:47]))
         with closing(core.connect(self.live)) as db, core.write(db):
             db.executemany('INSERT INTO companies(id,name) VALUES (?,?)',
                            [('company-a','الشركة الأولى'),('Company-B','شركة ثانية')])

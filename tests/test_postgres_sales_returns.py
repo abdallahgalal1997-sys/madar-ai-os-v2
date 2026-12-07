@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, sales_returns, server
+from madar import core, postgres_sales_migration as sales, sales_returns, server
 from test_postgres_sales_migration import SalesFixture
 
 
@@ -31,7 +31,7 @@ class ReturnFixture(SalesFixture):
                                           lambda: sales_returns.advance(db, company, owner, identifier, 'receive', payload))
                     self.assertEqual('received', result['status'])
                 self.return_ids[company] = identifier
-        operations.snapshot(self.live, self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class ReturnSourceTests(ReturnFixture, unittest.TestCase):
