@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, server, treasury
+from madar import core, postgres_sales_migration as sales, server, treasury
 from test_postgres_customer_refunds import RefundFixture
 
 
@@ -41,7 +41,7 @@ class CustodyFixture(RefundFixture):
                 treasury.review_handover(db,company,owner,rejected,'rejected')
                 self.handover_ids[company] = approved,waiting,rejected
                 self.after[company] = core.customer_statement(db,company,owner,'owner',customer)
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class CustodySourceTests(CustodyFixture, unittest.TestCase):

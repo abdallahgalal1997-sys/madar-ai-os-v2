@@ -39,7 +39,7 @@ class CutoverFixture(push_fixture.PushFixture):
                 'supplier':self.suppliers[self.b],'product':self.quote_products[self.b],'qty':3,'unit_cost':100,
             })['id']
             supplier_accounts.invoice(db,self.b,self.owner_b,received,{'invoice_ref':'synthetic-cutover-b','amount':300})
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
     def cutover_plan(self):
         return sales.preflight(self.snapshot,include_push_history=True,fresh_sessions=True)

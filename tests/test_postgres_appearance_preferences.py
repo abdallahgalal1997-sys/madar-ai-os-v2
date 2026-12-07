@@ -23,11 +23,11 @@ class AppearanceFixture(notification_fixture.NotificationFixture):
                                                'font_size':'large','revision':1})
             appearance.update(db,self.owner_b,{**appearance.DEFAULT,'mode':'dark','font_size':'large'})
             appearance.update(db,self.master,{**appearance.DEFAULT,'light_theme':'cloud'})
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
         with closing(core.connect(self.live)) as db:
             self.old_token = self.login(db,'a@example.test')
             self.other_token = self.login(db,'b@example.test')
-        operations.snapshot(self.live,self.live_sessions)
+        self.capture_legacy_snapshot(self.live_sessions)
 
     @staticmethod
     def login(db, email):

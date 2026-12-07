@@ -34,12 +34,12 @@ class NotificationFixture(quotation_fixture.QuotationFixture):
                                                             'product':self.quote_products[company],'qty':1})
                 self.events[company] = [row['id'] for row in notifications.workspace(
                     db,company,owner,'owner','')['items'] if row['kind']=='order.created']
-        operations.snapshot(self.live,self.before_reads)
+        self.capture_legacy_snapshot(self.before_reads)
         with closing(core.connect(self.live)) as db,core.write(db):
             notifications.mark(db,self.a,self.owner_a,'owner',self.events[self.a][0])
             notifications.mark(db,self.a,self.accountant,'accountant',self.events[self.a][1])
             notifications.mark(db,self.b,self.owner_b,'owner',self.events[self.b][0])
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class NotificationSourceTests(NotificationFixture,unittest.TestCase):

@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import test_postgres_cash_receipt as cash
 import test_postgres_cutover_rehearsal as cutover
-from madar import core, operations, postgres_write, treasury
+from madar import core, postgres_write, treasury
 from madar import postgres_storage as pg, postgres_tenant as tenant
 
 
@@ -50,7 +50,7 @@ class CashRefundTests(cutover.CutoverFixture,unittest.TestCase):
 
     def test_partial_and_exact_refunds_match_sqlite_and_preserve_documents_and_stock(self):
         reference = self.snapshot.with_name('refund-sqlite-reference.sqlite3')
-        operations.snapshot(self.snapshot,reference)
+        self.copy_for_runtime(reference)
         other = self.pg_state(self.b,self.foreign_customer)
         paid = self.fund()
         before = self.manifest()['tables']

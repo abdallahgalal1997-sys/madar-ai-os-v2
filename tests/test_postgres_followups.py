@@ -48,7 +48,7 @@ class FollowupFixture(contacts_fixture.ContactsFixture):
             self.hidden = followups.create(db,self.a,self.owner_a,'owner',{
                 'customer':self.other_customer,'date':self.day.isoformat(),'reason':'general','note':'متابعة لمندوب مختلف',
             })['id']
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
     def plan(self,db,company,owner,rep,customers,day):
         added = [fieldwork.add_item(db,company,rep,{'customer':customer,'date':day.isoformat()})

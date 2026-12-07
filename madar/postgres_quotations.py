@@ -46,10 +46,13 @@ def metrics(db, company, *, postgres=False):
 
 
 def read_quotes(db, company, rep, *, customer=None, quote_id=None, limit=None):
+    # The legacy pilot predates commercial totals. Compare the SQLite null
+    # default explicitly so a newer amount still fails the parity check.
     total = 'q.qty::numeric*q.unit_price'
     mismatch = ORDER_MISMATCH.format(total=total)
     rows = list(db.execute(f"""
         SELECT q.id,q.number,q.customer,q.product,q.qty,q.unit_price,{total} AS total,
+               NULL::bigint AS commercial_total,
                q.issued_date,q.valid_until,q.status,q.order_id,c.name AS customer_name,p.name AS product_name,c.rep,
                (q.status='converted' AND ({mismatch})) AS broken_link
         FROM quotations q

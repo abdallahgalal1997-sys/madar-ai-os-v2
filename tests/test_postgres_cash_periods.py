@@ -9,7 +9,7 @@ from threading import Barrier, Event
 from time import monotonic
 from uuid import uuid4
 
-from madar import cash_counts, core, operations, postgres_sales_migration as sales, posting_periods, reports, treasury
+from madar import cash_counts, core, postgres_sales_migration as sales, posting_periods, reports, treasury
 from test_postgres_inventory_counts import InventoryCountFixture
 
 
@@ -55,7 +55,7 @@ class CashPeriodFixture(InventoryCountFixture):
             with self.assertRaises(core.Problem) as blocked:
                 core.post_journal(db,self.a,'cash_surplus',str(uuid4()),'CASH','CASH_SURPLUS',1)
             self.assertEqual('posting_period_closed',blocked.exception.code)
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class CashPeriodSourceTests(CashPeriodFixture,unittest.TestCase):

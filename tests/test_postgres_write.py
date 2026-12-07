@@ -11,7 +11,7 @@ from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
 import test_postgres_cutover_rehearsal as cutover
-from madar import core, operations, postgres_migration, postgres_write, stock_custody
+from madar import core, postgres_migration, postgres_write, stock_custody
 from madar import postgres_recovery as recovery, postgres_sales_migration as sales
 from madar import postgres_storage as pg, postgres_tenant as tenant
 
@@ -39,7 +39,7 @@ class AtomicWriteTests(cutover.CutoverFixture,unittest.TestCase):
             self.oversized = core.create_order(db,self.a,{'id':self.reps[self.a]},'rep',data)['id']
             data = {'customer':self.customers[self.b]['own'],'product':self.quote_products[self.b],'qty':1}
             self.physical = core.create_order(db,self.b,{'id':self.reps[self.b]},'rep',data)['id']
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
         self.before_source = self.digest()
         self.bundle = self.snapshot.with_name('atomic-write-bundle')
         self.assertEqual(29,pg.initialize_push_history(self.dsn,self.schema))
@@ -76,7 +76,7 @@ class AtomicWriteTests(cutover.CutoverFixture,unittest.TestCase):
 
     def sqlite_reference(self):
         path = self.snapshot.with_name('atomic-sqlite-reference.sqlite3')
-        operations.snapshot(self.snapshot,path)
+        self.copy_for_runtime(path)
         with closing(core.connect(path)) as db,core.write(db):
             expected = core.command(db,self.a,self.owner_a,self.key,f'/orders/{self.order}/approve',{},
                                     lambda:core.approve_order(db,self.a,self.owner_a,'owner',self.order))

@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, server, treasury
+from madar import core, postgres_sales_migration as sales, server, treasury
 from test_postgres_sales_returns import ReturnFixture
 
 
@@ -33,7 +33,7 @@ class RefundFixture(ReturnFixture):
                 replay = core.command(db, company, owner, key, 'customer-refund', payload, post)
                 self.assertEqual(first, replay)
                 self.refunds[company] = first['id']
-        operations.snapshot(self.live, self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class RefundSourceTests(RefundFixture, unittest.TestCase):

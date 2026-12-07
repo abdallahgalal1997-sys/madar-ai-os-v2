@@ -7,7 +7,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import test_postgres_appearance_preferences as appearance_fixture
-from madar import core, operations, postgres_migration, postgres_push_history, web_push
+from madar import core, postgres_migration, postgres_push_history, web_push
 from madar import postgres_recovery as recovery, postgres_sales_migration as sales
 from madar import postgres_storage as pg, postgres_tenant as tenant
 
@@ -33,7 +33,7 @@ class PushFixture(appearance_fixture.AppearanceFixture):
             db.execute("""INSERT INTO web_push_tests VALUES (?,?,?,?,?,?,?,?)""",
                        (self.devices[self.a],'test-a','synthetic-ack-a',self.now-20,self.now-10,1,'accepted',self.now-9))
             db.execute("""INSERT INTO web_push_worker VALUES (1,?,?)""",('synthetic-heartbeat-key',self.now))
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
     def register(self, db, company, actor, token, endpoint):
         with patch('madar.web_push.public_key',return_value=self.keys['p256dh']):
@@ -81,7 +81,7 @@ class PushSourceTests(PushFixture,unittest.TestCase):
 
     def test_offline_worker_restart_only_sends_pending_history_once(self):
         target = self.snapshot.with_name('continuous.sqlite3')
-        operations.snapshot(self.snapshot,target)
+        self.copy_for_runtime(target)
         observed = []
 
         def sender(device,event):
@@ -99,7 +99,7 @@ class PushSourceTests(PushFixture,unittest.TestCase):
 
     def test_fresh_subscription_after_sanitized_restore_sends_only_new_events(self):
         target = self.snapshot.with_name('fresh-subscriptions.sqlite3')
-        operations.snapshot(self.snapshot,target,restore=True)
+        self.copy_for_runtime(target, restore=True)
         with closing(core.connect(target)) as db:
             token = self.login(db,'a@example.test')
             with core.write(db):

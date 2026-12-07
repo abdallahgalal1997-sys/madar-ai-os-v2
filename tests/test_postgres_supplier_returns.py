@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, server, supplier_accounts, supplier_returns
+from madar import core, postgres_sales_migration as sales, server, supplier_accounts, supplier_returns
 from test_postgres_supplier_payments import SupplierPaymentFixture
 
 
@@ -33,7 +33,7 @@ class SupplierReturnFixture(SupplierPaymentFixture):
                     supplier_accounts.invoice(db,company,owner,self.unbilled[company],
                                               {'amount':100,'invoice_ref':'synthetic-after-return'})
                     self.later_payment = supplier_accounts.pay(db,company,owner,self.suppliers[company],{'amount':40})['id']
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class SupplierReturnSourceTests(SupplierReturnFixture,unittest.TestCase):

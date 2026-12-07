@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, expenses, operations, postgres_sales_migration as sales, server
+from madar import core, expenses, postgres_sales_migration as sales, server
 from test_postgres_cash_custody import CustodyFixture
 
 
@@ -42,7 +42,7 @@ class ExpenseFixture(CustodyFixture):
                 rejected = expenses.create(db,company,rep,'rep',{**data,'amount':2})['id']
                 expenses.review(db,company,owner,rejected,'rejected')
                 self.expense_ids[company] = (again[0]['id'],custody_id,waiting,rejected,category,root)
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class ExpenseSourceTests(ExpenseFixture,unittest.TestCase):

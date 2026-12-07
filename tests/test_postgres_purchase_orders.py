@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, purchase_documents, purchase_orders
+from madar import core, postgres_sales_migration as sales, purchase_documents, purchase_orders
 from madar import server, supplier_accounts
 from test_postgres_supplier_refunds import SupplierRefundFixture
 
@@ -50,7 +50,7 @@ class PurchaseOrderFixture(SupplierRefundFixture):
             })['id']
             purchase_documents.reschedule(db,self.b,owner_b,self.standalone,{'expected_on':'2030-04-21','revision':0})
             self.b_receipt = purchase_orders.receive(db,self.b,owner_b,self.standalone,{'qty':2,'unit_cost':10})['id']
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class PurchaseOrderSourceTests(PurchaseOrderFixture,unittest.TestCase):

@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, dispatch_overdue, operations, postgres_sales_migration as sales, server, stock_custody
+from madar import core, dispatch_overdue, postgres_sales_migration as sales, server, stock_custody
 from madar import stock_dispatch_incidents
 from test_postgres_stock_custody import StockCustodyFixture
 
@@ -53,7 +53,7 @@ class StockDispatchFixture(StockCustodyFixture):
                                                 'approve',{'qty':1,'reason':'Synthetic counted loss'})
                 self.pending_incident = stock_dispatch_incidents.create(
                     db,self.b,self.owner_b,'owner',self.ship_b,{'qty':1,'reason':'Synthetic pending incident'})['id']
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class DispatchSourceTests(StockDispatchFixture,unittest.TestCase):

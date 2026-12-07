@@ -12,7 +12,7 @@ from uuid import uuid4
 import test_postgres_cutover_rehearsal as cutover
 import test_postgres_return_write as main
 import test_postgres_write as atomic
-from madar import catalog, core, operations, postgres_write, sales_returns, stock_custody, treasury
+from madar import catalog, core, postgres_write, sales_returns, stock_custody, treasury
 from madar import postgres_recovery as recovery, postgres_sales_migration as migration
 from madar import postgres_storage as pg, postgres_tenant as tenant
 
@@ -48,7 +48,7 @@ class CustodyReturnTests(cutover.CutoverFixture,unittest.TestCase):
             })['id']
             core.approve_order(db,self.a,self.owner_a,'owner',self.order)
             self.assertEqual('invoiced',core.permitted_order(db,self.a,self.owner_a,'owner',self.order)['status'])
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
         self.before_source = self.digest()
         self.assertEqual(29,pg.initialize_push_history(self.dsn,self.schema))
         self.assertEqual('imported',migration.apply_snapshot(self.snapshot,self.dsn,self.schema,
@@ -97,7 +97,7 @@ class CustodyReturnTests(cutover.CutoverFixture,unittest.TestCase):
     def test_default_main_alternate_rep_and_all_damaged_match_sqlite(self):
         opening = self.state()
         path = self.snapshot.with_name('custody-return-reference.sqlite3')
-        operations.snapshot(self.snapshot,path)
+        self.copy_for_runtime(path)
         with closing(core.connect(path)) as db,core.write(db):
             self.assertEqual(opening,self.sqlite_state(db))
             db.execute('UPDATE products SET price=price+123 WHERE company=? AND id=?',(self.a,self.product))

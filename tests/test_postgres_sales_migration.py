@@ -73,6 +73,10 @@ class SalesFixture:
                                  source.execute(f'SELECT {fields} FROM {table}'))
         operations.snapshot(legacy, destination)
 
+    def copy_for_runtime(self, destination, *, restore=False):
+        operations.snapshot(self.snapshot, destination, restore=restore)
+        core.initialize(destination)
+
     def company(self, db, master, suffix, fulfillment):
         email = suffix+'@example.test'
         company = core.provision(db,{'id':master,'master':1},{'name':'synthetic-'+suffix,'email':email,

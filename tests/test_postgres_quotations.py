@@ -40,7 +40,7 @@ class QuotationFixture(location_fixture.LocationFixture):
                 if company==self.b:
                     core.advance_order(db,company,owner,'owner',self.orders[company],'cancel')
                 self.quotes[company] = {'issued':ready,'void':voided,'converted':original,'expired':expired}
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class QuotationSourceTests(QuotationFixture,unittest.TestCase):
@@ -52,7 +52,7 @@ class QuotationSourceTests(QuotationFixture,unittest.TestCase):
         result = sales.preflight(self.snapshot,include_quotations=True)
         self.assertEqual(8,result['tables']['quotations']['rows'])
         for company,owner in ((self.a,self.owner_a),(self.b,self.owner_b)):
-            with closing(core.connect(self.snapshot)) as db:
+            with closing(core.connect(self.live)) as db:
                 rows = quotations.workspace(db,company,owner,'owner')
                 self.assertEqual(self.quotes[company],{row['status']:row['id'] for row in rows})
                 order = core.permitted_order(db,company,owner,'owner',self.orders[company])
