@@ -1,0 +1,13 @@
+M	CHANGELOG.md
+M	README.md
+M	docs/AI_DEVELOPMENT_CONTEXT.md
+M	docs/DEVELOPMENT_STATE.md
+M	docs/FIELD_LOCATION.md
+M	docs/REQUIREMENTS_TRACEABILITY.md
+M	docs/ROADMAP.md
+A	docs/releases/0.120.0-dev.3/android-build.log
+A	docs/releases/0.120.0-dev.3/regression-tests.log
+M	madar/__init__.py
+M	madar/server.py
+A	madar/visit_intelligence.py
+M	tests/test_location.py

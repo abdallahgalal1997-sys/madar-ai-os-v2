@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: only approved plans counted, zero meter counts as location check, idle rep included
+ok 1 - only approved plans counted, zero meter counts as location check, idle rep included
+  ---
+  duration_ms: 2.180607
+  type: 'test'
+  ...
+# Subtest: rep scoped rows, no synthetic observations
+ok 2 - rep scoped rows, no synthetic observations
+  ---
+  duration_ms: 0.227437
+  type: 'test'
+  ...
+# Subtest: sum individual overrides, zero target preserved
+ok 3 - sum individual overrides, zero target preserved
+  ---
+  duration_ms: 0.397341
+  type: 'test'
+  ...
+# Subtest: owner dashboard loads on open, pages, and renders scoped analysis
+ok 4 - owner dashboard loads on open, pages, and renders scoped analysis
+  ---
+  duration_ms: 40.796871
+  type: 'test'
+  ...
+# Subtest: switching filters ignores a session analysis still in flight
+ok 5 - switching filters ignores a session analysis still in flight
+  ---
+  duration_ms: 5.061559
+  type: 'test'
+  ...
+# Subtest: route loads on demand and keeps segments separate across the date line
+ok 6 - route loads on demand and keeps segments separate across the date line
+  ---
+  duration_ms: 5.803751
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 135.640127

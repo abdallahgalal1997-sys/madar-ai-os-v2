@@ -1,0 +1,11 @@
+# Foundation 03C — Commercial engine, Dev.10
+
+SQLite only, development release. Backup the database before opening the new version. To roll back, use the untouched schema-49 backup; Dev.9 cannot open schema 50.
+
+Owner configures pack sizes and per-piece prices (standard falls back to the catalog, optional wholesale/retail prices) in product settings. Assign customer tier in Customer 360 > Overview. Configure maximum rep discount and bonus percentage in the products panel. Defaults: one piece per pack, standard price, no rep discount or bonus. Owner/accountant may apply discounts and bonus on paid lines. Server validates stale pack size and price, tenant scope, role limits, positive quantity, and availability within the existing transaction. Fixed document discount is allocated proportionally to paid line subtotals using integer cents; total must stay positive on each line. Quotes preserve agreed terms upon conversion. Stock/cost units are always pieces. A single line uses one sale unit, but the user can convert mixed quantities to pieces manually.
+
+Bonus policy (provisional, requires business approval): paid line plus bonus pieces of the same SKU; returns are valued proportionally across all delivered pieces. Full return reconciles rounding remainder; bonus-only documents, zero-valued lines, and explicit free-piece-only returns are NOT supported. Rejected partial returns may require a new return to reconcile the residual. Discounts are fixed amounts, not automated promo rules. Three price tiers only; no custom tier builder or time-bound pricing. Rep caps apply per line to the combined line + allocated document discount and bonus quantity. Changing the settings does not reprice prior quotes or invoices.
+
+Legacy line entries remain in journal and item/cost reports. Operational /reports groups unified invoices; other counts, delivery performance, customer feeds, and all PostgreSQL/migration parity paths remain to be audited. No production deployment or Android-device acceptance. Chromium preview uses HTTP proxy to actual SQLite-backed API. Existing live Fares data untouched.
+
+Run: PYTHONPATH=.:tests python -m unittest test_commercial test_sales_documents test_sales_batch. Additional targeted regressions: financial report, report pagination, quote conversion, return posting, sales margin, storage. Full regression suite not run.

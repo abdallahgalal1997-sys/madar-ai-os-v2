@@ -1,0 +1,61 @@
+test_altered_target_price_rolls_back_every_table (test_postgres_quotations.QuotationPostgreSQLTests.test_altered_target_price_rolls_back_every_table) ... ok
+test_concurrent_import_and_unique_conversion_reference (test_postgres_quotations.QuotationPostgreSQLTests.test_concurrent_import_and_unique_conversion_reference) ... ok
+test_restored_workspace_profile_print_and_single_conversion (test_postgres_quotations.QuotationPostgreSQLTests.test_restored_workspace_profile_print_and_single_conversion) ... 127.0.0.1 - - [04/Dec/2026 22:33:23] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "GET /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "GET /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/customers/424e2075-5ee8-41d2-b9dd-ca8b24e8aeca/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/8cbbf36c-1cf9-4aec-8d91-63c8de4e0dbf/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/b82968f3-f8be-4d03-81eb-76666eac0d6d/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/ef88318f-3c9e-46dc-b22a-2d1d19e766a4/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/46f22fe0-7050-4402-a2e1-02ea63dcfe60/print HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 22:33:23] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/customers/7f43dead-98af-4880-8c04-7f4e14f07191/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/46f22fe0-7050-4402-a2e1-02ea63dcfe60/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/dbed4704-16ff-45af-998c-9ddcb7b5ec25/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/3ffaa6e9-250e-4f30-9586-a9fb64574327/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/8f6aa75e-875a-4547-9d86-4bd101029d8f/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/customers/424e2075-5ee8-41d2-b9dd-ca8b24e8aeca/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/8cbbf36c-1cf9-4aec-8d91-63c8de4e0dbf/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/b82968f3-f8be-4d03-81eb-76666eac0d6d/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/ef88318f-3c9e-46dc-b22a-2d1d19e766a4/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/46f22fe0-7050-4402-a2e1-02ea63dcfe60/print HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/customers/424e2075-5ee8-41d2-b9dd-ca8b24e8aeca/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/8cbbf36c-1cf9-4aec-8d91-63c8de4e0dbf/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/b82968f3-f8be-4d03-81eb-76666eac0d6d/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/ef88318f-3c9e-46dc-b22a-2d1d19e766a4/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/46f22fe0-7050-4402-a2e1-02ea63dcfe60/print HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /api/v1/companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/customers/7f43dead-98af-4880-8c04-7f4e14f07191/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/46f22fe0-7050-4402-a2e1-02ea63dcfe60/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/dbed4704-16ff-45af-998c-9ddcb7b5ec25/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/3ffaa6e9-250e-4f30-9586-a9fb64574327/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/d079f0cc-8f32-4ebb-a4e8-82c763bfdd65/quotations/8f6aa75e-875a-4547-9d86-4bd101029d8f/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 401 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "GET /companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/print HTTP/1.1" 503 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/ef88318f-3c9e-46dc-b22a-2d1d19e766a4/convert HTTP/1.1" 409 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/convert HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/convert HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 22:33:24] "POST /api/v1/companies/13853b9b-78e1-45d9-b1d6-66aec61f97e0/quotations/1a2ba867-42a5-4db8-a2fe-e362e016669f/convert HTTP/1.1" 409 -
+ok
+test_tenant_scope_and_order_relationship (test_postgres_quotations.QuotationPostgreSQLTests.test_tenant_scope_and_order_relationship) ... ok
+test_upgrade_keeps_role_and_rejects_merge (test_postgres_quotations.QuotationPostgreSQLTests.test_upgrade_keeps_role_and_rejects_merge) ... ok
+test_old_scope_and_mismatched_quotation_order_fail_before_writing (test_postgres_quotations.QuotationSourceTests.test_old_scope_and_mismatched_quotation_order_fail_before_writing) ... ok
+test_statuses_and_original_prices_match_independently_of_the_clock (test_postgres_quotations.QuotationSourceTests.test_statuses_and_original_prices_match_independently_of_the_clock) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 8.617s
+
+OK

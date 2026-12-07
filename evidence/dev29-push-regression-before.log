@@ -1,0 +1,42 @@
+test_background_push_respects_new_read_restrictions (test_security_dev29.SecurityDev29Tests.test_background_push_respects_new_read_restrictions) ... 127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/members HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/members HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/members HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/customers HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/products HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/customers HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/products HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/push HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:06] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/push HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/push/test HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/orders HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/orders/5391e387-3216-46e8-b941-bd9f2d528adb/approve HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/orders HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "POST /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/orders/fbbe9bd2-348e-4e7b-ba9c-320d39cc34d3/approve HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "GET /api/v1/master/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/access HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "POST /api/v1/master/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "POST /api/v1/master/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "GET /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/notifications HTTP/1.1" 403 -
+127.0.0.1 - - [07/Dec/2026 00:17:07] "GET /api/v1/companies/a3b266d8-3ef8-4f56-b769-373a7047f96b/push/test/03541b03-e024-4a72-be0f-3365d137ceab HTTP/1.1" 403 -
+FAIL
+
+======================================================================
+FAIL: test_background_push_respects_new_read_restrictions (test_security_dev29.SecurityDev29Tests.test_background_push_respects_new_read_restrictions)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/madar-v2-workspace/dev28/tests/test_security_dev29.py", line 62, in test_background_push_respects_new_read_restrictions
+    self.assertEqual(1, web_push.deliver(db, send))
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 2
+
+----------------------------------------------------------------------
+Ran 1 test in 1.538s
+
+FAILED (failures=1)

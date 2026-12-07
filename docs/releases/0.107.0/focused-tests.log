@@ -1,0 +1,41 @@
+test_changed_location_row_rolls_back_full_import (test_postgres_location.LocationPostgreSQLTests.test_changed_location_row_rolls_back_full_import) ... ok
+test_concurrent_import_preserves_numeric_precision_and_historical_coordinates (test_postgres_location.LocationPostgreSQLTests.test_concurrent_import_preserves_numeric_precision_and_historical_coordinates) ... ok
+test_restored_fieldwork_and_profile_match_and_location_gate_keeps_old_anchor (test_postgres_location.LocationPostgreSQLTests.test_restored_fieldwork_and_profile_match_and_location_gate_keeps_old_anchor) ... 127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/fieldwork?week=2026-12-04 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/customers/7df1d946-c90b-4ee9-8e31-672626cc51d1/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/fieldwork HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/fieldwork?week=2026-12-04 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/customers/669957cb-54c8-4721-a047-4541b8f075e3/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/fieldwork HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/fieldwork?week=2026-12-04 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/customers/7df1d946-c90b-4ee9-8e31-672626cc51d1/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/fieldwork HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/fieldwork?week=2026-12-04 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/customers/7df1d946-c90b-4ee9-8e31-672626cc51d1/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/fieldwork HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/fieldwork?week=2026-12-04 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/customers/669957cb-54c8-4721-a047-4541b8f075e3/profile HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/fieldwork HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/customers/8b2b1662-17c7-443c-94cb-e08b0fff97b3/profile HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/fieldwork?week=2026-12-04 HTTP/1.1" 503 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "GET /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/customers/7df1d946-c90b-4ee9-8e31-672626cc51d1/profile HTTP/1.1" 503 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/visits HTTP/1.1" 400 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/visits HTTP/1.1" 409 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/companies/2004dca1-6865-4ebc-aedb-852f7231670c/visits HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 17:39:52] "POST /api/v1/companies/34abf91c-b2ac-4f13-80b2-68e4c6e83fc7/visits HTTP/1.1" 200 -
+ok
+test_tenant_can_read_distance_but_not_coordinates_or_accuracy (test_postgres_location.LocationPostgreSQLTests.test_tenant_can_read_distance_but_not_coordinates_or_accuracy) ... ok
+test_upgrade_keeps_bound_role_and_rejects_different_snapshot (test_postgres_location.LocationPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_different_snapshot) ... ok
+test_location_counts_and_policies_without_coordinates_in_dry_run (test_postgres_location.LocationSourceTests.test_location_counts_and_policies_without_coordinates_in_dry_run) ... ok
+test_refuses_old_scope_and_non_anchor_visit (test_postgres_location.LocationSourceTests.test_refuses_old_scope_and_non_anchor_visit) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 8.492s
+
+OK

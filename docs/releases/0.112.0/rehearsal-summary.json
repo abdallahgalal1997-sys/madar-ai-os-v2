@@ -1,0 +1,9 @@
+{
+  "companies": 2,
+  "excluded_sessions": 2,
+  "matched_http_responses": 12,
+  "matched_metric_groups_each": 38,
+  "populated_tables": 71,
+  "rows": 1115,
+  "tables": 71
+}

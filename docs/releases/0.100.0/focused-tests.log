@@ -1,0 +1,22 @@
+127.0.0.1:55486 - accepting connections
+127.0.0.1:55487 - accepting connections
+test_import_repeat_keeps_full_ledger_fingerprint (test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_import_repeat_keeps_full_ledger_fingerprint) ... ok
+test_incremental_upgrade_preserves_grants_and_never_merges (test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_incremental_upgrade_preserves_grants_and_never_merges) ... ok
+test_ledger_and_chart_tenant_isolation (test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_ledger_and_chart_tenant_isolation) ... ok
+test_ledger_projection_difference_rolls_back_all_tables (test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_ledger_projection_difference_rolls_back_all_tables) ... ok
+test_restore_matches_http_chart_ledger_and_trial_balance (test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_restore_matches_http_chart_ledger_and_trial_balance) ... 127.0.0.1 - - [04/Dec/2026 00:06:02] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:06:02] "GET /api/v1/companies/3313f7de-645f-4f2d-9ead-dfe53dc49f1b/chart-of-accounts HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:06:02] "GET /api/v1/companies/3313f7de-645f-4f2d-9ead-dfe53dc49f1b/trial-balance?from=2025-01-01&to=2028-01-01 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:06:02] "GET /api/v1/companies/3313f7de-645f-4f2d-9ead-dfe53dc49f1b/trial-balance?from=2026-12-02&to=2026-12-02 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:06:02] "GET /api/v1/companies/3313f7de-645f-4f2d-9ead-dfe53dc49f1b/account-ledger?account=AR&from=2025-01-01&to=2028-01-01 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:06:02] "GET /api/v1/companies/3313f7de-645f-4f2d-9ead-dfe53dc49f1b/account-ledger?account=CASH&page=2&from=2025-01-01&to=2028-01-01 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 00:06:02] "GET /api/v1/companies/df26d36b-f4d6-4bde-98ed-16db6a1d9f2e/chart-of-accounts HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 00:06:02] "GET /api/v1/companies/3313f7de-645f-4f2d-9ead-dfe53dc49f1b/trial-balance?from=2025-01-01&to=2028-01-01 HTTP/1.1" 503 -
+ok
+test_chart_names_and_reset_preserve_account_balances (test_postgres_finance_reports.FinanceReportSourceTests.test_chart_names_and_reset_preserve_account_balances) ... ok
+test_rejects_corrupted_rename_history_and_incomplete_slice (test_postgres_finance_reports.FinanceReportSourceTests.test_rejects_corrupted_rename_history_and_incomplete_slice) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 7.300s
+
+OK

@@ -1,0 +1,11 @@
+test_upgrade_catalog_and_constraints (test_postgres_v2_candidate.CandidateLiveTests.test_upgrade_catalog_and_constraints) ... skipped 'Isolated PostgreSQL test DSN required'
+test_candidate_covers_all_missing_table_names (test_postgres_v2_candidate.CandidateSourceTests.test_candidate_covers_all_missing_table_names) ... ok
+test_catalog_diff_reports_missing_columns_keys_and_type_conversion (test_postgres_v2_candidate.CandidateSourceTests.test_catalog_diff_reports_missing_columns_keys_and_type_conversion) ... ok
+test_invalid_timestamp_and_json_fail_closed (test_postgres_v2_candidate.CandidateSourceTests.test_invalid_timestamp_and_json_fail_closed) ... ok
+test_old_schema_and_live_database_refused (test_postgres_v2_candidate.CandidateSourceTests.test_old_schema_and_live_database_refused) ... ok
+test_schema55_preflight_and_private_data_not_exported (test_postgres_v2_candidate.CandidateSourceTests.test_schema55_preflight_and_private_data_not_exported) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.586s
+
+OK (skipped=1)

@@ -1,0 +1,15 @@
+127.0.0.1:55486 - accepting connections
+127.0.0.1:55487 - accepting connections
+test_014_upgrade_preserves_roles_and_refuses_merge (test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_014_upgrade_preserves_roles_and_refuses_merge) ... ok
+test_concurrent_import_and_reconciled_location_views (test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_concurrent_import_and_reconciled_location_views) ... ok
+test_mismatched_reconstructed_location_rolls_back (test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_mismatched_reconstructed_location_rolls_back) ... ok
+test_restore_completes_and_preserves_custody_locations (test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_restore_completes_and_preserves_custody_locations) ... ok
+test_tenant_scope_and_read_only_custody (test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_tenant_scope_and_read_only_custody) ... ok
+test_direct_issues_returns_and_unposted_requests_conserve_stock (test_postgres_stock_custody.StockCustodySourceTests.test_direct_issues_returns_and_unposted_requests_conserve_stock) ... ok
+test_rejects_inconsistent_review_or_historical_available_stock (test_postgres_stock_custody.StockCustodySourceTests.test_rejects_inconsistent_review_or_historical_available_stock) ... ok
+test_rejects_shipment_and_outside_scope (test_postgres_stock_custody.StockCustodySourceTests.test_rejects_shipment_and_outside_scope) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 5.701s
+
+OK

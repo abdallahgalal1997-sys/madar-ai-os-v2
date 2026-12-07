@@ -1,0 +1,11 @@
+✔ owner dashboard loads on open, pages, and renders scoped analysis (22.399503ms)
+✔ switching filters ignores a session analysis still in flight (3.044661ms)
+✔ route loads on demand and keeps segments separate across the date line (2.528123ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 106.272989

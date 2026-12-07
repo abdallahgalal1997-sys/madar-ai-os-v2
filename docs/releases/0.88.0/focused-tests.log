@@ -1,0 +1,16 @@
+test_005_upgrade_preserves_data_and_roles_and_refuses_merge (test_postgres_cash_custody.CustodyPostgreSQLTests.test_005_upgrade_preserves_data_and_roles_and_refuses_merge) ... ok
+test_company_roles_cannot_read_or_write_other_company_custody (test_postgres_cash_custody.CustodyPostgreSQLTests.test_company_roles_cannot_read_or_write_other_company_custody) ... ok
+test_concurrent_import_posts_one_custody_transfer_and_one_customer_receipt (test_postgres_cash_custody.CustodyPostgreSQLTests.test_concurrent_import_posts_one_custody_transfer_and_one_customer_receipt) ... ok
+test_restored_006_serves_one_receipt_and_no_handover_in_customer_statement (test_postgres_cash_custody.CustodyPostgreSQLTests.test_restored_006_serves_one_receipt_and_no_handover_in_customer_statement) ... 127.0.0.1 - - [03/Dec/2026 03:34:20] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:34:20] "GET /api/v1/companies/52fbba41-237c-4d76-a3b0-a6e79dfa8b53/customers/e41598c4-6bee-4e69-bba4-69567771023c/statement HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:34:20] "GET /api/v1/companies/601dd705-e803-47ed-8255-bf9aa871b722/customers/9915d9c7-0640-4d7c-8f0e-e146a0352bf7/statement HTTP/1.1" 404 -
+ok
+test_wrong_position_rolls_back_all_inserted_rows (test_postgres_cash_custody.CustodyPostgreSQLTests.test_wrong_position_rolls_back_all_inserted_rows) ... ok
+test_cross_company_review_and_incorrect_posting_are_rejected (test_postgres_cash_custody.CustodySourceTests.test_cross_company_review_and_incorrect_posting_are_rejected) ... ok
+test_custody_delivery_never_changes_customer_or_stock (test_postgres_cash_custody.CustodySourceTests.test_custody_delivery_never_changes_customer_or_stock) ... ok
+test_premature_handover_and_excess_pending_are_rejected (test_postgres_cash_custody.CustodySourceTests.test_premature_handover_and_excess_pending_are_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 3.858s
+
+OK

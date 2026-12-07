@@ -1,0 +1,13 @@
+test_altered_target_preference_rolls_back_all_rows (test_postgres_appearance_preferences.AppearancePostgreSQLTests.test_altered_target_preference_rolls_back_all_rows) ... ok
+test_fresh_sessions_import_and_repeat_verify_exact_fingerprints (test_postgres_appearance_preferences.AppearancePostgreSQLTests.test_fresh_sessions_import_and_repeat_verify_exact_fingerprints) ... ok
+test_restored_preferences_default_and_owner_only_access (test_postgres_appearance_preferences.AppearancePostgreSQLTests.test_restored_preferences_default_and_owner_only_access) ... ok
+test_upgrade_027_refuses_merge_and_keeps_read_bindings (test_postgres_appearance_preferences.AppearancePostgreSQLTests.test_upgrade_027_refuses_merge_and_keeps_read_bindings) ... ok
+test_fresh_login_is_explicit_and_reports_count_without_copying_credentials (test_postgres_appearance_preferences.AppearanceSourceTests.test_fresh_login_is_explicit_and_reports_count_without_copying_credentials) ... ok
+test_new_sqlite_runtime_accepts_fresh_login_and_preserves_membership (test_postgres_appearance_preferences.AppearanceSourceTests.test_new_sqlite_runtime_accepts_fresh_login_and_preserves_membership) ... ok
+test_plan_preserves_all_preferences_without_creating_default_rows (test_postgres_appearance_preferences.AppearanceSourceTests.test_plan_preserves_all_preferences_without_creating_default_rows) ... ok
+test_populated_push_stays_blocked_with_fresh_sessions (test_postgres_appearance_preferences.AppearanceSourceTests.test_populated_push_stays_blocked_with_fresh_sessions) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 7.453s
+
+OK

@@ -1,0 +1,16 @@
+test_008_upgrade_preserves_existing_data_and_grants_without_merge (test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_008_upgrade_preserves_existing_data_and_grants_without_merge) ... ok
+test_company_roles_cannot_access_other_payments_or_private_notes (test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_company_roles_cannot_access_other_payments_or_private_notes) ... ok
+test_concurrent_import_preserves_payments_and_payable_balances (test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_concurrent_import_preserves_payments_and_payable_balances) ... ok
+test_restored_009_matches_supplier_statement_and_unchanged_stock (test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_restored_009_matches_supplier_statement_and_unchanged_stock) ... 127.0.0.1 - - [03/Dec/2026 04:08:46] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 04:08:46] "GET /api/v1/companies/ad27e709-c237-4961-aae7-1d8febb3d649/products/c7e8c6c6-d666-4458-ba13-df38996a2851/inventory-ledger HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 04:08:46] "GET /api/v1/companies/ad27e709-c237-4961-aae7-1d8febb3d649/suppliers/e20db6a1-071c-4e82-9535-4d2569c5ade0/statement HTTP/1.1" 200 -
+ok
+test_wrong_historical_cash_projection_rolls_back_every_row (test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_wrong_historical_cash_projection_rolls_back_every_row) ... ok
+test_rejects_insufficient_historical_cash_and_wrong_journal_amount (test_postgres_supplier_payments.SupplierPaymentSourceTests.test_rejects_insufficient_historical_cash_and_wrong_journal_amount) ... ok
+test_rejects_payment_before_recognition_and_over_liability (test_postgres_supplier_payments.SupplierPaymentSourceTests.test_rejects_payment_before_recognition_and_over_liability) ... ok
+test_supplier_liability_and_cash_fall_without_stock_movement (test_postgres_supplier_payments.SupplierPaymentSourceTests.test_supplier_liability_and_cash_fall_without_stock_movement) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 4.573s
+
+OK
