@@ -1,0 +1,71 @@
+/* MADAR ORBIT candidate tokens. Standalone, not yet wired to production. */
+:root, [data-madar-theme="light"] {
+  --madar-color-surface: #FFFFFF;
+  --madar-color-canvas: #F3F5F1;
+  --madar-color-text: #172B28;
+  --madar-color-muted: #596C65;
+  --madar-color-border: #DCE5DE;
+  --madar-color-nav: #163831;
+  --madar-color-nav-text: #FFFFFF;
+  --madar-color-primary: #163831;
+  --madar-color-on-primary: #FFFFFF;
+  --madar-color-accent: #D8F580;
+  --madar-color-on-accent: #172B28;
+  --madar-color-success: #006C52;
+  --madar-color-success-surface: #E9F2E7;
+  --madar-color-warning: #97502C;
+  --madar-color-danger: #A42C3A;
+  --madar-color-focus: #006C52;
+  --madar-color-disabled: #697B73;
+  --madar-color-disabled-surface: #E3E9E3;
+  --madar-spacing-xs: 4px;
+  --madar-spacing-sm: 8px;
+  --madar-spacing-md: 12px;
+  --madar-spacing-lg: 16px;
+  --madar-spacing-xl: 24px;
+  --madar-spacing-2xl: 32px;
+  --madar-spacing-3xl: 48px;
+  --madar-radius-none: 0px;
+  --madar-radius-sm: 4px;
+  --madar-radius-md: 8px;
+  --madar-radius-lg: 12px;
+  --madar-radius-xl: 16px;
+  --madar-font-caption: 12px;
+  --madar-font-body: 14px;
+  --madar-font-label: 15px;
+  --madar-font-section: 20px;
+  --madar-font-title: 28px;
+  --madar-font-display: 36px;
+  --madar-weight-regular: 400;
+  --madar-weight-medium: 500;
+  --madar-weight-bold: 700;
+  --madar-font-family: Cairo, system-ui, sans-serif;
+  --madar-line-height: 1.6;
+  --madar-touch-target: 44px;
+  --madar-motion-fast: 120ms;
+  --madar-motion-normal: 180ms;
+  --madar-motion-panel: 240ms;
+}
+[data-madar-theme="dark"] {
+  --madar-color-surface: #172B28;
+  --madar-color-canvas: #101F1D;
+  --madar-color-text: #F1F5F0;
+  --madar-color-muted: #B2CBBE;
+  --madar-color-border: #38544B;
+  --madar-color-nav: #102722;
+  --madar-color-nav-text: #F1F5F0;
+  --madar-color-primary: #D8F580;
+  --madar-color-on-primary: #172B28;
+  --madar-color-accent: #D8F580;
+  --madar-color-on-accent: #172B28;
+  --madar-color-success: #8AD9B1;
+  --madar-color-success-surface: #25483A;
+  --madar-color-warning: #FFB48A;
+  --madar-color-danger: #FF9AA8;
+  --madar-color-focus: #D8F580;
+  --madar-color-disabled: #A1B1A9;
+  --madar-color-disabled-surface: #30463E;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --madar-motion-fast: 0ms; --madar-motion-normal: 0ms; --madar-motion-panel: 0ms; }
+}
