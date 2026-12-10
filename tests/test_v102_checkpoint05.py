@@ -30,6 +30,37 @@ class Checkpoint05Postgres(unittest.TestCase):
         return self.tx.advance_order_document(self.dsn,self.schema,'a',actor,document,key or str(uuid4()),action,data or {})
     def position(self):
         return self.read("SELECT stock,reserved FROM products WHERE company='a' AND id='p'")
+
+    def test_published_permissions_gate_combined_sale_and_idempotent_replay(self):
+        import json
+        from madar import master_access
+
+        config = master_access.defaults()
+        config['profiles']['limited'] = {'name':'Sales only','base':'rep','write':['sales']}
+        config['assignments']['rep'] = 'limited'
+        def publish(version):
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES ('a',%s,%s,'owner')",
+                           (version,json.dumps(config)))
+        publish(1)
+        data = {'customer':'c','lines':[{'product':'p','qty':1,'expected_unit_price':1000}],
+                'receipt_amount':100}
+        key = str(uuid4())
+        with self.assertRaises(core.Problem) as error:
+            self.order(key,data,'rep')
+        self.assertEqual('profile_write_denied',error.exception.code)
+        self.assertEqual(0,self.read('SELECT count(*) AS n FROM orders')['n'])
+        config['profiles']['limited']['write'].append('collections')
+        publish(2)
+        result = self.order(key,data,'rep')
+        self.assertEqual(result,self.order(key,data,'rep'))
+        config['profiles']['limited']['write'].remove('collections')
+        publish(3)
+        with self.assertRaises(core.Problem) as error:
+            self.order(key,data,'rep')
+        self.assertEqual('profile_write_denied',error.exception.code)
+        self.assertEqual(1,self.read('SELECT count(*) AS n FROM orders')['n'])
+        self.assertEqual(1,self.read('SELECT count(*) AS n FROM receipts')['n'])
     def test_approval_reserve_ship_deliver_receipt_replay(self):
         self.flow(1); doc=self.order(); ident=doc['id']
         self.assertEqual(doc['status'],'waiting'); self.assertEqual(self.position(),{'stock':3,'reserved':0})

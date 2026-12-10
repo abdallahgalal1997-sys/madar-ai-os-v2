@@ -4,9 +4,10 @@ No production/HTTP routing. Use a disposable migration-033 schema and test DSN.
 Conservative table locks preserve pilot source_sequence allocation and the stock
 view while porting the existing engines. They are not the final scaling strategy.
 """
+import json
 import os
 from contextlib import closing
-from madar import core, postgres_commercial, postgres_storage as pg, postgres_write, sales_returns
+from madar import core, master_access, postgres_commercial, postgres_storage as pg, postgres_write, sales_returns
 
 # Include stock ledger inputs, commercial settings, permissions, and journal.
 # A single fixed lock order for this adapter; legacy pilot writers may deadlock,
@@ -45,9 +46,11 @@ def _run(dsn, schema, company, actor, key, route, data, operation, *, customer_l
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
         _lock_runtime(db, schema)
         role = postgres_write._require_member(db, company, actor, *roles)
-        # Custom published permissions are not implemented by the pilot.
-        if pg.one(db,'SELECT version FROM access_releases WHERE company=%s LIMIT 1',company):
-            raise core.Problem(409,'postgres_custom_permissions_unsupported')
+        release = pg.one(db, '''SELECT version,config FROM access_releases
+                                WHERE company=%s ORDER BY version DESC LIMIT 1''',company)
+        if release:
+            release['config'] = json.loads(release['config'])
+            master_access.require_command(master_access.effective_release(release,actor,role),route,data)
         customer = customer_lookup(db, company) if customer_lookup else core.field(data,'customer')
         record = pg.one(db,'SELECT rep FROM customers WHERE company=%s AND id=%s',company,customer)
         if record is None or (role=='rep' and record['rep']!=actor):

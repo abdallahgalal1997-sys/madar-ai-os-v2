@@ -61,7 +61,11 @@ def publish(db,company,user,data):
     return state(db,company,user)
 
 def effective(db,company,user,role):
-    s=active(db,company); c=s['config']; key=c['assignments'].get(user['id']); p=c['profiles'].get(key) if key and role!='owner' else None
+    return effective_release(active(db,company),user['id'],role)
+
+
+def effective_release(s, actor, role):
+    c=s['config']; key=c['assignments'].get(actor); p=c['profiles'].get(key) if key and role!='owner' else None
     # An unexpected stale assignment never expands permissions.
     if key and role!='owner' and (not p or p['base']!=role):
         return {'version':s['version'],'modules':c['modules'],'profile':'Inactive profile','write':[],'read':[]}
@@ -105,7 +109,10 @@ def required_write_groups(action, data):
 
 
 def guard_command(db, company, user, role, action, data):
-    e = effective(db, company, user, role)
+    require_command(effective(db, company, user, role), action, data)
+
+
+def require_command(e, action, data):
     m = module_for(action)
     if m and not e['modules'][m]:
         raise core.Problem(403, 'module_disabled')
