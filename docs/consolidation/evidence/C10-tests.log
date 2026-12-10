@@ -1,0 +1,69 @@
+test_payload_cannot_select_customer_or_tenant_or_rate (test_v102_checkpoint10.GatewayContracts.test_payload_cannot_select_customer_or_tenant_or_rate) ... ok
+test_server_loopback_gate (test_v102_checkpoint10.GatewayContracts.test_server_loopback_gate) ... ok
+test_test_scope_and_customer_binding (test_v102_checkpoint10.GatewayContracts.test_test_scope_and_customer_binding) ... ok
+test_cookie_origin_and_command_forwarding (test_v102_checkpoint10.GatewayHTTP.test_cookie_origin_and_command_forwarding) ... 127.0.0.1 - - [10/Dec/2026 18:49:10] "GET /api/v1/blanca/account HTTP/1.1" 401 -
+127.0.0.1 - - [10/Dec/2026 18:49:10] "POST /api/v1/blanca/login HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:49:10] "POST /api/v1/blanca/login HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:49:10] "POST /api/v1/blanca/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:10] "POST /api/v1/blanca/checkout HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:10] "GET /api/v1/blanca/catalog?company=b HTTP/1.1" 400 -
+127.0.0.1 - - [10/Dec/2026 18:49:10] "POST /api/v1/blanca/logout HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:10] "GET /api/v1/blanca/account HTTP/1.1" 401 -
+ok
+test_default_closed_and_static_pages (test_v102_checkpoint10.GatewayHTTP.test_default_closed_and_static_pages) ... 127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /api/v1/blanca/catalog HTTP/1.1" 503 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /api/v1/blanca/account HTTP/1.1" 503 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /api/v1/blanca/management HTTP/1.1" 503 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /api/v1/blanca/affiliate HTTP/1.1" 503 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /api/v1/blanca/orders HTTP/1.1" 503 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "POST /api/v1/blanca/checkout HTTP/1.1" 503 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /blanca HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /blanca/affiliate HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /blanca/manage HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /blanca.js HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:11] "GET /blanca.css HTTP/1.1" 200 -
+ok
+test_affiliate_privacy_and_owner_policy (test_v102_checkpoint10.GatewayPostgres.test_affiliate_privacy_and_owner_policy) ... skipped 'isolated PostgreSQL test DSN required'
+test_store_order_visibility_and_owner_management (test_v102_checkpoint10.GatewayPostgres.test_store_order_visibility_and_owner_management) ... skipped 'isolated PostgreSQL test DSN required'
+test_attribution_requires_validated_source (test_v102_checkpoint06.OnlineContracts.test_attribution_requires_validated_source) ... ok
+test_fixed_bundle_exact_total_and_eligibility (test_v102_checkpoint06.OnlineContracts.test_fixed_bundle_exact_total_and_eligibility) ... ok
+test_no_customer_or_discount_in_body (test_v102_checkpoint06.OnlineContracts.test_no_customer_or_discount_in_body) ... ok
+test_offer_publication_validation (test_v102_checkpoint06.OnlineContracts.test_offer_publication_validation) ... ok
+test_online_price_not_internal_price (test_v102_checkpoint06.OnlineContracts.test_online_price_not_internal_price) ... ok
+test_projection_whitelist (test_v102_checkpoint06.OnlineContracts.test_projection_whitelist) ... ok
+test_publication_validation (test_v102_checkpoint06.OnlineContracts.test_publication_validation) ... ok
+test_unpublished_or_archived_hidden (test_v102_checkpoint06.OnlineContracts.test_unpublished_or_archived_hidden) ... ok
+test_bundle_published_and_allocated_in_document (test_v102_checkpoint06.OnlinePostgres.test_bundle_published_and_allocated_in_document) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_catalog_and_price_changes (test_v102_checkpoint06.OnlinePostgres.test_catalog_and_price_changes) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_checkout_and_cancellation (test_v102_checkpoint06.OnlinePostgres.test_checkout_and_cancellation) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_concurrent_staff_and_store (test_v102_checkpoint06.OnlinePostgres.test_concurrent_staff_and_store) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_delivery_uses_online_price_and_existing_journal (test_v102_checkpoint06.OnlinePostgres.test_delivery_uses_online_price_and_existing_journal) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_policy_and_authorization (test_v102_checkpoint06.OnlinePostgres.test_policy_and_authorization) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_commission_requires_delivery_and_collection (test_v102_checkpoint07.AffiliateContracts.test_commission_requires_delivery_and_collection) ... ok
+test_invalid_reconciliation (test_v102_checkpoint07.AffiliateContracts.test_invalid_reconciliation) ... ok
+test_rate_policy_requires_explicit_value (test_v102_checkpoint07.AffiliateContracts.test_rate_policy_requires_explicit_value) ... ok
+test_referral_format (test_v102_checkpoint07.AffiliateContracts.test_referral_format) ... ok
+test_return_and_full_return (test_v102_checkpoint07.AffiliateContracts.test_return_and_full_return) ... ok
+test_rounding_and_refund_hold (test_v102_checkpoint07.AffiliateContracts.test_rounding_and_refund_hold) ... ok
+test_activation_and_tenant_scope (test_v102_checkpoint07.AffiliatePostgres.test_activation_and_tenant_scope) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_collection_and_return (test_v102_checkpoint07.AffiliatePostgres.test_collection_and_return) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_payout_request_hold_and_reject (test_v102_checkpoint07.AffiliatePostgres.test_payout_request_hold_and_reject) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_snapshot_and_checkout_replay (test_v102_checkpoint07.AffiliatePostgres.test_snapshot_and_checkout_replay) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_unallocated_customer_receipt_does_not_earn (test_v102_checkpoint07.AffiliatePostgres.test_unallocated_customer_receipt_does_not_earn) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_static_assets (test_experience_assets.ExperienceAssets.test_static_assets) ... 127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/companies/1410eb4b-41d7-4d9b-b9df-195af7fc6c10/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/companies/1410eb4b-41d7-4d9b-b9df-195af7fc6c10/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "GET /?ui=command HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "GET /experiences.css HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:49:12] "GET /app.js HTTP/1.1" 200 -
+ok
+
+----------------------------------------------------------------------
+Ran 33 tests in 2.580s
+
+OK (skipped=13)

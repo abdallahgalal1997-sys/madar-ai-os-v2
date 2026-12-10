@@ -1,0 +1,54 @@
+test_integrated_migrate_repeat_restore_verify_and_application_scope (test_postgres_cutover_rehearsal.CutoverPostgreSQLTests.test_integrated_migrate_repeat_restore_verify_and_application_scope) ... 127.0.0.1 - - [04/Dec/2026 23:41:13] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/customers/ffa92f35-426e-46b3-8d4a-48ce84f699cb/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/products/0a32ba1f-6cfb-43e8-acd9-9baa200eb580/inventory-ledger?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/trial-balance?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/suppliers/cb7d3607-7334-4a6b-b374-825fd050447b/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/notifications?status=unread HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/stock-dispatch-incident-report.csv?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/customers/24a0ce86-b3fd-42d8-af6c-bc24bb73f26a/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/products/f55c4f25-6f38-4785-968f-f5a93d6eb070/inventory-ledger?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/trial-balance?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/suppliers/7901a0ed-887e-4ac4-b6aa-faf020a5e186/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/notifications?status=unread HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:13] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/stock-dispatch-incident-report.csv?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/customers/ffa92f35-426e-46b3-8d4a-48ce84f699cb/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/products/0a32ba1f-6cfb-43e8-acd9-9baa200eb580/inventory-ledger?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/trial-balance?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/suppliers/cb7d3607-7334-4a6b-b374-825fd050447b/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/notifications?status=unread HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/stock-dispatch-incident-report.csv?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/customers/24a0ce86-b3fd-42d8-af6c-bc24bb73f26a/statement HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/products/f55c4f25-6f38-4785-968f-f5a93d6eb070/inventory-ledger?from=2020-01-01&to=2035-12-31 HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/trial-balance?from=2020-01-01&to=2035-12-31 HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/suppliers/7901a0ed-887e-4ac4-b6aa-faf020a5e186/statement HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/notifications?status=unread HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/stock-dispatch-incident-report.csv?from=2020-01-01&to=2035-12-31 HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/customers/24a0ce86-b3fd-42d8-af6c-bc24bb73f26a/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/products/f55c4f25-6f38-4785-968f-f5a93d6eb070/inventory-ledger?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/trial-balance?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/suppliers/7901a0ed-887e-4ac4-b6aa-faf020a5e186/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/notifications?status=unread HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/stock-dispatch-incident-report.csv?from=2020-01-01&to=2035-12-31 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/customers/ffa92f35-426e-46b3-8d4a-48ce84f699cb/statement HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/products/0a32ba1f-6cfb-43e8-acd9-9baa200eb580/inventory-ledger?from=2020-01-01&to=2035-12-31 HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/trial-balance?from=2020-01-01&to=2035-12-31 HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/suppliers/cb7d3607-7334-4a6b-b374-825fd050447b/statement HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/notifications?status=unread HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/stock-dispatch-incident-report.csv?from=2020-01-01&to=2035-12-31 HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/customers/ffa92f35-426e-46b3-8d4a-48ce84f699cb/statement HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/trial-balance?from=2020-01-01&to=2035-12-31 HTTP/1.1" 403 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/60a65301-84aa-4d6a-8c9c-4141f3c863ee/stock-dispatch-incident-report.csv?from=2020-01-01&to=2035-12-31 HTTP/1.1" 403 -
+127.0.0.1 - - [04/Dec/2026 23:41:14] "GET /api/v1/companies/8ccd44dd-4d3e-43e4-8a19-3dc80e3962bd/customers/24a0ce86-b3fd-42d8-af6c-bc24bb73f26a/statement HTTP/1.1" 404 -
+CUTOVER_REHEARSAL {"companies": 2, "excluded_sessions": 2, "matched_http_responses": 12, "matched_metric_groups_each": 38, "populated_tables": 71, "rows": 1115, "tables": 71}
+ok
+test_read_only_verify_rejects_origin_and_drift (test_postgres_cutover_rehearsal.CutoverPostgreSQLTests.test_read_only_verify_rejects_origin_and_drift) ... ok
+test_one_snapshot_populates_all_mapped_tables_and_both_company_balances (test_postgres_cutover_rehearsal.CutoverSourceTests.test_one_snapshot_populates_all_mapped_tables_and_both_company_balances) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 7.240s
+
+OK

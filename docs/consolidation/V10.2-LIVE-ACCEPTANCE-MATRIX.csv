@@ -1,0 +1,16 @@
+id,scenario,status,evidence_or_gap
+1,Store order appears in MADAR,BLOCKED,PostgreSQL gateway fixture tests not executed; production gateway disabled
+2,Android order appears in web,BLOCKED,Native order write path and production API not complete
+3,Online price change appears in storefront,PARTIAL_LOCAL,C13 store browser fixture and public projection tests pass; actual price update on PostgreSQL skipped
+4,Inventory changes after sale,PARTIAL_LOCAL,C13 commercial and integrated SQLite sale/stock tests pass; live PostgreSQL unverified
+5,Concurrent orders cannot oversell,BLOCKED,PostgreSQL concurrency tests require staging clusters
+6,Field task delivers real phone notification,BLOCKED,Native FCM and physical device evidence absent
+7,Offline operation syncs on reconnect,PARTIAL_LOCAL,GPS queue JVM tests only; business offline writes incomplete
+8,Repeated collection cannot duplicate financial records,PARTIAL_LOCAL,C13 integrated SQLite replay and journal checks pass; PostgreSQL concurrency unverified
+9,Affiliate commission follows order lifecycle,PARTIAL_LOCAL,C13 commission contract tests pass; all real PostgreSQL affiliate tests skipped
+10,Return updates stock accounts commission,PARTIAL_LOCAL,C13 SQLite return and affiliate return calculator tests pass separately; combined PostgreSQL unverified
+11,Permission change reaches all clients,PARTIAL_LOCAL,C13 web and mobile HTTP permission and session tests pass; all live clients unverified
+12,Switch theme without changing operations,PARTIAL_LOCAL,C13 owner/rep/read-only Chromium tests pass for 4 shells; production visual matrix open
+13,Server restart preserves data,BLOCKED,No production runtime restart evidence
+14,Reconnect and recover missed events,PARTIAL_LOCAL,C13 local owner state recovery and HTTP tests pass; cross-client replay unverified
+15,Tenant isolation across all clients,PARTIAL_LOCAL,C13 SQLite HTTP tenant isolation and restricted UI tests pass; all live client and PostgreSQL isolation unverified

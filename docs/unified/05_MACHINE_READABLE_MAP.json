@@ -1,0 +1,3852 @@
+{
+  "version": "1.0",
+  "baseline": "Dev.27 candidate only; compare against actual repo before implementation",
+  "archives": [
+    {
+      "file": "MADAR-AI-OS-0.120.0-dev.27-V2.zip",
+      "sha256": "d726f50008204958df269e239afc679586c463b0a3cd082eee4c6ef045485774",
+      "file_count": 667
+    },
+    {
+      "file": "MADAR-AlFaris-5.1.3.zip",
+      "sha256": "f170e73df1b4b26601f219a1994e6ac9faea9645dcf341ebc59045d8ee57f22b",
+      "file_count": 468
+    },
+    {
+      "file": "Al-Faris-V2-v22-Source.zip",
+      "sha256": "ee538a148152c96af58b8b165075c02805177265c1af657697f0c81ec6e7b66b",
+      "file_count": 213
+    }
+  ],
+  "feature_count": 33,
+  "dev27_static_route_patterns": 156,
+  "legacy_route_files": 48,
+  "legacy_action_reference_rows": 168,
+  "features": [
+    {
+      "id": "F01",
+      "feature": "نظرة عامة ومقارنة الفترات",
+      "workspace": "الرئيسية",
+      "screen": "Executive Overview",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/business-intelligence [L550] | GET /api/v1/companies/([a-f0-9-]+)/reports [L554]",
+      "dev27_evidence": "business_intelligence.py; reports.py; web/app.js businessIntelligencePanel",
+      "legacy_reference": "5.1.3 lib/scoped-reports.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "owner/accountant/rep; rep own data; hide cost for rep; analytics toggle",
+      "acceptance": "compare totals, drilldown, date filters; reference margin not certified net profit",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F02",
+      "feature": "يومي والمهام",
+      "workspace": "الرئيسية",
+      "screen": "My Day",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | GET /api/v1/companies/([a-f0-9-]+)/today [L377] | GET /api/v1/companies/([a-f0-9-]+)/followups [L409] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641] | POST /api/v1/companies/([a-f0-9-]+)/followups/([a-f0-9-]+)/(complete|reschedule) [L670] | POST /api/v1/companies/([a-f0-9-]+)/followups [L719]",
+      "dev27_evidence": "today.py; followups.py; notifications.py",
+      "legacy_reference": "V22 lib/role-navigation.ts; app/v2-daily-tools.tsx",
+      "decision": "REUSE_API",
+      "permission_and_state": "scope by role and owner; notification target authorization",
+      "acceptance": "start task from today, no reselection, back restores state",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F03",
+      "feature": "ملف العميل",
+      "workspace": "العلاقات",
+      "screen": "Customer 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/profile [L337] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/statement [L344] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478]",
+      "dev27_evidence": "customer_profiles.py; customer_statements.py; web/app.js accountsPanel",
+      "legacy_reference": "5.1.3 lib/customer-profile.ts; customer-summary.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "permitted_customer; restricted read profiles; profile edit owner/accountant",
+      "acceptance": "same customer ID all tabs; direct link denies cross tenant",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F04",
+      "feature": "إنشاء عميل واستيراد",
+      "workspace": "العلاقات",
+      "screen": "Customer Directory",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/customers [L647] | POST /api/v1/companies/([a-f0-9-]+)/customers/import [L678]",
+      "dev27_evidence": "customer_profiles.py; core.py add_customer; workspace customers",
+      "legacy_reference": "V22 app/api/import/customers/route.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "owner for add/import; validation",
+      "acceptance": "duplicate handling based on API; preview import",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F05",
+      "feature": "تحصيل مستقل ورد مبلغ",
+      "workspace": "المالية",
+      "screen": "Customer 360 / Collections",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/(receipts|refunds|profile) [L844]",
+      "dev27_evidence": "treasury.py; financial_wallets.py; core.py receive",
+      "legacy_reference": "5.1.3 lib/engine.ts collection; V22 lib/collection-state.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "customer scope; refunds owner/accountant; collection guard separate from sales",
+      "acceptance": "decrease AR and correct wallet only; retry idempotent",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F06",
+      "feature": "تسعير العميل والصنف",
+      "workspace": "العلاقات",
+      "screen": "Customer 360 / Product 360",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/commercial-policy [L704] | POST /api/v1/companies/([a-f0-9-]+)/products/[a-f0-9-]+/commercial [L706] | POST /api/v1/companies/([a-f0-9-]+)/customers/[a-f0-9-]+/commercial [L708]",
+      "dev27_evidence": "commercial.py; workspace commercial_policy",
+      "legacy_reference": "5.1.3 lib/customer-pricing.ts",
+      "decision": "REUSE_API + GAP REVIEW",
+      "permission_and_state": "handler role; preserve historical pricing",
+      "acceptance": "price tier and pack rules from server; test per-customer exceptions before promising",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F07",
+      "feature": "طلب بيع موحد وعروض",
+      "workspace": "العمليات",
+      "screen": "Sales / Order 360",
+      "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | POST /api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void) [L672] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/orders [L710] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/quotations [L710] | POST /api/v1/companies/([a-f0-9-]+)/orders/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations [L714]",
+      "dev27_evidence": "sales_documents.py; sales_batch.py; quotations.py",
+      "legacy_reference": "V22 app/v2-invoice-editor.tsx; 5.1.3 app/invoice-entry.tsx",
+      "decision": "REUSE_API",
+      "permission_and_state": "scope role/customer/stock; separate receipt grant",
+      "acceptance": "multi-line document; totals server-authoritative; stock shortage rejection",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F08",
+      "feature": "حالات الطلب والتسليم",
+      "workspace": "العمليات",
+      "screen": "Order 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/history [L333] | GET /api/v1/companies/([a-f0-9-]+)/delivery-overview [L385] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+      "dev27_evidence": "core.py FULFILLMENT; sales_documents.py; web/app.js orderSearchPanel",
+      "legacy_reference": "V22 app/field-workspace.tsx",
+      "decision": "REUSE_API",
+      "permission_and_state": "state and role; approve owner/accountant; group branch special",
+      "acceptance": "correct transitions; order/receipt independent; version conflict",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F09",
+      "feature": "مرتجع مبيعات",
+      "workspace": "العمليات",
+      "screen": "Returns",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/(approve|reject|receive) [L652] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+      "dev27_evidence": "sales_returns.py",
+      "legacy_reference": "5.1.3 lib/workflow-action-registry.ts return.post@1",
+      "decision": "REUSE_API",
+      "permission_and_state": "owner/accountant review; order scope",
+      "acceptance": "remaining quantity; audit; no double credit",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F10",
+      "feature": "الزيارات والخطة الأسبوعية",
+      "workspace": "العمليات",
+      "screen": "Field / My Day",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/fieldwork [L424] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items/([a-f0-9-]+)/remove [L669] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items [L735] | POST /api/v1/companies/([a-f0-9-]+)/visits [L735]",
+      "dev27_evidence": "fieldwork.py; visit_location.py",
+      "legacy_reference": "5.1.3 lib/weekly-plan.ts; lib/visit.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "rep record/submit; owner/accountant review; location policy",
+      "acceptance": "planned vs actual, verify GPS, no out-of-scope visit",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F11",
+      "feature": "GPS ومسارات وتحليل الحركة",
+      "workspace": "العمليات",
+      "screen": "Field Map / Employee 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+      "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+      "legacy_reference": "5.1.3 lib/visit-radius.ts",
+      "decision": "REUSE_API + DEVICE GATE",
+      "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+      "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F12",
+      "feature": "النمو والمستهدفات والمناطق",
+      "workspace": "العمليات",
+      "screen": "Growth / Territory 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+      "dev27_evidence": "growth.py; performance.py",
+      "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+      "decision": "REUSE_API",
+      "permission_and_state": "handler role and ownership",
+      "acceptance": "conversion and targets derived from actual records",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F13",
+      "feature": "الكتالوج وتعديل الأصناف",
+      "workspace": "العمليات",
+      "screen": "Product 360",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/reference-cost [L661] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/settings [L673] | POST /api/v1/companies/([a-f0-9-]+)/product-categories [L698]",
+      "dev27_evidence": "catalog.py; inventory_valuation.py; workspace products",
+      "legacy_reference": "5.1.3 lib/product-packaging.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "owner for category/settings/reference cost",
+      "acceptance": "base units, cost visibility; preserve historical sales",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F14",
+      "feature": "المخزون وحركة الصنف والجرد",
+      "workspace": "العمليات",
+      "screen": "Inventory / Product 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L441] | GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-ledger [L445] | GET /api/v1/companies/([a-f0-9-]+)/inventory-valuation [L470] | GET /api/v1/companies/([a-f0-9-]+)/stock-reconciliation [L524] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts/([a-f0-9-]+)/(adjust|close) [L664] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L665]",
+      "dev27_evidence": "inventory_counts.py; inventory_ledger.py; inventory_valuation.py",
+      "legacy_reference": "V22 lib/role-navigation.ts warehouse",
+      "decision": "REUSE_API + GAP REVIEW",
+      "permission_and_state": "owner/accountant count; owner review; rep scoped custody",
+      "acceptance": "reconcile quantities; full multi-warehouse/damage gap per Dev27 docs",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F15",
+      "feature": "عهدة الأصناف والتحويلات",
+      "workspace": "العمليات",
+      "screen": "Stock Custody",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/stock-custody-counts [L431] | GET /api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts [L435] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents/([a-f0-9-]+) [L452] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents [L457] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+) [L462] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers [L466] | POST /api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts(?:/([a-f0-9-]+)/(adjust|close))? [L662] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents(?:/([a-f0-9-]+)/(approve|dismiss))? [L674] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/schedule [L675] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(receive|recover) [L676] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(approve|reject) [L677] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfer-settings [L680] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/batch [L682] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers [L684]",
+      "dev27_evidence": "stock_custody.py; stock_dispatch_incidents.py",
+      "legacy_reference": "5.1.3 lib/inventory-policy-service.ts",
+      "decision": "REUSE_API + GAP REVIEW",
+      "permission_and_state": "handler state, rep scope",
+      "acceptance": "transfer approve/receive/recover; incident review; unified transfers not presumed",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F16",
+      "feature": "الموردون وكشف الحساب",
+      "workspace": "العلاقات",
+      "screen": "Supplier 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/uninvoiced-receipts [L474] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478] | GET /api/v1/companies/([a-f0-9-]+)/supplier-balances [L482] | GET /api/v1/companies/([a-f0-9-]+)/procurement [L494] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+      "dev27_evidence": "supplier_accounts.py; procurement.py",
+      "legacy_reference": "5.1.3 lib/engine.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "procurement module and owner/accountant handlers",
+      "acceptance": "supplier statement and balances match; no cross tenant",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F17",
+      "feature": "الشراء والاستلام الجزئي",
+      "workspace": "العمليات",
+      "screen": "Procurement / Purchase 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/purchase-documents [L486] | GET /api/v1/companies/([a-f0-9-]+)/purchase-orders [L490] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule [L653] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel) [L654] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns [L656] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns [L657] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice [L658] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents [L758] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders [L761] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts [L786]",
+      "dev27_evidence": "purchase_documents.py; purchase_orders.py; procurement.py; supplier_returns.py",
+      "legacy_reference": "5.1.3 lib/engine.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "owner/accountant; procurement module",
+      "acceptance": "partial receipt; invoice/return limits; duplicate prevention",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F18",
+      "feature": "مدفوعات الموردين",
+      "workspace": "المالية",
+      "screen": "Supplier Accounts",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+      "dev27_evidence": "supplier_accounts.py; supplier_returns.py",
+      "legacy_reference": "5.1.3 lib/engine.ts",
+      "decision": "REUSE_API",
+      "permission_and_state": "owner/accountant; module gate",
+      "acceptance": "pay/refund, reconcile supplier balance",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F19",
+      "feature": "المحافظ والخزينة والعهدة",
+      "workspace": "المالية",
+      "screen": "Finance 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+      "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+      "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+      "decision": "REUSE_API + GAP REVIEW",
+      "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+      "acceptance": "cash vs company-direct payment; approval; balance checks",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F20",
+      "feature": "المصروفات",
+      "workspace": "المالية",
+      "screen": "Expenses",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/expenses/([a-f0-9-]+)/(approve|reject) [L667] | POST /api/v1/companies/([a-f0-9-]+)/expense-categories [L818] | POST /api/v1/companies/([a-f0-9-]+)/expenses [L821]",
+      "dev27_evidence": "expenses.py",
+      "legacy_reference": "5.1.3 lib/engine.ts expense_tree",
+      "decision": "REUSE_API",
+      "permission_and_state": "owner category; owner/accountant review",
+      "acceptance": "post and reverse only supported states",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F21",
+      "feature": "المحاسبة والتقارير المالية",
+      "workspace": "المالية",
+      "screen": "Accounting",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+      "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+      "legacy_reference": "5.1.3 lib/reports.ts",
+      "decision": "REUSE_API + GAP REVIEW",
+      "permission_and_state": "handler owner/accountant; close/reopen audit",
+      "acceptance": "trial balance equality; closed period protection; no inferred full financial statements",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F22",
+      "feature": "الفريق والأداء",
+      "workspace": "الإدارة",
+      "screen": "Employee 360",
+      "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/sales-teams [L748] | POST /api/v1/companies/([a-f0-9-]+)/sales-team-members [L748]",
+      "dev27_evidence": "teams.py; performance.py; workspace members",
+      "legacy_reference": "V22 lib/role-navigation.ts",
+      "decision": "COMPOSE_EXISTING",
+      "permission_and_state": "owner team editing; other roles scope; do not invent manager role",
+      "acceptance": "member links to authorized performance and custody",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F23",
+      "feature": "الإشعارات والتنبيهات",
+      "workspace": "الرئيسية",
+      "screen": "Attention Center",
+      "dev27_routes": "GET /push-readyz [L140] | GET /api/v1/companies/([a-f0-9-]+)/push/test/([a-f0-9-]{36}) [L351] | GET /api/v1/companies/([a-f0-9-]+)/push [L356] | GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | POST /api/v1/push-tests/([a-f0-9-]{36})/ack [L175] | POST /api/v1/companies/([a-f0-9-]+)/push [L635] | POST /api/v1/companies/([a-f0-9-]+)/push/test [L637] | POST /api/v1/companies/([a-f0-9-]+)/push/unsubscribe [L639] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641]",
+      "dev27_evidence": "notifications.py; web_push.py; push_tests.py",
+      "legacy_reference": "5.1.3 lib/push-server.ts",
+      "decision": "REUSE_API + DEVICE GATE",
+      "permission_and_state": "same tenant/user; push test access; native business push pending",
+      "acceptance": "read/unread, deep link and authorized destination",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F24",
+      "feature": "إدارة الشركات وإعدادات الواجهة",
+      "workspace": "الإدارة",
+      "screen": "Master Control",
+      "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/access [L268] | GET /api/v1/master/companies [L293] | GET /api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status) [L300] | GET /api/v1/master/companies/([a-f0-9-]+)/location-policy [L304] | GET /api/v1/master/companies/([a-f0-9-]+)/branding [L323] | GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish) [L574] | POST /api/v1/me/appearance [L577] | POST /api/v1/master/companies [L579] | POST /api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish) [L581] | POST /api/v1/master/companies/([a-f0-9-]+)/location-policy [L585] | POST /api/v1/master/companies/([a-f0-9-]+)/branding [L588] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/visit-location [L596] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+      "dev27_evidence": "master_workspace.py; master_access.py; branding.py; appearance.py",
+      "legacy_reference": "5.1.3 lib/ui-contract.ts; lib/access-contract.ts",
+      "decision": "REUSE_API + GAP REVIEW",
+      "permission_and_state": "master separate from tenant; draft/publish/version; restrict read/write",
+      "acceptance": "preview before publish; role limits; restore prior configuration",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F25",
+      "feature": "محرك الإجراءات السياقي",
+      "workspace": "مشترك",
+      "screen": "Unified Action Engine",
+      "dev27_routes": "",
+      "dev27_evidence": "master_access.py guard; core.command; web/app.js openSale",
+      "legacy_reference": "5.1.3 lib/workflow-action-registry.ts; workflow-action-service.ts",
+      "decision": "PORT_CONCEPT",
+      "permission_and_state": "no mapping of TS permission strings to Python without explicit tests",
+      "acceptance": "one click opens authorized action; confirm risky commits; server deny 403",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F26",
+      "feature": "البحث الشامل والمفضلة",
+      "workspace": "مشترك",
+      "screen": "Command Center",
+      "dev27_routes": "",
+      "dev27_evidence": "web/app.js search/order panels; workspace response",
+      "legacy_reference": "V22 app/api/search/route.ts; 5.1.3 app/workspace-command.tsx",
+      "decision": "COMPOSE_EXISTING + GAP REVIEW",
+      "permission_and_state": "search only authorized fetched data; server search gap review",
+      "acceptance": "same entity deep link; no cached unauthorized results",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F27",
+      "feature": "قائمة موافقات موحدة",
+      "workspace": "الرئيسية",
+      "screen": "Approval Center",
+      "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/(approve|reject|receive) [L652] | POST /api/v1/companies/([a-f0-9-]+)/expenses/([a-f0-9-]+)/(approve|reject) [L667] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668]",
+      "dev27_evidence": "treasury.py; sales_returns.py; expenses.py; fieldwork.py",
+      "legacy_reference": "V22 lib/role-navigation.ts; 5.1.3 workflow-queue-panel.tsx",
+      "decision": "COMPOSE_EXISTING",
+      "permission_and_state": "per-action exact role/state; no generic approve mutation",
+      "acceptance": "dedupe items and source IDs; no approval without server authorization",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F28",
+      "feature": "تخصيص مسارات وأتمتة متقدمة",
+      "workspace": "الإدارة",
+      "screen": "Flow / Automation Studio",
+      "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+      "dev27_evidence": "core.py workflow_details; followups.py; master_workspace.py",
+      "legacy_reference": "5.1.3 lib/flow-studio-model.ts; lib/automation-runtime.ts; lib/workflow-runtime.ts",
+      "decision": "PORT_CONCEPT + GAP REVIEW",
+      "permission_and_state": "master; whitelist allowed actions; draft/publish; automation not arbitrary code",
+      "acceptance": "simulate rules; version; replay safety; do not expose unsupported actions",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F29",
+      "feature": "تقسيم العملاء والعملاء المحتاجون اهتمام",
+      "workspace": "العلاقات",
+      "screen": "Customer Intelligence",
+      "dev27_routes": "",
+      "dev27_evidence": "business_intelligence.py customer dimension; followups.py",
+      "legacy_reference": "5.1.3 lib/customer-attention.ts; lib/customer-cohorts.ts",
+      "decision": "PORT_CONCEPT",
+      "permission_and_state": "customer scopes; server-side rules for full dataset",
+      "acceptance": "clear cohort definition; drilldown; no fabricated metrics",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F30",
+      "feature": "بحث جودة البيانات والدمج",
+      "workspace": "العلاقات",
+      "screen": "Data Quality",
+      "dev27_routes": "",
+      "dev27_evidence": "customer_profiles.py import_batch",
+      "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts dataQuality",
+      "decision": "GAP_REVIEW",
+      "permission_and_state": "owner/admin; no destructive merge without backend transaction",
+      "acceptance": "duplicate preview, audit, explicit merge approval if implemented",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F31",
+      "feature": "أوفلاين والمزامنة",
+      "workspace": "مشترك",
+      "screen": "Sync Center",
+      "dev27_routes": "",
+      "dev27_evidence": "web/sw.js; android source; docs/V2_ANDROID_DEV26.md",
+      "legacy_reference": "5.1.3 lib/offline.ts; lib/queue-dependencies.ts; lib/sync-monitor.ts",
+      "decision": "REUSE + PORT_CONCEPT",
+      "permission_and_state": "queue scoped to company/user; idempotency; no cross-session replay",
+      "acceptance": "offline/reconnect/retry conflict; real device gate",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F32",
+      "feature": "مصادقة الإدارة المتقدمة",
+      "workspace": "الإدارة",
+      "screen": "Access Studio",
+      "dev27_routes": "",
+      "dev27_evidence": "core.py identity; master_access.py",
+      "legacy_reference": "5.1.3 lib/platform-admin-mfa.ts; lib/admin-totp.ts",
+      "decision": "GAP_REVIEW",
+      "permission_and_state": "do not store secret in frontend; backend required if adopted",
+      "acceptance": "MFA enrollment/recovery/revoke tests; not claimed existing Dev27",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    },
+    {
+      "id": "F33",
+      "feature": "طباعة المستندات",
+      "workspace": "العمليات",
+      "screen": "Document Preview",
+      "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | GET /companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/print-with-receipts [L239] | GET /companies/([a-f0-9-]+)/(quotations|orders|returns|customers)/([a-f0-9-]+)/print [L248]",
+      "dev27_evidence": "print_documents.py; paper.py; sales_documents.py",
+      "legacy_reference": "5.1.3 lib/print-document.ts; V22 app/v2-document.tsx",
+      "decision": "REUSE_API",
+      "permission_and_state": "document ownership, tenant, handler guard",
+      "acceptance": "print authorized document, Arabic RTL, correct total",
+      "source_status": "static source evidence only; permissions not complete until contract tests"
+    }
+  ],
+  "dev27_routes": [
+    {
+      "method": "GET",
+      "route_source_pattern": "/healthz",
+      "workspace": "تشغيل داخلي",
+      "group": "health",
+      "permission_note": "not user navigation",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 137,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/push-readyz",
+      "workspace": "تشغيل داخلي",
+      "group": "health",
+      "permission_note": "not user navigation",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 140,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/readyz",
+      "workspace": "تشغيل داخلي",
+      "group": "health",
+      "permission_note": "not user navigation",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 148,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-dispatch-incident-report[.]csv",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 209,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/companies/([a-f0-9-]+)/logo",
+      "workspace": "مراجعة",
+      "group": "other",
+      "permission_note": "verify scope; no exposure by default",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 216,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print",
+      "workspace": "مراجعة",
+      "group": "other",
+      "permission_note": "verify scope; no exposure by default",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 232,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/print-with-receipts",
+      "workspace": "مراجعة",
+      "group": "other",
+      "permission_note": "verify scope; no exposure by default",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 239,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/companies/([a-f0-9-]+)/(quotations|orders|returns|customers)/([a-f0-9-]+)/print",
+      "workspace": "مراجعة",
+      "group": "other",
+      "permission_note": "verify scope; no exposure by default",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 248,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/access",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 268,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/restricted-view/([a-z]+)",
+      "workspace": "مراجعة",
+      "group": "other",
+      "permission_note": "verify scope; no exposure by default",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 278,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/me",
+      "workspace": "الإدارة",
+      "group": "session",
+      "permission_note": "session / authentication handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 285,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/master/companies",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 293,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status)",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 300,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/location-policy",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 304,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/location/sessions",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 307,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 311,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 315,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 319,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/branding",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 323,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/workflow",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 327,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/history",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 333,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/profile",
+      "workspace": "العلاقات",
+      "group": "customers",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 337,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/statement",
+      "workspace": "العلاقات",
+      "group": "customers",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 344,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/push/test/([a-f0-9-]{36})",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 351,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/push",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 356,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18})",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 361,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/notifications",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 369,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/today",
+      "workspace": "الرئيسية",
+      "group": "overview",
+      "permission_note": "analytics module guard for business-intelligence; handler scope",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 377,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/delivery-overview",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 385,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/delivery-performance",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 389,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/delivery-performance/orders",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 393,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/financial-wallets",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 397,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/finance-receivables",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 401,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/receivables",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 405,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/followups",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 409,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/field-performance",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 416,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/field-prospects",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 420,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/fieldwork",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 424,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-custody-counts",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 431,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 435,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 441,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-ledger",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 445,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents/([a-f0-9-]+)",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 452,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 457,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 462,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 466,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/inventory-valuation",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 470,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/uninvoiced-receipts",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 474,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 478,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/supplier-balances",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 482,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/purchase-documents",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 486,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/purchase-orders",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 490,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/procurement",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 494,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/item-report",
+      "workspace": "الرئيسية",
+      "group": "overview",
+      "permission_note": "analytics module guard for business-intelligence; handler scope",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 498,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/cash-counts",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 505,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/posting-period",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 509,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/chart-of-accounts",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 513,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/sales-margin",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 520,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-reconciliation",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 524,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/reconciliation",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 528,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/account-ledger",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 532,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/trial-balance",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 539,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-dispatch-incident-report",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "role + tenant + read profile; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 546,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/business-intelligence",
+      "workspace": "الرئيسية",
+      "group": "analytics",
+      "permission_note": "analytics module guard for business-intelligence; handler scope",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 550,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/reports",
+      "workspace": "الرئيسية",
+      "group": "overview",
+      "permission_note": "analytics module guard for business-intelligence; handler scope",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 554,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "GET",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)",
+      "workspace": "مراجعة",
+      "group": "other",
+      "permission_note": "verify scope; no exposure by default",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 558,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/login",
+      "workspace": "الإدارة",
+      "group": "session",
+      "permission_note": "session / authentication handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 165,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/logout",
+      "workspace": "الإدارة",
+      "group": "session",
+      "permission_note": "session / authentication handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 169,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/push-tests/([a-f0-9-]{36})/ack",
+      "workspace": "مراجعة",
+      "group": "other",
+      "permission_note": "verify scope; no exposure by default",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 175,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish)",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 574,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/me/appearance",
+      "workspace": "الإدارة",
+      "group": "session",
+      "permission_note": "session / authentication handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 577,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 579,
+      "kind": "literal",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish)",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 581,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/location-policy",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 585,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/branding",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 588,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/automatic-followups",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 592,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/visit-location",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 596,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish)",
+      "workspace": "الإدارة",
+      "group": "master",
+      "permission_note": "master access; handler verification",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 600,
+      "kind": "regex",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/location/devices",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 615,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 617,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/location/sessions",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 620,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events)",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 622,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 626,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen)",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 629,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40})",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 632,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/push",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "write-group candidate: notifications; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 635,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/push/test",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "write-group candidate: notifications; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 637,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/push/unsubscribe",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "write-group candidate: notifications; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 639,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read",
+      "workspace": "الرئيسية",
+      "group": "notifications",
+      "permission_note": "write-group candidate: notifications; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 641,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/members",
+      "workspace": "الإدارة",
+      "group": "settings",
+      "permission_note": "owner/handler scope; verify",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 647,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers",
+      "workspace": "العلاقات",
+      "group": "customers",
+      "permission_note": "write-group candidate: customers; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 647,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 647,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject)",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 651,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/(approve|reject|receive)",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 652,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 653,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel)",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 654,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 655,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 656,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 657,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 658,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 659,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 660,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/reference-cost",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 661,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts(?:/([a-f0-9-]+)/(adjust|close))?",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 662,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts/([a-f0-9-]+)/(adjust|close)",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 664,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 665,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close)",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 666,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/expenses/([a-f0-9-]+)/(approve|reject)",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 667,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise)",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 668,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/weekly-plan-items/([a-f0-9-]+)/remove",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "rep",
+      "source": "madar/server.py",
+      "line": 669,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/followups/([a-f0-9-]+)/(complete|reschedule)",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 670,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/missed-visit-followups/([a-f0-9-]+)/complete",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 671,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void)",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 672,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/settings",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 673,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents(?:/([a-f0-9-]+)/(approve|dismiss))?",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 674,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/schedule",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 675,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(receive|recover)",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 676,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(approve|reject)",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 677,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers/import",
+      "workspace": "العلاقات",
+      "group": "customers",
+      "permission_note": "write-group candidate: customers; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 678,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfer-settings",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 680,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers/batch",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 682,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/stock-transfers",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 684,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/product-categories",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 698,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/commercial-policy",
+      "workspace": "الإدارة",
+      "group": "settings",
+      "permission_note": "owner/handler scope; verify",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 704,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/products/[a-f0-9-]+/commercial",
+      "workspace": "العمليات",
+      "group": "inventory",
+      "permission_note": "write-group candidate: inventory; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 706,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers/[a-f0-9-]+/commercial",
+      "workspace": "العلاقات",
+      "group": "customers",
+      "permission_note": "write-group candidate: customers; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 708,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/sales-documents/orders",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 710,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/sales-documents/quotations",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 710,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/orders/batch",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 712,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/quotations/batch",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 712,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/quotations",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 714,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/followups",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 719,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/field-performance-policy",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 725,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/field-territories",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 727,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/field-targets",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 729,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/field-prospects",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 731,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 733,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/weekly-plan-items",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "rep",
+      "source": "madar/server.py",
+      "line": 735,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/visits",
+      "workspace": "العمليات",
+      "group": "field",
+      "permission_note": "write-group candidate: field; verify handler",
+      "role_literals_hint_not_allowlist": "rep",
+      "source": "madar/server.py",
+      "line": 735,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/sales-teams",
+      "workspace": "الإدارة",
+      "group": "settings",
+      "permission_note": "owner/handler scope; verify",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 748,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/sales-team-members",
+      "workspace": "الإدارة",
+      "group": "settings",
+      "permission_note": "owner/handler scope; verify",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 748,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/suppliers",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 752,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/purchase-documents",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 758,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/purchase-orders",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 761,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/supplier-receipts",
+      "workspace": "العمليات",
+      "group": "procurement",
+      "permission_note": "write-group candidate: procurement; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 786,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/financial-wallets",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 807,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 807,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "finance + collections guard; handler checks",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 807,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 807,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/cash-counts",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 812,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/expense-categories",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "owner",
+      "source": "madar/server.py",
+      "line": 818,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/expenses",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 821,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/handovers",
+      "workspace": "المالية",
+      "group": "finance",
+      "permission_note": "write-group candidate: finance; verify handler",
+      "role_literals_hint_not_allowlist": "rep",
+      "source": "madar/server.py",
+      "line": 829,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/orders",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 841,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/(receipts|refunds|profile)",
+      "workspace": "المالية",
+      "group": "mixed",
+      "permission_note": "receipts/refunds=collections; profile=customers; separate handler checks",
+      "role_literals_hint_not_allowlist": "accountant; owner",
+      "source": "madar/server.py",
+      "line": 844,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    },
+    {
+      "method": "POST",
+      "route_source_pattern": "/api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule)",
+      "workspace": "العمليات",
+      "group": "sales",
+      "permission_note": "write-group candidate: sales; verify handler",
+      "role_literals_hint_not_allowlist": "not resolved here",
+      "source": "madar/server.py",
+      "line": 856,
+      "kind": "action",
+      "status": "static evidence; not runtime verified"
+    }
+  ],
+  "legacy_routes": [
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/auth/route.ts",
+      "route": "/api/auth",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/backup/route.ts",
+      "route": "/api/backup",
+      "methods": "verify exports",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/command/route.ts",
+      "route": "/api/command",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/command-status/route.ts",
+      "route": "/api/command-status",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/export/route.ts",
+      "route": "/api/export",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/fresh-start/route.ts",
+      "route": "/api/fresh-start",
+      "methods": "verify exports",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/import/route.ts",
+      "route": "/api/import",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/launch-import/route.ts",
+      "route": "/api/launch-import",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/opening-replacement/route.ts",
+      "route": "/api/opening-replacement",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/operational-reset/route.ts",
+      "route": "/api/operational-reset",
+      "methods": "verify exports",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/actions/route.ts",
+      "route": "/api/platform/actions",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/admin/appearance/route.ts",
+      "route": "/api/platform/admin/appearance",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/admin/control/route.ts",
+      "route": "/api/platform/admin/control",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/admin/maintenance/route.ts",
+      "route": "/api/platform/admin/maintenance",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/admin/mfa/route.ts",
+      "route": "/api/platform/admin/mfa",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/admin/status/route.ts",
+      "route": "/api/platform/admin/status",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/admin/workflows/route.ts",
+      "route": "/api/platform/admin/workflows",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/automation/route.ts",
+      "route": "/api/platform/automation",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/control-bridge/route.ts",
+      "route": "/api/platform/control-bridge",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/foundation-bridge/route.ts",
+      "route": "/api/platform/foundation-bridge",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/runtime/route.ts",
+      "route": "/api/platform/runtime",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/tenant/route.ts",
+      "route": "/api/platform/tenant",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/platform/workflow-queue/route.ts",
+      "route": "/api/platform/workflow-queue",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/print/route.ts",
+      "route": "/api/print",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/push/admin/route.ts",
+      "route": "/api/push/admin",
+      "methods": "verify exports",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/push/route.ts",
+      "route": "/api/push",
+      "methods": "verify exports",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/setup/route.ts",
+      "route": "/api/setup",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/sync-log/route.ts",
+      "route": "/api/sync-log",
+      "methods": "POST|GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "path": "app/api/v4/route.ts",
+      "route": "/api/v4",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/activation/route.ts",
+      "route": "/api/activation",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/auth/login/route.ts",
+      "route": "/api/auth/login",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/auth/logout/route.ts",
+      "route": "/api/auth/logout",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/auth/session/route.ts",
+      "route": "/api/auth/session",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/company-setup/route.ts",
+      "route": "/api/company-setup",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/daily/route.ts",
+      "route": "/api/daily",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/daily/statement/route.ts",
+      "route": "/api/daily/statement",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/demo/route.ts",
+      "route": "/api/demo",
+      "methods": "POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/export/route.ts",
+      "route": "/api/export",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/field/route.ts",
+      "route": "/api/field",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/files/route.ts",
+      "route": "/api/files",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/import/customers/route.ts",
+      "route": "/api/import/customers",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/import/masters/route.ts",
+      "route": "/api/import/masters",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/os/route.ts",
+      "route": "/api/os",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/platform/route.ts",
+      "route": "/api/platform",
+      "methods": "GET|POST",
+      "status": "404 stub"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/preferences/route.ts",
+      "route": "/api/preferences",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/quotes/[id]/route.ts",
+      "route": "/api/quotes/[id]",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/search/route.ts",
+      "route": "/api/search",
+      "methods": "GET",
+      "status": "source declaration only"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "path": "app/api/ux/route.ts",
+      "route": "/api/ux",
+      "methods": "GET|POST",
+      "status": "source declaration only"
+    }
+  ],
+  "legacy_action_references": [
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "app/api/auth/route.ts",
+      "line": 5,
+      "action": "logout",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "app/api/platform/admin/mfa/route.ts",
+      "line": 8,
+      "action": "begin",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "app/api/platform/admin/mfa/route.ts",
+      "line": 9,
+      "action": "verify",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "app/api/platform/admin/workflows/route.ts",
+      "line": 21,
+      "action": "restore",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 87,
+      "action": "receive_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 89,
+      "action": "return",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 93,
+      "action": "followup",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 105,
+      "action": "collect",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 202,
+      "action": "reconcile_corrections",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 206,
+      "action": "unify_teams",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 216,
+      "action": "expense_tree",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 233,
+      "action": "company",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 235,
+      "action": "activate",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 237,
+      "action": "user",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 244,
+      "action": "set_handoff_default",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 246,
+      "action": "payment_account",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 248,
+      "action": "customer_delete",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 250,
+      "action": "customer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 283,
+      "action": "approve_customer_phone",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 283,
+      "action": "reject_customer_phone",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 287,
+      "action": "product_delete",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 311,
+      "action": "product",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 313,
+      "action": "product_packaging",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 315,
+      "action": "product_units",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 315,
+      "action": "product_units_batch",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 317,
+      "action": "warehouse",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 341,
+      "action": "quote",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 341,
+      "action": "order",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 341,
+      "action": "sale",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 345,
+      "action": "quote_status",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 347,
+      "action": "quote_convert",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 355,
+      "action": "order_edit",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 357,
+      "action": "order_submit",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 359,
+      "action": "prepare",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 369,
+      "action": "deliver_order",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 371,
+      "action": "cancel_order",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 373,
+      "action": "stock_in",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 373,
+      "action": "opening_stock",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 373,
+      "action": "stock_count",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 375,
+      "action": "opening_balance",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 378,
+      "action": "stock_return",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 378,
+      "action": "stock_request",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 379,
+      "action": "approve_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 383,
+      "action": "cancel_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 391,
+      "action": "approve_collection",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 399,
+      "action": "allocate",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 401,
+      "action": "cash_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 405,
+      "action": "account_settlement",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 412,
+      "action": "expense",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 418,
+      "action": "handoff",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 420,
+      "action": "approve_handoff",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 420,
+      "action": "reject_handoff",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 432,
+      "action": "approve_return",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 438,
+      "action": "edit_invoice_date",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 438,
+      "action": "edit_receipt_date",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 454,
+      "action": "edit_invoice",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 454,
+      "action": "edit_return",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 456,
+      "action": "correction_request",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 466,
+      "action": "reverse_handoff",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 468,
+      "action": "approve_correction",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 478,
+      "action": "reject_correction",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 480,
+      "action": "import",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 488,
+      "action": "rename_products",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_5_1_3",
+      "file": "lib/engine.ts",
+      "line": 490,
+      "action": "region",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 159,
+      "action": "save_financial",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 175,
+      "action": "save_payment_methods",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 185,
+      "action": "save_profile",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 222,
+      "action": "save_approval_rules",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 240,
+      "action": "save_opening_stock",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 264,
+      "action": "save_branch",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 294,
+      "action": "save_warehouse",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 327,
+      "action": "save_commercial",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 360,
+      "action": "save_opening_balance",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 378,
+      "action": "complete_step",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/activation/route.ts",
+      "line": 392,
+      "action": "activate",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 195,
+      "action": "end_day",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 217,
+      "action": "queue_preference",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 230,
+      "action": "save_draft",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 285,
+      "action": "collect",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 315,
+      "action": "direct_sale",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 326,
+      "action": "promise",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 339,
+      "action": "visit",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 349,
+      "action": "no_answer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 524,
+      "action": "handoff",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 563,
+      "action": "receive_handoff",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 563,
+      "action": "reject_handoff",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 625,
+      "action": "correction_request",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 658,
+      "action": "approve_correction",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 658,
+      "action": "reject_correction",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/daily/route.ts",
+      "line": 715,
+      "action": "return",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/demo/route.ts",
+      "line": 17,
+      "action": "restore",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 269,
+      "action": "sell",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 276,
+      "action": "collect",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 331,
+      "action": "start",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 380,
+      "action": "create_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 542,
+      "action": "approve_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 543,
+      "action": "cancel_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 544,
+      "action": "receive_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1239,
+      "action": "adjust_custody",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1437,
+      "action": "allocate_receipt",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1510,
+      "action": "reverse_sale_payment",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1608,
+      "action": "reverse_receipt",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1702,
+      "action": "submit",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1740,
+      "action": "reject",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1740,
+      "action": "close",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/field/route.ts",
+      "line": 1790,
+      "action": "reopen",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 1776,
+      "action": "create_stock_transfer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 1793,
+      "action": "set_stock_transfer_status",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 1821,
+      "action": "resolve_approval",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 1874,
+      "action": "create_customer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2053,
+      "action": "update_stage",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2092,
+      "action": "reassign_customer",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2134,
+      "action": "record_customer_result",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2303,
+      "action": "complete_followup",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2365,
+      "action": "create_quote",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2514,
+      "action": "set_quote_status",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2625,
+      "action": "convert_quote",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2782,
+      "action": "update_order_draft",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2939,
+      "action": "preview_order_stock",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 2976,
+      "action": "request_negative_stock_approval",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 3039,
+      "action": "confirm_order_draft",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 3352,
+      "action": "create_order_draft",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 3470,
+      "action": "create_direct_order",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 3475,
+      "action": "record_payment",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 3759,
+      "action": "update_payment_metadata",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 3819,
+      "action": "reverse_payment",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 3936,
+      "action": "set_order_status",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4294,
+      "action": "add_inventory",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4436,
+      "action": "adjust_inventory",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4517,
+      "action": "record_expense",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4570,
+      "action": "save_product",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4815,
+      "action": "set_product_status",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4849,
+      "action": "create_campaign",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4888,
+      "action": "create_pos",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 4924,
+      "action": "update_customer_profile",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5087,
+      "action": "add_customer_contact",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5136,
+      "action": "add_customer_note",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5175,
+      "action": "save_saved_view",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5205,
+      "action": "bulk_update_customers",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5289,
+      "action": "save_location_mapping",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5352,
+      "action": "record_collection_followup",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5396,
+      "action": "manage_revenue_opportunity",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5488,
+      "action": "resolve_duplicate_review",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5635,
+      "action": "mark_notification_read",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5647,
+      "action": "save_inventory_policy",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5689,
+      "action": "save_payment_method",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 5795,
+      "action": "save_warehouse",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6122,
+      "action": "save_territory",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6190,
+      "action": "save_master_option",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6257,
+      "action": "merge_customer_activities",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6302,
+      "action": "save_setting",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6328,
+      "action": "save_user",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6441,
+      "action": "change_password",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6469,
+      "action": "clear_demo",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/os/route.ts",
+      "line": 6497,
+      "action": "run_cycle_test",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/preferences/route.ts",
+      "line": 89,
+      "action": "save_preferences",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/preferences/route.ts",
+      "line": 139,
+      "action": "reset_preferences",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/preferences/route.ts",
+      "line": 161,
+      "action": "save_role_layout",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/preferences/route.ts",
+      "line": 185,
+      "action": "save_theme",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/preferences/route.ts",
+      "line": 257,
+      "action": "reset_theme",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/preferences/route.ts",
+      "line": 284,
+      "action": "restore_previous_theme",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/ux/route.ts",
+      "line": 292,
+      "action": "rules",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/ux/route.ts",
+      "line": 321,
+      "action": "quick_order",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/ux/route.ts",
+      "line": 529,
+      "action": "invoice_confirmed",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/ux/route.ts",
+      "line": 541,
+      "action": "prepare",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/ux/route.ts",
+      "line": 595,
+      "action": "submit_settlement",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/ux/route.ts",
+      "line": 673,
+      "action": "approve_settlement",
+      "status": "literal comparison; may be helper/internal; not ported"
+    },
+    {
+      "source": "ALFARIS_V22",
+      "file": "app/api/ux/route.ts",
+      "line": 673,
+      "action": "reject_settlement",
+      "status": "literal comparison; may be helper/internal; not ported"
+    }
+  ],
+  "limitations": [
+    "static extraction; grouped regex is not a count of concrete operations",
+    "role literals are hints, not allowlist; nested handler/ownership/state/read restrictions required",
+    "legacy action comparisons may be internal or disabled",
+    "no production approval; no source modifications"
+  ]
+}

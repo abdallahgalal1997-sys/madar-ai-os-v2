@@ -1,0 +1,11 @@
+test_concurrent_refunds_cannot_exceed_credit_and_replay_keeps_one_posting (test_postgres_refund_write.CashRefundTests.test_concurrent_refunds_cannot_exceed_credit_and_replay_keeps_one_posting) ... ok
+test_concurrent_refunds_for_different_customers_cannot_overdraw_cash (test_postgres_refund_write.CashRefundTests.test_concurrent_refunds_for_different_customers_cannot_overdraw_cash) ... ok
+test_credit_and_cash_are_independent_limits_and_inputs_are_validated (test_postgres_refund_write.CashRefundTests.test_credit_and_cash_are_independent_limits_and_inputs_are_validated) ... ok
+test_late_failure_and_closed_period_leave_no_refund_and_allow_retry (test_postgres_refund_write.CashRefundTests.test_late_failure_and_closed_period_leave_no_refund_and_allow_retry) ... ok
+test_partial_and_exact_refunds_match_sqlite_and_preserve_documents_and_stock (test_postgres_refund_write.CashRefundTests.test_partial_and_exact_refunds_match_sqlite_and_preserve_documents_and_stock) ... ok
+test_refund_scope_requires_company_office_role_and_unpublished_destination (test_postgres_refund_write.CashRefundTests.test_refund_scope_requires_company_office_role_and_unpublished_destination) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 11.823s
+
+OK

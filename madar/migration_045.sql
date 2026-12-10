@@ -1,0 +1,1 @@
+CREATE INDEX stock_dispatch_incident_company_created ON stock_dispatch_incidents(company,created);

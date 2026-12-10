@@ -1,0 +1,1430 @@
+[
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "search_escape",
+    "id": "search",
+    "status": "PASS"
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "today",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "reports",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "customers",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "sales",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "field",
+    "status": "PASS",
+    "tabs": [
+      "الزيارات والخطط",
+      "المتابعات",
+      "اكتساب العملاء",
+      "الأداء والمستهدفات",
+      "جلسات GPS"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:الزيارات والخطط",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:المتابعات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:اكتساب العملاء",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:الأداء والمستهدفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:جلسات GPS",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "finance",
+    "status": "PASS",
+    "tabs": [
+      "الملخص",
+      "الأواجل",
+      "التحصيلات",
+      "الخزينة والعهد",
+      "الخزائن والمحافظ",
+      "المصروفات",
+      "جرد الخزينة",
+      "دليل الحسابات",
+      "الإقفال المالي"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الملخص",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الأواجل",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:التحصيلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الخزينة والعهد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الخزائن والمحافظ",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:المصروفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:جرد الخزينة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:دليل الحسابات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الإقفال المالي",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "notifications",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "inventory",
+    "status": "PASS",
+    "tabs": [
+      "الأرصدة",
+      "التحويلات",
+      "فروق الجرد"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:الأرصدة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:التحويلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:فروق الجرد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "procurement",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "settings",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "approvals",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "attention",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "search_escape",
+    "id": "search",
+    "status": "PASS"
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "today",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "reports",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "customers",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "sales",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "field",
+    "status": "PASS",
+    "tabs": [
+      "الزيارات والخطط",
+      "المتابعات",
+      "اكتساب العملاء",
+      "الأداء والمستهدفات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:الزيارات والخطط",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:المتابعات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:اكتساب العملاء",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:الأداء والمستهدفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "finance",
+    "status": "PASS",
+    "tabs": [
+      "الملخص",
+      "الأواجل",
+      "التحصيلات",
+      "الخزينة والعهد",
+      "الخزائن والمحافظ",
+      "المصروفات",
+      "جرد الخزينة",
+      "دليل الحسابات",
+      "الإقفال المالي"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الملخص",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الأواجل",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:التحصيلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الخزينة والعهد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الخزائن والمحافظ",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:المصروفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:جرد الخزينة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:دليل الحسابات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الإقفال المالي",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "notifications",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "inventory",
+    "status": "PASS",
+    "tabs": [
+      "الأرصدة",
+      "التحويلات",
+      "فروق الجرد"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:الأرصدة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:التحويلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:فروق الجرد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "procurement",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "settings",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "approvals",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "attention",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "search_escape",
+    "id": "search",
+    "status": "PASS"
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "today",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "reports",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "customers",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "sales",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "field",
+    "status": "PASS",
+    "tabs": [
+      "الزيارات والخطط",
+      "المتابعات",
+      "اكتساب العملاء",
+      "الأداء والمستهدفات",
+      "جلسات GPS"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:الزيارات والخطط",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:المتابعات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:اكتساب العملاء",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:الأداء والمستهدفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:جلسات GPS",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "finance",
+    "status": "PASS",
+    "tabs": [
+      "الملخص",
+      "الأواجل",
+      "التحصيلات",
+      "الخزينة والعهد",
+      "الخزائن والمحافظ",
+      "المصروفات",
+      "جرد الخزينة",
+      "دليل الحسابات",
+      "الإقفال المالي"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الملخص",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الأواجل",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:التحصيلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الخزينة والعهد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الخزائن والمحافظ",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:المصروفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:جرد الخزينة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:دليل الحسابات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الإقفال المالي",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "notifications",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "inventory",
+    "status": "PASS",
+    "tabs": [
+      "الأرصدة",
+      "التحويلات",
+      "فروق الجرد"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:الأرصدة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:التحويلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:فروق الجرد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "procurement",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "settings",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "approvals",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "kind": "workspace",
+    "id": "attention",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "search_escape",
+    "id": "search",
+    "status": "PASS"
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "today",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "reports",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "customers",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "sales",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "field",
+    "status": "PASS",
+    "tabs": [
+      "الزيارات والخطط",
+      "المتابعات",
+      "اكتساب العملاء",
+      "الأداء والمستهدفات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:الزيارات والخطط",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:المتابعات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:اكتساب العملاء",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:الأداء والمستهدفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "finance",
+    "status": "PASS",
+    "tabs": [
+      "الملخص",
+      "الأواجل",
+      "التحصيلات",
+      "الخزينة والعهد",
+      "الخزائن والمحافظ",
+      "المصروفات",
+      "جرد الخزينة",
+      "دليل الحسابات",
+      "الإقفال المالي"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الملخص",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الأواجل",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:التحصيلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الخزينة والعهد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الخزائن والمحافظ",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:المصروفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:جرد الخزينة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:دليل الحسابات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الإقفال المالي",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "notifications",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "inventory",
+    "status": "PASS",
+    "tabs": [
+      "الأرصدة",
+      "التحويلات",
+      "فروق الجرد"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:الأرصدة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:التحويلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:فروق الجرد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "procurement",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "settings",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "approvals",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "kind": "workspace",
+    "id": "attention",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "search_escape",
+    "id": "search",
+    "status": "PASS"
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "today",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "reports",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "customers",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "sales",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "field",
+    "status": "PASS",
+    "tabs": [
+      "الزيارات والخطط",
+      "المتابعات",
+      "اكتساب العملاء",
+      "الأداء والمستهدفات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:الزيارات والخطط",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:المتابعات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:اكتساب العملاء",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "field:الأداء والمستهدفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "finance",
+    "status": "PASS",
+    "tabs": [
+      "الملخص",
+      "الأواجل",
+      "التحصيلات",
+      "الخزينة والعهد",
+      "المصروفات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الملخص",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الأواجل",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:التحصيلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:الخزينة والعهد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "finance:المصروفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "notifications",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "workspace",
+    "id": "inventory",
+    "status": "PASS",
+    "tabs": [
+      "الأرصدة",
+      "التحويلات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:الأرصدة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 1440,
+    "kind": "tab",
+    "id": "inventory:التحويلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "search_escape",
+    "id": "search",
+    "status": "PASS"
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "today",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "reports",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "customers",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "sales",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "field",
+    "status": "PASS",
+    "tabs": [
+      "الزيارات والخطط",
+      "المتابعات",
+      "اكتساب العملاء",
+      "الأداء والمستهدفات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:الزيارات والخطط",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:المتابعات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:اكتساب العملاء",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "field:الأداء والمستهدفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "finance",
+    "status": "PASS",
+    "tabs": [
+      "الملخص",
+      "الأواجل",
+      "التحصيلات",
+      "الخزينة والعهد",
+      "المصروفات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الملخص",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الأواجل",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:التحصيلات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:الخزينة والعهد",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "finance:المصروفات",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "notifications",
+    "status": "PASS",
+    "tabs": [],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "workspace",
+    "id": "inventory",
+    "status": "PASS",
+    "tabs": [
+      "الأرصدة",
+      "التحويلات"
+    ],
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:الأرصدة",
+    "status": "PASS",
+    "missing_fixture": []
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "kind": "tab",
+    "id": "inventory:التحويلات",
+    "status": "PASS",
+    "missing_fixture": []
+  }
+]

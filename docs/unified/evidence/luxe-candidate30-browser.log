@@ -1,0 +1,17 @@
+PASS accurate daily KPIs 1440 graphite
+PASS complete list and filters 1440 graphite
+PASS review and existing handover popup 1440 graphite
+PASS visit launch and resume 1440 graphite
+PASS accurate daily KPIs 390 graphite
+PASS complete list and filters 390 graphite
+PASS review and existing handover popup 390 graphite
+PASS visit launch and resume 390 graphite
+PASS accurate daily KPIs 390 cloud
+PASS complete list and filters 390 cloud
+PASS review and existing handover popup 390 cloud
+PASS visit launch and resume 390 cloud
+PASS delivery persisted via My Day popup
+PASS real handover request from My Day
+PASS readonly sale owner 1440
+PASS readonly visit operations and return rep 390
+PASS readonly sale accountant 390

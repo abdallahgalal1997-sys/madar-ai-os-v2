@@ -1,0 +1,9 @@
+test_affiliate_and_management_mobile (test_blanca_browser.BlancaBrowser.test_affiliate_and_management_mobile) ... ok
+test_catalog_text_is_not_html (test_blanca_browser.BlancaBrowser.test_catalog_text_is_not_html) ... ok
+test_store_cart_and_offer (test_blanca_browser.BlancaBrowser.test_store_cart_and_offer) ... ok
+test_unavailable_store_no_checkout (test_blanca_browser.BlancaBrowser.test_unavailable_store_no_checkout) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 5.610s
+
+OK

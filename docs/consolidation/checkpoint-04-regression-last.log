@@ -1,0 +1,17 @@
+test_upgrade_preserves_cash (test_financial_wallets.WalletTests.test_upgrade_preserves_cash) ... 127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/companies/782f2f7e-1827-41a9-8520-c38898266e74/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/companies/782f2f7e-1827-41a9-8520-c38898266e74/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/companies/782f2f7e-1827-41a9-8520-c38898266e74/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 11:18:45] "POST /api/v1/companies/782f2f7e-1827-41a9-8520-c38898266e74/products HTTP/1.1" 200 -
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.347s
+
+OK

@@ -1,0 +1,10 @@
+test_schema_035_restore_and_commerce_financial_state (test_v102_checkpoint12.LatestSchemaPostgresRecovery.test_schema_035_restore_and_commerce_financial_state) ... skipped 'Two isolated PostgreSQL test cluster DSNs required'
+test_missing_disposable_confirmation_fails_closed (test_v102_checkpoint12.StagingGateTests.test_missing_disposable_confirmation_fails_closed) ... ok
+test_postgres_skip_is_not_accepted (test_v102_checkpoint12.StagingGateTests.test_postgres_skip_is_not_accepted) ... ok
+test_production_refused (test_v102_checkpoint12.StagingGateTests.test_production_refused) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.002s
+
+OK (skipped=1)
+exit=0

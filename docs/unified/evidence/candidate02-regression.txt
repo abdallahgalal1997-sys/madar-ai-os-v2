@@ -1,0 +1,27 @@
+PASS owner 390 classic
+PASS owner 390 cloud
+PASS owner 390 navy
+PASS owner 390 graphite
+PASS owner 1440 classic
+PASS owner 1440 cloud
+PASS owner 1440 navy
+PASS owner 1440 graphite
+PASS accountant 390 classic
+PASS accountant 390 cloud
+PASS accountant 390 navy
+PASS accountant 390 graphite
+PASS accountant 1440 classic
+PASS accountant 1440 cloud
+PASS accountant 1440 navy
+PASS accountant 1440 graphite
+PASS rep 390 classic
+PASS rep 390 cloud
+PASS rep 390 navy
+PASS rep 390 graphite
+PASS rep 1440 classic
+PASS rep 1440 cloud
+PASS rep 1440 navy
+PASS rep 1440 graphite
+PASS LIVE RECEIPT 6500 5250
+PASS LEGACY ROUTE
+PASS RESTRICTED WRITE AND TENANT DENIAL

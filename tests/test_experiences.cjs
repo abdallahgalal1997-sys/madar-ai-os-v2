@@ -1,0 +1,5 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');const src=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8');const ctx=vm.createContext({});const {options,select,visible}=vm.runInContext(src.slice(0,src.indexOf('// All four experiences'))+'\nMadarExperiences',ctx);
+const areas=[['a','A','i',['today','reports']],['b','B','i',['sales','inventory']]];
+test('four modes and preference fallback',()=>{assert.equal(options.length,4);assert.equal(select(null,null),'luxe');assert.equal(select('command','simple'),'command');assert.equal(select('invalid','productivity'),'productivity');assert.equal(select('invalid','invalid'),'luxe');});
+test('grouped and flat navigation show only supplied authorized routes',()=>{for(const mode of options){const ids=['today','sales'];assert.deepEqual(Array.from(visible(mode.id,ids,'today',areas)),['luxe','command'].includes(mode.id)?['today']:ids);assert.deepEqual(Array.from(visible(mode.id,ids,'today',areas,true)),ids);}});

@@ -1,0 +1,40 @@
+Candidate 28 verification — real HTTP isolated SQLite; browser sensors simulated
+
+--- test ---
+PASS conflicting draft blocked within visit 1440
+PASS receipt with locked customer and resume 1440
+PASS sale and same visit restored 1440
+PASS followup write and visit restored 1440
+PASS wrong customer guard, outside radius, denied permission, valid GPS completion 1440
+PASS conflicting draft blocked within visit 390
+PASS receipt with locked customer and resume 390
+PASS sale and same visit restored 390
+PASS followup write and visit restored 390
+PASS wrong customer guard, outside radius, denied permission, valid GPS completion 390
+
+--- reg ---
+PASS order popup, nested review, draft restore, motion owner 1440
+PASS quote popup owner 1440
+PASS actual collection write and page context owner 1440
+PASS actual document write orders owner 1440
+PASS conflicting customer draft guard
+PASS order popup, nested review, draft restore, motion rep 390
+PASS quote popup rep 390
+PASS actual collection write and page context rep 390
+PASS actual document write orders rep 390
+PASS order popup, nested review, draft restore, motion accountant 390
+PASS quote popup accountant 390
+PASS actual collection write and page context accountant 390
+PASS actual document write quotations accountant 390
+
+--- evidence3 ---
+PASS observed duration through real backend and UI
+PASS stale evidence clears observed duration on resume
+PASS manual completion still creates one operational visit
+
+--- replay ---
+PASS readonly sale owner 1440
+PASS readonly visit operations and return rep 390
+PASS readonly sale accountant 390
+
+node --check web/app.js: PASS

@@ -1,0 +1,7 @@
+test_acquisition_invoice_receipt_return_closing_and_reports_reconcile (test_integrated_acceptance_v44.IntegratedAcceptanceV44.test_acquisition_invoice_receipt_return_closing_and_reports_reconcile) ... 127.0.0.1 - - [09/Dec/2026 23:42:38] "POST /api/v1/login HTTP/1.1" 200 -
+ok
+
+----------------------------------------------------------------------
+Ran 1 test in 1.600s
+
+OK

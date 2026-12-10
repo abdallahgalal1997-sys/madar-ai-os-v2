@@ -1,0 +1,19 @@
+test_isolates_refunds_and_protects_reasons_and_writes (test_postgres_customer_refunds.RefundPostgreSQLTests.test_isolates_refunds_and_protects_reasons_and_writes) ... ok
+test_postgresql_matches_before_and_after_balances_and_replays_once (test_postgres_customer_refunds.RefundPostgreSQLTests.test_postgresql_matches_before_and_after_balances_and_replays_once) ... ok
+test_restored_refund_matches_http_statement_and_unchanged_inventory (test_postgres_customer_refunds.RefundPostgreSQLTests.test_restored_refund_matches_http_statement_and_unchanged_inventory) ... 127.0.0.1 - - [03/Dec/2026 03:25:01] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:25:01] "GET /api/v1/companies/83fc1a8d-b530-479e-b02b-a274daae61b1/customers/a9a681d4-a044-4d32-98f6-00db154b9a29/statement HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:25:01] "GET /api/v1/companies/83fc1a8d-b530-479e-b02b-a274daae61b1/products/ad1c5422-b3f6-4c5f-be96-15368efc29ee/inventory-ledger HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:25:01] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:25:01] "GET /api/v1/companies/57fc0b74-7600-43fb-8e4a-1a95824649c5/customers/34b5c3e1-da4c-4658-b6e7-6f6f1aa5e040/statement HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:25:01] "GET /api/v1/companies/57fc0b74-7600-43fb-8e4a-1a95824649c5/products/d2f2b7d6-8d9f-4299-a907-15042a1479d4/inventory-ledger HTTP/1.1" 200 -
+ok
+test_upgrade_preserves_existing_004_and_grants_scoped_refund_projection (test_postgres_customer_refunds.RefundPostgreSQLTests.test_upgrade_preserves_existing_004_and_grants_scoped_refund_projection) ... ok
+test_wrong_refund_projection_rolls_back_whole_import (test_postgres_customer_refunds.RefundPostgreSQLTests.test_wrong_refund_projection_rolls_back_whole_import) ... ok
+test_journal_mismatch_is_rejected (test_postgres_customer_refunds.RefundSourceTests.test_journal_mismatch_is_rejected) ... ok
+test_refund_posted_before_credit_and_cash_is_rejected (test_postgres_customer_refunds.RefundSourceTests.test_refund_posted_before_credit_and_cash_is_rejected) ... ok
+test_refund_reconciles_customer_and_cash_without_inventory_effect (test_postgres_customer_refunds.RefundSourceTests.test_refund_reconciles_customer_and_cash_without_inventory_effect) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 3.331s
+
+OK

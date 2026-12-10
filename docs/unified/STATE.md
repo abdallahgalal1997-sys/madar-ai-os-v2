@@ -1,0 +1,24 @@
+# MADAR UNIFIED OS — LUXE GLASS candidate 01
+
+Status: LOCAL PREVIEW / NOT STABLE / NOT MERGED. Base: uploaded `MADAR-AI-OS-0.120.0-dev.27-V2.zip`, SQLite migration 55. GitHub HEAD was not fetched or altered in this execution; do not replace a newer checkout with this archive. ORBIT and existing production UI are untouched. Preview flag `/?ui=luxe`; default `/` still selects the original navigation. Backend, migrations, Android and deployment files byte-identical to the input.
+
+## Implemented
+- Five workspace group definitions; groups only constructed from existing page manifests; primary rail + contextual secondary nav, collapsible desktop panel, mobile drawer + floating glass dock retaining tenant-configured slots. Procurement currently remains in Operations because the existing screen combines suppliers and procurement. Read-only restricted workspace retains existing scoped read views; search does not synthesize additional access.
+- Four LUXE palettes mapped to persisted theme keys `classic` (Ivory), `cloud` (Platinum), `navy` (Midnight), `graphite` (Obsidian); scoped glass, metal, solid surfaces, reduced motion, mobile touch styling. Tenant logo/name retained. Not a certified WCAG audit.
+- Command search for existing page titles and scoped customers from the current company workspace payload; no separate search index, no cross-company lookup. Keyboard Ctrl/Cmd+K. Customer opens with context.
+- Customer action IDs for existing collection, statement, follow-ups, sales and quote; optional preview rep visit opens the existing eligible out-of-plan visit form with customer selected, retaining location policy and server validation. No new write endpoints. The existing review/submit forms remain authoritative; this is a local action registry, not the platform-wide registry.
+- Real API daily trend chart in BI, zero-fill days without activity in valid period, linear points, zero baseline including negative sales, two series with drill-down to original records. Other breakdowns retain current ranking and table. No reference margin mislabeled as net profit.
+- Screens stay on the same existing app with all legacy panels retained; not a redesign or complete certification of every screen. No Active Visit native GPS screen built; contextual visit form is the first field reference. Existing auth/backend used.
+
+## Verification
+- `node --check web/app.js` PASS.
+- `python tests/browser_luxe_preview.py` PASS: 24 role × viewport × theme combinations (owner/accountant/rep, 390/1440, classic/cloud/navy/graphite), no captured JS page errors or horizontal overflow, chart drill-down, contextual customer and receipt form; rep visit context tested on graphite at both widths; desktop rail collapse and mobile menu checked.
+- Additional scenarios PASS: actual receipt POST reduced account balance 6500 to 5250 minor units; default legacy route; restricted write controls absent, server receipt POST 403, other tenant customer profile 404.
+- Browser's direct loopback navigation was blocked by runner policy. Test loads exact HTML/CSS, substitutes only preview selector boolean in JS, and forwards fetch through Playwright binding to real local HTTP server with test session cookie, using temporary SQLite. No mocked response bodies. Actual `/?ui=luxe` URL routing itself not browser-tested due runner restriction. Production HTTPS, hardware, service worker, APK not tested.
+- Full baseline `python -m unittest discover -s tests`: 434 tests reported, FAILED (43 failures, 37 errors, 159 skipped). All reported FAIL/ERROR headings are PostgreSQL-related. Principal blockers: `postgres_migration.open_snapshot` rejects schema 55 (requires 47/48), missing `psycopg`, PostgreSQL tests skipped without configured service. Schema mismatch reproduced on separately extracted original archive. No claim of full regression pass. Logs in `evidence/`.
+
+## Not yet DONE
+- Match and rebase against actual GitHub HEAD (may be newer); verify backend baseline there. Resolve PostgreSQL migration compatibility in a separate reviewed migration batch, install correct dependencies and run parity with test PG. Do not simply loosen schema guard.
+- Complete per-action permission/payload matrix and negative tests for every endpoint, approval gates, idempotency verification, full one-click registry and routing/deep links; review existing read-scope and write visibility across all panels. No port of 5.1.3 or V22 workflow engine yet.
+- User visual approval; migrate remaining six template families with no feature loss, add proper Active Visit device UX, supplier/product/employee/order/territory 360, financial reconciliation tests, performance/accessibility, physical Android, release gates. Existing legacy panels retained but are not all visually migrated.
+- No production deployment or DB migration. Do not merge main or publish stable from this candidate.

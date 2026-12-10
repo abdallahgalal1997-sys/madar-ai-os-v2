@@ -1,0 +1,115 @@
+"""Current snapshot mapping tests; all fixtures are synthetic."""
+import hashlib
+import os
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import patch
+from uuid import uuid4
+
+from madar import core, current_snapshot as snapshot, operations, storage, postgres_migration as migration
+import test_commercial
+
+
+class Fixture:
+    def seed(self):
+        self.fixture = test_commercial.CommercialTests()
+        self.addCleanup(self.fixture.doCleanups)
+        self.fixture.setUp()
+        f = self.fixture
+        company, owner = f.direct, f.owner_a
+        r = f.setup_commercial(company, owner)
+        body = {'customer':r['customer'],'lines':[{'product':r['product'],'qty':1,'unit':'carton','expected_pack_size':6,'expected_unit_price':4000,'discount_per_unit':200,'bonus_qty':1}], 'document_discount':100}
+        quote = f.request(company+'/sales-documents/quotations',owner,body,uuid4())[0]
+        order = f.request(company+'/quotations/'+quote['lines'][0]['id']+'/convert',owner,{},uuid4())[0]
+        self.assertEqual(22700,order['total'])
+        self.company = company.split('/')[-1]
+        with closing(storage.connect(f.database)) as db, storage.write(db):
+            db.execute('INSERT INTO financial_wallets VALUES (?,?,?,?)',(self.company,'wallet-1','synthetic-wallet-name','wallet'))
+            db.execute('INSERT INTO field_target_defaults VALUES (?,?,?)',(self.company,'2026-12-07',40))
+        self.path = Path(f.temp.name)/'cutover57.sqlite3'
+        operations.snapshot(f.database,self.path)
+
+
+class CurrentSnapshotTests(Fixture,unittest.TestCase):
+    def setUp(self):
+        self.seed()
+
+    def test_all_tables_mapped_and_sensitive_values_not_reported(self):
+        before=hashlib.sha256(self.path.read_bytes()).hexdigest()
+        report=snapshot.preflight(self.path)
+        self.assertEqual(94,report['mapped_tables'])
+        self.assertEqual(95,report['source_tables'])
+        self.assertGreater(report['excluded_sessions'],0)
+        self.assertFalse(report['production_approved'])
+        for name in ('commercial_products','quotations','sales_documents','sales_document_lines','financial_wallets','field_target_defaults'):
+            self.assertGreater(report['tables'][name]['rows'],0,name)
+        self.assertNotIn('synthetic-wallet-name',str(report))
+        self.assertNotIn('sessions',report['tables'])
+        self.assertEqual(before,hashlib.sha256(self.path.read_bytes()).hexdigest())
+        self.assertIn('endpoint',report['credential_columns_omitted']['web_push_subscriptions'])
+
+    def test_commercial_total_preserved_in_mapping_and_detected_when_changed(self):
+        quote = next(t for t in snapshot.TABLES if t.name=='quotations')
+        with migration.open_snapshot(self.path,snapshot.TABLES,supported_versions=(57,)) as db:
+            self.assertEqual(22700,next(migration.canonical_rows(db,quote))[-1])
+        with closing(storage.connect(self.path)) as db,storage.write(db):
+            db.execute('UPDATE quotations SET commercial_total=commercial_total+1')
+        with self.assertRaisesRegex(ValueError,'does not reconcile'):
+            snapshot.preflight(self.path)
+
+    def test_new_table_or_column_requires_explicit_mapping(self):
+        with closing(storage.connect(self.path)) as db,storage.write(db):
+            db.execute('CREATE TABLE unexpected_private_records(id TEXT PRIMARY KEY)')
+        with self.assertRaisesRegex(ValueError,'table mappings'):
+            snapshot.preflight(self.path)
+        with closing(storage.connect(self.path)) as db,storage.write(db):
+            db.execute('DROP TABLE unexpected_private_records')
+            db.execute('ALTER TABLE financial_wallets ADD COLUMN extra TEXT')
+        with self.assertRaisesRegex(ValueError,'financial_wallets'):
+            snapshot.preflight(self.path)
+
+
+class SnapshotGuardTests(unittest.TestCase):
+    def test_parent_first_and_cycles_and_missing(self):
+        parent=('a','z','quotations',1,'c','u',None,None,None)
+        child=('a','a','orders',1,'c','u',None,'z',None)
+        self.assertEqual([parent,child],list(snapshot.ordered_documents([child,parent])))
+        with self.assertRaisesRegex(ValueError,'missing'):
+            list(snapshot.ordered_documents([child]))
+        with self.assertRaisesRegex(ValueError,'cyclic'):
+            list(snapshot.ordered_documents([('a','z','quotations',1,'c','u',None,'a',None),child]))
+
+    def test_production_or_non_synthetic_refused_before_database_access(self):
+        with patch.dict(os.environ,{'MADAR_ENV':'production','MADAR_DISPOSABLE_TEST_CLUSTERS':'yes','MADAR_TEST_POSTGRES_DSN':'fixture'}):
+            with self.assertRaisesRegex(ValueError,'Synthetic disposable'):
+                snapshot.rehearse('not-a-file','fixture','madar_pilot_c14_'+uuid4().hex,synthetic=True)
+        with patch.dict(os.environ,{'MADAR_ENV':'test','MADAR_DISPOSABLE_TEST_CLUSTERS':'yes','MADAR_TEST_POSTGRES_DSN':'fixture'}):
+            for name,synthetic in [('public',True),('madar_pilot_c14_'+uuid4().hex,False)]:
+                with self.assertRaisesRegex(ValueError,'Synthetic disposable'):
+                    snapshot.rehearse('not-a-file','fixture',name,synthetic=synthetic)
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test','isolated PostgreSQL staging clusters required')
+class CurrentSnapshotPostgresTests(Fixture,unittest.TestCase):
+    def test_full_current_snapshot_rehearsal(self):
+        from tools.run_staging_acceptance import preflight
+        preflight()
+        from psycopg import sql
+        from madar import postgres_storage as pg
+        self.seed()
+        dsn=os.environ['MADAR_TEST_POSTGRES_DSN'];schema='madar_pilot_c14_'+uuid4().hex
+        def cleanup():
+            with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+                db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))
+        self.addCleanup(cleanup)
+        self.assertEqual(35,pg.initialize_affiliate(dsn,schema))
+        result=snapshot.rehearse(self.path,dsn,schema,synthetic=True)
+        self.assertEqual('imported',result['status'])
+        self.assertEqual('already_imported',snapshot.rehearse(self.path,dsn,schema,synthetic=True)['status'])
+        with closing(pg.connect(dsn,schema)) as db,pg.read(db):
+            self.assertEqual(22700,pg.one(db,'SELECT commercial_total FROM quotations')['commercial_total'])
+            self.assertEqual(0,pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
+            self.assertEqual(94,len(result['import']['tables']))
+

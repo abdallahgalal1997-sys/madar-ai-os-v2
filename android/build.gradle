@@ -1,0 +1,23 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'com.madar.field'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.madar.field'
+        minSdk 26
+        targetSdk 35
+        versionCode 12028
+        versionName '0.120.0-dev.27-v10.2-c11'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.work:work-runtime:2.10.0'
+}

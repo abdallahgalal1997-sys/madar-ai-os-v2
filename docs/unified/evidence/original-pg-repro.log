@@ -1,0 +1,20 @@
+E
+======================================================================
+ERROR: test_dry_run_uses_read_only_snapshot_without_postgres_configuration (test_postgres_migration.SQLitePreflightTests.test_dry_run_uses_read_only_snapshot_without_postgres_configuration)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/tmp/madar-review/madar-ai-os/tests/test_postgres_migration.py", line 60, in test_dry_run_uses_read_only_snapshot_without_postgres_configuration
+    expected = migration.preflight(self.source)
+  File "/tmp/madar-review/madar-ai-os/madar/postgres_migration.py", line 165, in preflight
+    with open_snapshot(source) as db:
+         ~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.13/contextlib.py", line 141, in __enter__
+    return next(self.gen)
+  File "/tmp/madar-review/madar-ai-os/madar/postgres_migration.py", line 73, in open_snapshot
+    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')
+ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.
+
+----------------------------------------------------------------------
+Ran 1 test in 0.162s
+
+FAILED (errors=1)

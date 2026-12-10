@@ -1,0 +1,140 @@
+﻿source,path,action,destination,reported_status,evidence
+AF513,app/api/daily/route.ts,approve_correction,محرك approve_correction,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L9
+AF513,app/api/daily/route.ts,collect,محرك collect,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L10
+AF513,app/api/daily/route.ts,correction_request,محرك correction_request,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L11
+AF513,app/api/daily/route.ts,direct_sale,محرك sale,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L12
+AF513,app/api/daily/route.ts,end_day,محرك submit_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L13
+AF513,app/api/daily/route.ts,handoff,محرك handoff,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L14
+AF513,app/api/daily/route.ts,no_answer,محرك followup,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L15
+AF513,app/api/daily/route.ts,promise,محرك followup,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L16
+AF513,app/api/daily/route.ts,queue_preference,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L17
+AF513,app/api/daily/route.ts,receive_handoff,محرك approve_handoff,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L18
+AF513,app/api/daily/route.ts,reject_correction,محرك reject_correction,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L19
+AF513,app/api/daily/route.ts,reject_handoff,محرك reject_handoff,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L20
+AF513,app/api/daily/route.ts,return,محرك return,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L21
+AF513,app/api/daily/route.ts,save_draft,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L22
+AF513,app/api/daily/route.ts,visit,محرك followup,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L23
+AF513,app/api/os/route.ts,add_customer_contact,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L24
+AF513,app/api/os/route.ts,add_customer_note,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L25
+AF513,app/api/os/route.ts,add_inventory,محرك stock_in,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L26
+AF513,app/api/os/route.ts,adjust_inventory,محرك stock_count,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L27
+AF513,app/api/os/route.ts,bulk_update_customers,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L28
+AF513,app/api/os/route.ts,change_password,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L29
+AF513,app/api/os/route.ts,clear_demo,—,مستبعد: أدوات اختبار أو تصفير,server-source-v40/docs/FUNCTION_MAP.md:L30
+AF513,app/api/os/route.ts,complete_followup,محرك followup,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L31
+AF513,app/api/os/route.ts,confirm_order_draft,محرك order_submit,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L32
+AF513,app/api/os/route.ts,convert_quote,محرك quote_convert,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L33
+AF513,app/api/os/route.ts,create_campaign,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L34
+AF513,app/api/os/route.ts,create_customer,محرك customer,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L35
+AF513,app/api/os/route.ts,create_direct_order,محرك order,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L36
+AF513,app/api/os/route.ts,create_order_draft,محرك order,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L37
+AF513,app/api/os/route.ts,create_pos,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L38
+AF513,app/api/os/route.ts,create_quote,محرك quote,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L39
+AF513,app/api/os/route.ts,create_stock_transfer,محرك transfer,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L40
+AF513,app/api/os/route.ts,manage_revenue_opportunity,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L41
+AF513,app/api/os/route.ts,mark_notification_read,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L42
+AF513,app/api/os/route.ts,merge_customer_activities,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L43
+AF513,app/api/os/route.ts,preview_order_stock,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L44
+AF513,app/api/os/route.ts,reassign_customer,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L45
+AF513,app/api/os/route.ts,record_collection_followup,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L46
+AF513,app/api/os/route.ts,record_customer_result,محرك followup,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L47
+AF513,app/api/os/route.ts,record_expense,محرك expense,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L48
+AF513,app/api/os/route.ts,record_payment,محرك collect,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L49
+AF513,app/api/os/route.ts,request_negative_stock_approval,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L50
+AF513,app/api/os/route.ts,resolve_approval,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L51
+AF513,app/api/os/route.ts,resolve_duplicate_review,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L52
+AF513,app/api/os/route.ts,reverse_payment,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L53
+AF513,app/api/os/route.ts,run_cycle_test,—,مستبعد: أدوات اختبار أو تصفير,server-source-v40/docs/FUNCTION_MAP.md:L54
+AF513,app/api/os/route.ts,save_inventory_policy,محرك company,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L55
+AF513,app/api/os/route.ts,save_location_mapping,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L56
+AF513,app/api/os/route.ts,save_master_option,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L57
+AF513,app/api/os/route.ts,save_payment_method,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L58
+AF513,app/api/os/route.ts,save_product,محرك product,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L59
+AF513,app/api/os/route.ts,save_saved_view,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L60
+AF513,app/api/os/route.ts,save_setting,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L61
+AF513,app/api/os/route.ts,save_territory,محرك region,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L62
+AF513,app/api/os/route.ts,save_user,محرك user,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L63
+AF513,app/api/os/route.ts,save_warehouse,محرك warehouse,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L64
+AF513,app/api/os/route.ts,set_order_status,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L65
+AF513,app/api/os/route.ts,set_product_status,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L66
+AF513,app/api/os/route.ts,set_quote_status,محرك quote_status,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L67
+AF513,app/api/os/route.ts,set_stock_transfer_status,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L68
+AF513,app/api/os/route.ts,update_customer_profile,محرك customer,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L69
+AF513,app/api/os/route.ts,update_order_draft,محرك order_edit,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L70
+AF513,app/api/os/route.ts,update_stage,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L71
+AF513,app/api/platform/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L72
+AF513,app/api/field/route.ts,adjust_custody,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L73
+AF513,app/api/field/route.ts,allocate_receipt,محرك allocate,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L74
+AF513,app/api/field/route.ts,approve_transfer,محرك approve_transfer,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L75
+AF513,app/api/field/route.ts,cancel_transfer,محرك cancel_transfer,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L76
+AF513,app/api/field/route.ts,close,محرك approve_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L77
+AF513,app/api/field/route.ts,collect,محرك collect,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L78
+AF513,app/api/field/route.ts,create_transfer,محرك transfer,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L79
+AF513,app/api/field/route.ts,receive_transfer,محرك receive_transfer,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L80
+AF513,app/api/field/route.ts,reject,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L81
+AF513,app/api/field/route.ts,reopen,محرك reopen_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L82
+AF513,app/api/field/route.ts,reverse_receipt,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L83
+AF513,app/api/field/route.ts,sell,محرك sale,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L84
+AF513,app/api/field/route.ts,start,محرك open_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L85
+AF513,app/api/field/route.ts,submit,محرك submit_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L86
+AF513,app/api/corrections/route.ts,cancel,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L87
+AF513,app/api/corrections/route.ts,edit,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L88
+AF513,app/api/preview/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L89
+AF513,app/api/files/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L90
+AF513,app/api/demo/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L91
+AF513,app/api/offline-status/route.ts,direct_sale,محرك sale,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L92
+AF513,app/api/notifications/route.ts,read,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L93
+AF513,app/api/notifications/route.ts,read_all,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L94
+AF513,app/api/notifications/route.ts,settings,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L95
+AF513,app/api/activation/route.ts,activate,محرك activate,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L96
+AF513,app/api/activation/route.ts,complete_step,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L97
+AF513,app/api/activation/route.ts,save_approval_rules,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L98
+AF513,app/api/activation/route.ts,save_branch,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L99
+AF513,app/api/activation/route.ts,save_commercial,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L100
+AF513,app/api/activation/route.ts,save_financial,محرك company,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L101
+AF513,app/api/activation/route.ts,save_opening_balance,محرك opening_balance,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L102
+AF513,app/api/activation/route.ts,save_opening_stock,محرك opening_stock,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L103
+AF513,app/api/activation/route.ts,save_payment_methods,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L104
+AF513,app/api/activation/route.ts,save_profile,محرك company,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L105
+AF513,app/api/activation/route.ts,save_warehouse,محرك warehouse,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L106
+AF513,app/api/preferences/route.ts,reset_preferences,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L107
+AF513,app/api/preferences/route.ts,reset_theme,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L108
+AF513,app/api/preferences/route.ts,restore_previous_theme,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L109
+AF513,app/api/preferences/route.ts,save_preferences,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L110
+AF513,app/api/preferences/route.ts,save_role_layout,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L111
+AF513,app/api/preferences/route.ts,save_theme,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L112
+AF513,app/api/export/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L113
+AF513,app/api/history/route.ts,adjust_balance,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L114
+AF513,app/api/history/route.ts,apply,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L115
+AF513,app/api/history/route.ts,dry_run,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L116
+AF513,app/api/history/route.ts,link_reference,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L117
+AF513,app/api/history/route.ts,merge_provisional,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L118
+AF513,app/api/history/route.ts,preview,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L119
+AF513,app/api/history/route.ts,preview_merge,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L120
+AF513,app/api/history/route.ts,retry,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L121
+AF513,app/api/history/route.ts,stage,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L122
+AF513,app/api/company-setup/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L123
+AF513,app/api/team/route.ts,add_member,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L124
+AF513,app/api/team/route.ts,assign_member,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L125
+AF513,app/api/team/route.ts,reject_request,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L126
+AF513,app/api/team/route.ts,request_stock,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L127
+AF513,app/api/team/route.ts,resume,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L128
+AF513,app/api/team/route.ts,standalone_return,محرك return,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L129
+AF513,app/api/launch/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L130
+AF513,app/api/search/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L131
+AF513,app/api/ux/route.ts,approve_settlement,محرك approve_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L132
+AF513,app/api/ux/route.ts,invoice_confirmed,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L133
+AF513,app/api/ux/route.ts,prepare,محرك prepare,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L134
+AF513,app/api/ux/route.ts,quick_order,محرك order,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L135
+AF513,app/api/ux/route.ts,reject_settlement,محرك reject_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L136
+AF513,app/api/ux/route.ts,rules,—,بحاجة لاستكمال / تحقق,server-source-v40/docs/FUNCTION_MAP.md:L137
+AF513,app/api/ux/route.ts,submit_settlement,محرك submit_day,منقول جزئيًا,server-source-v40/docs/FUNCTION_MAP.md:L138
+AF513,app/api/daily/statement/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L139
+AF513,app/api/operations/reset/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L140
+AF513,app/api/auth/login/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L141
+AF513,app/api/auth/session/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L142
+AF513,app/api/auth/logout/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L143
+AF513,app/api/quotes/[id]/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L144
+AF513,app/api/documents/[kind]/[id]/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L145
+AF513,app/api/import/customers/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L146
+AF513,app/api/import/masters/route.ts,قراءة / مسار دون أسماء إجراءات ثابتة,مراجعة منفصلة,غير مُثبت التطابق,server-source-v40/docs/FUNCTION_MAP.md:L147

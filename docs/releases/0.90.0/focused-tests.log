@@ -1,0 +1,16 @@
+test_007_upgrade_preserves_data_and_grants_and_refuses_merge (test_postgres_purchases.PurchasePostgreSQLTests.test_007_upgrade_preserves_data_and_grants_and_refuses_merge) ... ok
+test_company_roles_cannot_access_other_suppliers_or_protected_fields (test_postgres_purchases.PurchasePostgreSQLTests.test_company_roles_cannot_access_other_suppliers_or_protected_fields) ... ok
+test_concurrent_import_posts_one_invoice_per_group_and_reconciles_stock (test_postgres_purchases.PurchasePostgreSQLTests.test_concurrent_import_posts_one_invoice_per_group_and_reconciles_stock) ... ok
+test_restored_008_matches_stock_http_and_supplier_accounts (test_postgres_purchases.PurchasePostgreSQLTests.test_restored_008_matches_stock_http_and_supplier_accounts) ... 127.0.0.1 - - [03/Dec/2026 03:52:36] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:52:36] "GET /api/v1/companies/d4349cf4-3edc-4b8a-b630-5c19b2da3647/products/a5bf3086-ed6b-4ab7-9472-1aa0ba862565/inventory-ledger HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:52:36] "GET /api/v1/companies/d4349cf4-3edc-4b8a-b630-5c19b2da3647/suppliers/ed724650-f540-41ac-9969-3d9dfedfc286/statement HTTP/1.1" 200 -
+ok
+test_wrong_reconstructed_stock_rolls_back_import (test_postgres_purchases.PurchasePostgreSQLTests.test_wrong_reconstructed_stock_rolls_back_import) ... ok
+test_rejects_journal_differences_and_supplier_payments (test_postgres_purchases.PurchaseSourceTests.test_rejects_journal_differences_and_supplier_payments) ... ok
+test_rejects_other_supplier_links_and_missing_anchor (test_postgres_purchases.PurchaseSourceTests.test_rejects_other_supplier_links_and_missing_anchor) ... ok
+test_stock_and_supplier_liability_are_separate_and_unbilled_receipts_stay_open (test_postgres_purchases.PurchaseSourceTests.test_stock_and_supplier_liability_are_separate_and_unbilled_receipts_stay_open) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 4.375s
+
+OK

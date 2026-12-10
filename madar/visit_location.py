@@ -1,0 +1,67 @@
+from math import asin, cos, radians, sin, sqrt
+from time import time
+
+from madar import core
+
+RADIUS_METERS = 100
+MAX_ACCURACY_METERS = 50
+
+
+def required(db, company):
+    setting = core.one(db, 'SELECT required FROM visit_location_policies WHERE company=?', company)
+    return bool(setting and setting['required'])
+
+
+def set_policy(db, company, user, data):
+    if not core.one(db, 'SELECT id FROM companies WHERE id=?', company):
+        raise core.Problem(404, 'company_not_found')
+    if set(data) != {'required'} or type(data['required']) is not bool:
+        raise core.Problem(400, 'invalid_location_policy')
+    enabled = data['required']
+    if enabled != required(db, company):
+        db.execute("""INSERT INTO visit_location_policies VALUES (?,?)
+                      ON CONFLICT(company) DO UPDATE SET required=excluded.required""", (company, enabled))
+        core.audit(db, company, user['id'], 'visit.location_policy_changed', company,
+                   {'required':enabled})
+    return {'required':enabled, 'radius': RADIUS_METERS}
+
+
+def distance_meters(latitude, longitude, site):
+    a, b = radians(latitude), radians(site['latitude'])
+    delta_lon = radians(longitude - site['longitude'])
+    haversine = sin((a-b)/2)**2 + cos(a)*cos(b)*sin(delta_lon/2)**2
+    return 2 * 6_371_000 * asin(sqrt(min(1, max(0, haversine))))
+
+
+def validate(db, company, customer, value):
+    if not required(db, company):
+        return None
+    if value is None:
+        raise core.Problem(400, 'visit_location_required')
+    if not isinstance(value, dict) or set(value) != {'latitude','longitude','accuracy','captured_at'}:
+        raise core.Problem(400, 'invalid_visit_location')
+    latitude, longitude, accuracy, captured_at = (value[key] for key in (
+        'latitude','longitude','accuracy','captured_at'))
+    if (type(latitude) not in (int,float) or not -90 <= latitude <= 90
+            or type(longitude) not in (int,float) or not -180 <= longitude <= 180):
+        raise core.Problem(400, 'invalid_visit_location')
+    if type(accuracy) not in (int,float) or not 0 < accuracy <= MAX_ACCURACY_METERS:
+        raise core.Problem(400, 'visit_location_inaccurate')
+    now = time() * 1000
+    if type(captured_at) not in (int,float) or not now - 120_000 <= captured_at <= now + 15_000:
+        raise core.Problem(400, 'visit_location_expired')
+    site = core.one(db, 'SELECT latitude,longitude FROM customer_visit_sites WHERE company=? AND customer=?',
+                    company, customer)
+    distance = distance_meters(latitude, longitude, site) if site is not None else 0
+    if distance > RADIUS_METERS:
+        raise core.Problem(409, 'visit_outside_radius')
+    return distance, accuracy, (latitude,longitude) if site is None else None
+
+
+def persist(db, company, customer, visit, validation):
+    if validation is None:
+        return
+    distance, accuracy, anchor = validation
+    if anchor is not None:
+        db.execute('INSERT INTO customer_visit_sites VALUES (?,?,?,?,?)', (company, customer, visit, *anchor))
+    db.execute('INSERT INTO visit_location_checks VALUES (?,?,?,?)', (company, visit, distance, accuracy))

@@ -1,0 +1,2735 @@
+{
+  "status": "proposed; not verified authorization or implementation",
+  "source": "Dev.27 + master feature map V1",
+  "templates": {
+    "BI": "عنوان وفترة → مؤشر رئيسي → مقارنة وشارت عند وجود سلسلة حقيقية → تفصيل قابل للفتح",
+    "FIELD": "الحالة الحالية → المهمة التالية → إجراء رئيسي ثابت → التفاصيل والسجل",
+    "QUEUE": "ملخص الحالة → قائمة ذات أولوية عند توفرها → لوحة سياقية → إجراء أصلي",
+    "OVERLAY": "بحث/سياق → نتائج مصنفة → إجراء أو انتقال مباشر",
+    "DATA": "عنوان وإجراء → بحث وفلاتر → سجل جدولي أو قائمة → معاينة جانبية",
+    "360": "هوية الكيان → مؤشرات مسموحة → إجراءات سريعة → تبويبات → سجل موحد",
+    "FLOW": "هوية المستند → الحالة ومراحل الخادم → الإجراء التالي → البنود والسجل",
+    "TX": "سياق مملوء مسبقًا → المدخلات المطلوبة → مراجعة → إرسال مؤكد → نتيجة",
+    "MAP": "الحالة والفلاتر → الخريطة → تفاصيل الجلسة/الحدث → السجل"
+  },
+  "counts": {
+    "الرئيسية": 6,
+    "العلاقات": 10,
+    "العمليات": 26,
+    "المالية": 14,
+    "الإدارة": 6,
+    "MASTER": 6
+  },
+  "screens": [
+    {
+      "id": "S001",
+      "workspace": "الرئيسية",
+      "section": "مركز القيادة",
+      "screen": "نظرة عامة تنفيذية",
+      "template": "BI",
+      "feature_refs": [
+        "F01",
+        "F19",
+        "F23"
+      ],
+      "content_order": [
+        "صافي المبيعات",
+        "التحصيلات",
+        "مقارنة الفترات",
+        "الشارت الزمني",
+        "تفاصيل الأداء",
+        "التنبيهات"
+      ],
+      "filters": "الفترة؛ الفريق إن كان متاحًا",
+      "context_actions": "فتح المؤشر؛ مقارنة فترة",
+      "drilldown": "السجلات المكونة للمؤشر",
+      "intended_audience": "مالك؛ محاسب حسب الصلاحية",
+      "implementation_status": "F01: REUSE_API; F19: REUSE_API + GAP REVIEW; F23: REUSE_API + DEVICE GATE",
+      "source_contracts": [
+        {
+          "id": "F01",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/business-intelligence [L550] | GET /api/v1/companies/([a-f0-9-]+)/reports [L554]",
+          "dev27_evidence": "business_intelligence.py; reports.py; web/app.js businessIntelligencePanel",
+          "legacy_reference": "5.1.3 lib/scoped-reports.ts",
+          "permission_and_state": "owner/accountant/rep; rep own data; hide cost for rep; analytics toggle",
+          "acceptance": "compare totals, drilldown, date filters; reference margin not certified net profit"
+        },
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        },
+        {
+          "id": "F23",
+          "dev27_routes": "GET /push-readyz [L140] | GET /api/v1/companies/([a-f0-9-]+)/push/test/([a-f0-9-]{36}) [L351] | GET /api/v1/companies/([a-f0-9-]+)/push [L356] | GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | POST /api/v1/push-tests/([a-f0-9-]{36})/ack [L175] | POST /api/v1/companies/([a-f0-9-]+)/push [L635] | POST /api/v1/companies/([a-f0-9-]+)/push/test [L637] | POST /api/v1/companies/([a-f0-9-]+)/push/unsubscribe [L639] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641]",
+          "dev27_evidence": "notifications.py; web_push.py; push_tests.py",
+          "legacy_reference": "5.1.3 lib/push-server.ts",
+          "permission_and_state": "same tenant/user; push test access; native business push pending",
+          "acceptance": "read/unread, deep link and authorized destination"
+        }
+      ]
+    },
+    {
+      "id": "S002",
+      "workspace": "الرئيسية",
+      "section": "مركز القيادة",
+      "screen": "يومي",
+      "template": "FIELD",
+      "feature_refs": [
+        "F02",
+        "F10",
+        "F19"
+      ],
+      "content_order": [
+        "الزيارة التالية",
+        "خطة اليوم",
+        "مهام ومتابعات",
+        "تحصيلاتي",
+        "العهدة",
+        "تسليمات"
+      ],
+      "filters": "اليوم؛ الحالة",
+      "context_actions": "بدء زيارة؛ بيع؛ تحصيل؛ متابعة",
+      "drilldown": "ملف العميل أو الطلب",
+      "intended_audience": "مندوب؛ المستخدم حسب دوره",
+      "implementation_status": "F02: REUSE_API; F10: REUSE_API; F19: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F02",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | GET /api/v1/companies/([a-f0-9-]+)/today [L377] | GET /api/v1/companies/([a-f0-9-]+)/followups [L409] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641] | POST /api/v1/companies/([a-f0-9-]+)/followups/([a-f0-9-]+)/(complete|reschedule) [L670] | POST /api/v1/companies/([a-f0-9-]+)/followups [L719]",
+          "dev27_evidence": "today.py; followups.py; notifications.py",
+          "legacy_reference": "V22 lib/role-navigation.ts; app/v2-daily-tools.tsx",
+          "permission_and_state": "scope by role and owner; notification target authorization",
+          "acceptance": "start task from today, no reselection, back restores state"
+        },
+        {
+          "id": "F10",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/fieldwork [L424] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items/([a-f0-9-]+)/remove [L669] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items [L735] | POST /api/v1/companies/([a-f0-9-]+)/visits [L735]",
+          "dev27_evidence": "fieldwork.py; visit_location.py",
+          "legacy_reference": "5.1.3 lib/weekly-plan.ts; lib/visit.ts",
+          "permission_and_state": "rep record/submit; owner/accountant review; location policy",
+          "acceptance": "planned vs actual, verify GPS, no out-of-scope visit"
+        },
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        }
+      ]
+    },
+    {
+      "id": "S003",
+      "workspace": "الرئيسية",
+      "section": "مركز القيادة",
+      "screen": "ذكاء الأعمال",
+      "template": "BI",
+      "feature_refs": [
+        "F01"
+      ],
+      "content_order": [
+        "صافي المبيعات",
+        "المرتجعات",
+        "التحصيل",
+        "المقارنة",
+        "التجميع",
+        "تفاصيل الحركات"
+      ],
+      "filters": "الفترة؛ اليوم/المندوب/الفريق/الصنف/العميل؛ النوع",
+      "context_actions": "اختيار بعد تحليلي؛ فتح حركة",
+      "drilldown": "الفاتورة أو التحصيل أو العميل",
+      "intended_audience": "مالك؛ محاسب؛ مندوب بحدود بياناته",
+      "implementation_status": "F01: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F01",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/business-intelligence [L550] | GET /api/v1/companies/([a-f0-9-]+)/reports [L554]",
+          "dev27_evidence": "business_intelligence.py; reports.py; web/app.js businessIntelligencePanel",
+          "legacy_reference": "5.1.3 lib/scoped-reports.ts",
+          "permission_and_state": "owner/accountant/rep; rep own data; hide cost for rep; analytics toggle",
+          "acceptance": "compare totals, drilldown, date filters; reference margin not certified net profit"
+        }
+      ]
+    },
+    {
+      "id": "S004",
+      "workspace": "الرئيسية",
+      "section": "مركز القيادة",
+      "screen": "الموافقات",
+      "template": "QUEUE",
+      "feature_refs": [
+        "F27",
+        "F08"
+      ],
+      "content_order": [
+        "طلبات تحتاج إجراء",
+        "النوع",
+        "صاحب الطلب",
+        "الحالة",
+        "التفاصيل"
+      ],
+      "filters": "النوع؛ الحالة؛ الفترة",
+      "context_actions": "فتح الإجراء الأصلي؛ اعتماد أو رفض عند السماح",
+      "drilldown": "الطلب أو المرتجع أو العهدة أو الخطة",
+      "intended_audience": "صاحب الصلاحية لكل إجراء",
+      "implementation_status": "F27: COMPOSE_EXISTING; F08: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F27",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/(approve|reject|receive) [L652] | POST /api/v1/companies/([a-f0-9-]+)/expenses/([a-f0-9-]+)/(approve|reject) [L667] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668]",
+          "dev27_evidence": "treasury.py; sales_returns.py; expenses.py; fieldwork.py",
+          "legacy_reference": "V22 lib/role-navigation.ts; 5.1.3 workflow-queue-panel.tsx",
+          "permission_and_state": "per-action exact role/state; no generic approve mutation",
+          "acceptance": "dedupe items and source IDs; no approval without server authorization"
+        },
+        {
+          "id": "F08",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/history [L333] | GET /api/v1/companies/([a-f0-9-]+)/delivery-overview [L385] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "core.py FULFILLMENT; sales_documents.py; web/app.js orderSearchPanel",
+          "legacy_reference": "V22 app/field-workspace.tsx",
+          "permission_and_state": "state and role; approve owner/accountant; group branch special",
+          "acceptance": "correct transitions; order/receipt independent; version conflict"
+        }
+      ]
+    },
+    {
+      "id": "S005",
+      "workspace": "الرئيسية",
+      "section": "مركز القيادة",
+      "screen": "التنبيهات",
+      "template": "QUEUE",
+      "feature_refs": [
+        "F23",
+        "F02"
+      ],
+      "content_order": [
+        "غير المقروء",
+        "الأولوية المتاحة",
+        "المرجع",
+        "التوقيت"
+      ],
+      "filters": "مقروء/غير مقروء؛ النوع",
+      "context_actions": "فتح المرجع؛ تحديد كمقروء",
+      "drilldown": "الشاشة الأصلية",
+      "intended_audience": "كل مستخدم ضمن نطاقه",
+      "implementation_status": "F23: REUSE_API + DEVICE GATE; F02: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F23",
+          "dev27_routes": "GET /push-readyz [L140] | GET /api/v1/companies/([a-f0-9-]+)/push/test/([a-f0-9-]{36}) [L351] | GET /api/v1/companies/([a-f0-9-]+)/push [L356] | GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | POST /api/v1/push-tests/([a-f0-9-]{36})/ack [L175] | POST /api/v1/companies/([a-f0-9-]+)/push [L635] | POST /api/v1/companies/([a-f0-9-]+)/push/test [L637] | POST /api/v1/companies/([a-f0-9-]+)/push/unsubscribe [L639] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641]",
+          "dev27_evidence": "notifications.py; web_push.py; push_tests.py",
+          "legacy_reference": "5.1.3 lib/push-server.ts",
+          "permission_and_state": "same tenant/user; push test access; native business push pending",
+          "acceptance": "read/unread, deep link and authorized destination"
+        },
+        {
+          "id": "F02",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | GET /api/v1/companies/([a-f0-9-]+)/today [L377] | GET /api/v1/companies/([a-f0-9-]+)/followups [L409] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641] | POST /api/v1/companies/([a-f0-9-]+)/followups/([a-f0-9-]+)/(complete|reschedule) [L670] | POST /api/v1/companies/([a-f0-9-]+)/followups [L719]",
+          "dev27_evidence": "today.py; followups.py; notifications.py",
+          "legacy_reference": "V22 lib/role-navigation.ts; app/v2-daily-tools.tsx",
+          "permission_and_state": "scope by role and owner; notification target authorization",
+          "acceptance": "start task from today, no reselection, back restores state"
+        }
+      ]
+    },
+    {
+      "id": "S006",
+      "workspace": "الرئيسية",
+      "section": "أدوات عامة",
+      "screen": "البحث والأوامر",
+      "template": "OVERLAY",
+      "feature_refs": [
+        "F26",
+        "F25"
+      ],
+      "content_order": [
+        "نتائج مصنفة",
+        "المفضلة",
+        "الإجراءات المسموحة"
+      ],
+      "filters": "نوع الكيان؛ عبارة البحث",
+      "context_actions": "فتح نتيجة؛ بدء إجراء سياقي",
+      "drilldown": "الكيان أو الإجراء",
+      "intended_audience": "كل مستخدم ضمن نطاقه",
+      "implementation_status": "F26: COMPOSE_EXISTING + GAP REVIEW; F25: PORT_CONCEPT",
+      "source_contracts": [
+        {
+          "id": "F26",
+          "dev27_routes": "",
+          "dev27_evidence": "web/app.js search/order panels; workspace response",
+          "legacy_reference": "V22 app/api/search/route.ts; 5.1.3 app/workspace-command.tsx",
+          "permission_and_state": "search only authorized fetched data; server search gap review",
+          "acceptance": "same entity deep link; no cached unauthorized results"
+        },
+        {
+          "id": "F25",
+          "dev27_routes": "",
+          "dev27_evidence": "master_access.py guard; core.command; web/app.js openSale",
+          "legacy_reference": "5.1.3 lib/workflow-action-registry.ts; workflow-action-service.ts",
+          "permission_and_state": "no mapping of TS permission strings to Python without explicit tests",
+          "acceptance": "one click opens authorized action; confirm risky commits; server deny 403"
+        }
+      ]
+    },
+    {
+      "id": "S007",
+      "workspace": "العلاقات",
+      "section": "العملاء",
+      "screen": "دليل العملاء",
+      "template": "DATA",
+      "feature_refs": [
+        "F03",
+        "F04"
+      ],
+      "content_order": [
+        "بحث",
+        "الاسم",
+        "المنطقة",
+        "الرصيد إن سمح",
+        "حالة العميل"
+      ],
+      "filters": "الاسم؛ المنطقة؛ حالة متاحة",
+      "context_actions": "إنشاء؛ استيراد وفق الصلاحية؛ فتح الملف",
+      "drilldown": "Customer 360",
+      "intended_audience": "مالك؛ محاسب؛ مندوب بنطاقه",
+      "implementation_status": "F03: REUSE_API; F04: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F03",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/profile [L337] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/statement [L344] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478]",
+          "dev27_evidence": "customer_profiles.py; customer_statements.py; web/app.js accountsPanel",
+          "legacy_reference": "5.1.3 lib/customer-profile.ts; customer-summary.ts",
+          "permission_and_state": "permitted_customer; restricted read profiles; profile edit owner/accountant",
+          "acceptance": "same customer ID all tabs; direct link denies cross tenant"
+        },
+        {
+          "id": "F04",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/customers [L647] | POST /api/v1/companies/([a-f0-9-]+)/customers/import [L678]",
+          "dev27_evidence": "customer_profiles.py; core.py add_customer; workspace customers",
+          "legacy_reference": "V22 app/api/import/customers/route.ts",
+          "permission_and_state": "owner for add/import; validation",
+          "acceptance": "duplicate handling based on API; preview import"
+        }
+      ]
+    },
+    {
+      "id": "S008",
+      "workspace": "العلاقات",
+      "section": "العملاء",
+      "screen": "Customer 360",
+      "template": "360",
+      "feature_refs": [
+        "F03",
+        "F05",
+        "F06",
+        "F07",
+        "F09",
+        "F10",
+        "F02"
+      ],
+      "content_order": [
+        "الهوية",
+        "الرصيد",
+        "الإجراءات",
+        "النشاط",
+        "الحساب",
+        "الطلبات",
+        "الزيارات",
+        "المتابعات",
+        "التسعير"
+      ],
+      "filters": "الفترة؛ تبويب النشاط",
+      "context_actions": "بيع؛ تحصيل؛ مرتجع من طلب؛ زيارة؛ متابعة؛ كشف حساب",
+      "drilldown": "السجل المحدد أو إجراء محدد العميل",
+      "intended_audience": "حسب ملكية العميل وصلاحيات العملية",
+      "implementation_status": "F03: REUSE_API; F05: REUSE_API; F06: REUSE_API + GAP REVIEW; F07: REUSE_API; F09: REUSE_API; F10: REUSE_API; F02: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F03",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/profile [L337] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/statement [L344] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478]",
+          "dev27_evidence": "customer_profiles.py; customer_statements.py; web/app.js accountsPanel",
+          "legacy_reference": "5.1.3 lib/customer-profile.ts; customer-summary.ts",
+          "permission_and_state": "permitted_customer; restricted read profiles; profile edit owner/accountant",
+          "acceptance": "same customer ID all tabs; direct link denies cross tenant"
+        },
+        {
+          "id": "F05",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/(receipts|refunds|profile) [L844]",
+          "dev27_evidence": "treasury.py; financial_wallets.py; core.py receive",
+          "legacy_reference": "5.1.3 lib/engine.ts collection; V22 lib/collection-state.ts",
+          "permission_and_state": "customer scope; refunds owner/accountant; collection guard separate from sales",
+          "acceptance": "decrease AR and correct wallet only; retry idempotent"
+        },
+        {
+          "id": "F06",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/commercial-policy [L704] | POST /api/v1/companies/([a-f0-9-]+)/products/[a-f0-9-]+/commercial [L706] | POST /api/v1/companies/([a-f0-9-]+)/customers/[a-f0-9-]+/commercial [L708]",
+          "dev27_evidence": "commercial.py; workspace commercial_policy",
+          "legacy_reference": "5.1.3 lib/customer-pricing.ts",
+          "permission_and_state": "handler role; preserve historical pricing",
+          "acceptance": "price tier and pack rules from server; test per-customer exceptions before promising"
+        },
+        {
+          "id": "F07",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | POST /api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void) [L672] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/orders [L710] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/quotations [L710] | POST /api/v1/companies/([a-f0-9-]+)/orders/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations [L714]",
+          "dev27_evidence": "sales_documents.py; sales_batch.py; quotations.py",
+          "legacy_reference": "V22 app/v2-invoice-editor.tsx; 5.1.3 app/invoice-entry.tsx",
+          "permission_and_state": "scope role/customer/stock; separate receipt grant",
+          "acceptance": "multi-line document; totals server-authoritative; stock shortage rejection"
+        },
+        {
+          "id": "F09",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/(approve|reject|receive) [L652] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "sales_returns.py",
+          "legacy_reference": "5.1.3 lib/workflow-action-registry.ts return.post@1",
+          "permission_and_state": "owner/accountant review; order scope",
+          "acceptance": "remaining quantity; audit; no double credit"
+        },
+        {
+          "id": "F10",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/fieldwork [L424] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items/([a-f0-9-]+)/remove [L669] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items [L735] | POST /api/v1/companies/([a-f0-9-]+)/visits [L735]",
+          "dev27_evidence": "fieldwork.py; visit_location.py",
+          "legacy_reference": "5.1.3 lib/weekly-plan.ts; lib/visit.ts",
+          "permission_and_state": "rep record/submit; owner/accountant review; location policy",
+          "acceptance": "planned vs actual, verify GPS, no out-of-scope visit"
+        },
+        {
+          "id": "F02",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | GET /api/v1/companies/([a-f0-9-]+)/today [L377] | GET /api/v1/companies/([a-f0-9-]+)/followups [L409] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641] | POST /api/v1/companies/([a-f0-9-]+)/followups/([a-f0-9-]+)/(complete|reschedule) [L670] | POST /api/v1/companies/([a-f0-9-]+)/followups [L719]",
+          "dev27_evidence": "today.py; followups.py; notifications.py",
+          "legacy_reference": "V22 lib/role-navigation.ts; app/v2-daily-tools.tsx",
+          "permission_and_state": "scope by role and owner; notification target authorization",
+          "acceptance": "start task from today, no reselection, back restores state"
+        }
+      ]
+    },
+    {
+      "id": "S009",
+      "workspace": "العلاقات",
+      "section": "العملاء",
+      "screen": "كشف حساب العميل",
+      "template": "DATA",
+      "feature_refs": [
+        "F03",
+        "F33"
+      ],
+      "content_order": [
+        "الرصيد الافتتاحي إذا توفر",
+        "الحركات",
+        "الرصيد الجاري",
+        "الرصيد الختامي"
+      ],
+      "filters": "الفترة المتاحة؛ نوع الحركة",
+      "context_actions": "طباعة؛ فتح المستند؛ تحصيل عند السماح",
+      "drilldown": "فاتورة أو تحصيل أو مرتجع",
+      "intended_audience": "صاحب صلاحية القراءة ضمن النطاق",
+      "implementation_status": "F03: REUSE_API; F33: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F03",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/profile [L337] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/statement [L344] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478]",
+          "dev27_evidence": "customer_profiles.py; customer_statements.py; web/app.js accountsPanel",
+          "legacy_reference": "5.1.3 lib/customer-profile.ts; customer-summary.ts",
+          "permission_and_state": "permitted_customer; restricted read profiles; profile edit owner/accountant",
+          "acceptance": "same customer ID all tabs; direct link denies cross tenant"
+        },
+        {
+          "id": "F33",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | GET /companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/print-with-receipts [L239] | GET /companies/([a-f0-9-]+)/(quotations|orders|returns|customers)/([a-f0-9-]+)/print [L248]",
+          "dev27_evidence": "print_documents.py; paper.py; sales_documents.py",
+          "legacy_reference": "5.1.3 lib/print-document.ts; V22 app/v2-document.tsx",
+          "permission_and_state": "document ownership, tenant, handler guard",
+          "acceptance": "print authorized document, Arabic RTL, correct total"
+        }
+      ]
+    },
+    {
+      "id": "S010",
+      "workspace": "العلاقات",
+      "section": "العملاء",
+      "screen": "التسعير الخاص",
+      "template": "360",
+      "feature_refs": [
+        "F06",
+        "F13"
+      ],
+      "content_order": [
+        "السعر الحالي",
+        "قاعدة التسعير",
+        "الأصناف",
+        "تاريخ التغيير إن توفر"
+      ],
+      "filters": "الصنف؛ العميل",
+      "context_actions": "تعديل سياسة أو سعر حسب الصلاحية",
+      "drilldown": "الصنف أو العميل",
+      "intended_audience": "مالك/المخول من الخادم",
+      "implementation_status": "F06: REUSE_API + GAP REVIEW; F13: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F06",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/commercial-policy [L704] | POST /api/v1/companies/([a-f0-9-]+)/products/[a-f0-9-]+/commercial [L706] | POST /api/v1/companies/([a-f0-9-]+)/customers/[a-f0-9-]+/commercial [L708]",
+          "dev27_evidence": "commercial.py; workspace commercial_policy",
+          "legacy_reference": "5.1.3 lib/customer-pricing.ts",
+          "permission_and_state": "handler role; preserve historical pricing",
+          "acceptance": "price tier and pack rules from server; test per-customer exceptions before promising"
+        },
+        {
+          "id": "F13",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/reference-cost [L661] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/settings [L673] | POST /api/v1/companies/([a-f0-9-]+)/product-categories [L698]",
+          "dev27_evidence": "catalog.py; inventory_valuation.py; workspace products",
+          "legacy_reference": "5.1.3 lib/product-packaging.ts",
+          "permission_and_state": "owner for category/settings/reference cost",
+          "acceptance": "base units, cost visibility; preserve historical sales"
+        }
+      ]
+    },
+    {
+      "id": "S011",
+      "workspace": "العلاقات",
+      "section": "النمو",
+      "screen": "العملاء المحتملون",
+      "template": "DATA",
+      "feature_refs": [
+        "F12"
+      ],
+      "content_order": [
+        "الاسم",
+        "المنطقة",
+        "المندوب",
+        "الحالة",
+        "آخر نشاط متاح"
+      ],
+      "filters": "الحالة؛ المنطقة؛ المندوب",
+      "context_actions": "إنشاء؛ تحديث الحالة؛ متابعة",
+      "drilldown": "ملف العميل المحتمل",
+      "intended_audience": "حسب النطاق",
+      "implementation_status": "F12: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        }
+      ]
+    },
+    {
+      "id": "S012",
+      "workspace": "العلاقات",
+      "section": "النمو",
+      "screen": "مسار اكتساب العملاء",
+      "template": "BI",
+      "feature_refs": [
+        "F12",
+        "F29"
+      ],
+      "content_order": [
+        "أعداد حسب الحالات المثبتة",
+        "التحويل عند توفر المقام",
+        "السجلات"
+      ],
+      "filters": "الفترة؛ المنطقة؛ المندوب",
+      "context_actions": "فتح مرحلة؛ فتح فرصة",
+      "drilldown": "العميل المحتمل",
+      "intended_audience": "إدارة؛ مندوب بنطاقه",
+      "implementation_status": "F12: REUSE_API; F29: PORT_CONCEPT",
+      "source_contracts": [
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        },
+        {
+          "id": "F29",
+          "dev27_routes": "",
+          "dev27_evidence": "business_intelligence.py customer dimension; followups.py",
+          "legacy_reference": "5.1.3 lib/customer-attention.ts; lib/customer-cohorts.ts",
+          "permission_and_state": "customer scopes; server-side rules for full dataset",
+          "acceptance": "clear cohort definition; drilldown; no fabricated metrics"
+        }
+      ]
+    },
+    {
+      "id": "S013",
+      "workspace": "العلاقات",
+      "section": "المتابعات",
+      "screen": "المتابعات والمواعيد",
+      "template": "QUEUE",
+      "feature_refs": [
+        "F02",
+        "F28"
+      ],
+      "content_order": [
+        "المتأخر",
+        "اليوم",
+        "القادم",
+        "المرجع",
+        "الملاحظات"
+      ],
+      "filters": "الحالة؛ التاريخ",
+      "context_actions": "إتمام؛ إعادة جدولة؛ فتح العميل",
+      "drilldown": "Customer 360",
+      "intended_audience": "حسب النطاق والصلاحية",
+      "implementation_status": "F02: REUSE_API; F28: PORT_CONCEPT + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F02",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | GET /api/v1/companies/([a-f0-9-]+)/today [L377] | GET /api/v1/companies/([a-f0-9-]+)/followups [L409] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641] | POST /api/v1/companies/([a-f0-9-]+)/followups/([a-f0-9-]+)/(complete|reschedule) [L670] | POST /api/v1/companies/([a-f0-9-]+)/followups [L719]",
+          "dev27_evidence": "today.py; followups.py; notifications.py",
+          "legacy_reference": "V22 lib/role-navigation.ts; app/v2-daily-tools.tsx",
+          "permission_and_state": "scope by role and owner; notification target authorization",
+          "acceptance": "start task from today, no reselection, back restores state"
+        },
+        {
+          "id": "F28",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "core.py workflow_details; followups.py; master_workspace.py",
+          "legacy_reference": "5.1.3 lib/flow-studio-model.ts; lib/automation-runtime.ts; lib/workflow-runtime.ts",
+          "permission_and_state": "master; whitelist allowed actions; draft/publish; automation not arbitrary code",
+          "acceptance": "simulate rules; version; replay safety; do not expose unsupported actions"
+        }
+      ]
+    },
+    {
+      "id": "S014",
+      "workspace": "العلاقات",
+      "section": "الموردون",
+      "screen": "دليل الموردين",
+      "template": "DATA",
+      "feature_refs": [
+        "F16"
+      ],
+      "content_order": [
+        "الاسم",
+        "الرصيد",
+        "آخر تعامل متاح"
+      ],
+      "filters": "البحث؛ الحالة المتاحة",
+      "context_actions": "فتح المورد؛ إضافة عند تحقق العقد",
+      "drilldown": "Supplier 360",
+      "intended_audience": "مالك؛ محاسب عند تفعيل المشتريات",
+      "implementation_status": "F16: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F16",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/uninvoiced-receipts [L474] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478] | GET /api/v1/companies/([a-f0-9-]+)/supplier-balances [L482] | GET /api/v1/companies/([a-f0-9-]+)/procurement [L494] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; procurement.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "procurement module and owner/accountant handlers",
+          "acceptance": "supplier statement and balances match; no cross tenant"
+        }
+      ]
+    },
+    {
+      "id": "S015",
+      "workspace": "العلاقات",
+      "section": "الموردون",
+      "screen": "Supplier 360",
+      "template": "360",
+      "feature_refs": [
+        "F16",
+        "F17",
+        "F18"
+      ],
+      "content_order": [
+        "الهوية",
+        "المستحقات",
+        "الإجراءات",
+        "الحساب",
+        "الأوامر",
+        "الاستلام",
+        "الفواتير"
+      ],
+      "filters": "الفترة؛ النوع",
+      "context_actions": "شراء؛ دفع؛ مرتجع من مرجع مناسب؛ كشف حساب",
+      "drilldown": "مستند المورد",
+      "intended_audience": "مالك؛ محاسب عند تفعيل المشتريات",
+      "implementation_status": "F16: REUSE_API; F17: REUSE_API; F18: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F16",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/uninvoiced-receipts [L474] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478] | GET /api/v1/companies/([a-f0-9-]+)/supplier-balances [L482] | GET /api/v1/companies/([a-f0-9-]+)/procurement [L494] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; procurement.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "procurement module and owner/accountant handlers",
+          "acceptance": "supplier statement and balances match; no cross tenant"
+        },
+        {
+          "id": "F17",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/purchase-documents [L486] | GET /api/v1/companies/([a-f0-9-]+)/purchase-orders [L490] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule [L653] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel) [L654] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns [L656] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns [L657] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice [L658] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents [L758] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders [L761] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts [L786]",
+          "dev27_evidence": "purchase_documents.py; purchase_orders.py; procurement.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; procurement module",
+          "acceptance": "partial receipt; invoice/return limits; duplicate prevention"
+        },
+        {
+          "id": "F18",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; module gate",
+          "acceptance": "pay/refund, reconcile supplier balance"
+        }
+      ]
+    },
+    {
+      "id": "S016",
+      "workspace": "العلاقات",
+      "section": "جودة البيانات",
+      "screen": "مراجعة جودة البيانات",
+      "template": "DATA",
+      "feature_refs": [
+        "F30"
+      ],
+      "content_order": [
+        "السجلات المشتبه بتكرارها",
+        "سبب الإشارة",
+        "المعاينة"
+      ],
+      "filters": "نوع المشكلة",
+      "context_actions": "مراجعة فقط؛ الدمج مؤجل حتى عقد آمن",
+      "drilldown": "الملف الأصلي",
+      "intended_audience": "إدارة مخولة",
+      "implementation_status": "F30: GAP_REVIEW",
+      "source_contracts": [
+        {
+          "id": "F30",
+          "dev27_routes": "",
+          "dev27_evidence": "customer_profiles.py import_batch",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts dataQuality",
+          "permission_and_state": "owner/admin; no destructive merge without backend transaction",
+          "acceptance": "duplicate preview, audit, explicit merge approval if implemented"
+        }
+      ]
+    },
+    {
+      "id": "S017",
+      "workspace": "العمليات",
+      "section": "المبيعات",
+      "screen": "طلبات البيع",
+      "template": "DATA",
+      "feature_refs": [
+        "F07",
+        "F08"
+      ],
+      "content_order": [
+        "الرقم",
+        "العميل",
+        "الحالة",
+        "القيمة",
+        "تاريخ التسليم"
+      ],
+      "filters": "الحالة؛ التاريخ؛ العميل",
+      "context_actions": "طلب جديد؛ فتح الطلب",
+      "drilldown": "Order 360",
+      "intended_audience": "حسب النطاق والدور",
+      "implementation_status": "F07: REUSE_API; F08: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F07",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | POST /api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void) [L672] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/orders [L710] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/quotations [L710] | POST /api/v1/companies/([a-f0-9-]+)/orders/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations [L714]",
+          "dev27_evidence": "sales_documents.py; sales_batch.py; quotations.py",
+          "legacy_reference": "V22 app/v2-invoice-editor.tsx; 5.1.3 app/invoice-entry.tsx",
+          "permission_and_state": "scope role/customer/stock; separate receipt grant",
+          "acceptance": "multi-line document; totals server-authoritative; stock shortage rejection"
+        },
+        {
+          "id": "F08",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/history [L333] | GET /api/v1/companies/([a-f0-9-]+)/delivery-overview [L385] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "core.py FULFILLMENT; sales_documents.py; web/app.js orderSearchPanel",
+          "legacy_reference": "V22 app/field-workspace.tsx",
+          "permission_and_state": "state and role; approve owner/accountant; group branch special",
+          "acceptance": "correct transitions; order/receipt independent; version conflict"
+        }
+      ]
+    },
+    {
+      "id": "S018",
+      "workspace": "العمليات",
+      "section": "المبيعات",
+      "screen": "Order 360",
+      "template": "FLOW",
+      "feature_refs": [
+        "F07",
+        "F08",
+        "F09",
+        "F33"
+      ],
+      "content_order": [
+        "هوية الطلب",
+        "العميل",
+        "البنود",
+        "القيمة",
+        "مراحل الحالة",
+        "سجل الأحداث",
+        "المستندات"
+      ],
+      "filters": "التاريخ عند عرض السجل",
+      "context_actions": "الإجراء التالي المسموح؛ طباعة؛ مرتجع من المرجع",
+      "drilldown": "ملف العميل؛ سجل الطلب؛ مستند",
+      "intended_audience": "صاحب صلاحية العملية",
+      "implementation_status": "F07: REUSE_API; F08: REUSE_API; F09: REUSE_API; F33: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F07",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | POST /api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void) [L672] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/orders [L710] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/quotations [L710] | POST /api/v1/companies/([a-f0-9-]+)/orders/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations [L714]",
+          "dev27_evidence": "sales_documents.py; sales_batch.py; quotations.py",
+          "legacy_reference": "V22 app/v2-invoice-editor.tsx; 5.1.3 app/invoice-entry.tsx",
+          "permission_and_state": "scope role/customer/stock; separate receipt grant",
+          "acceptance": "multi-line document; totals server-authoritative; stock shortage rejection"
+        },
+        {
+          "id": "F08",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/history [L333] | GET /api/v1/companies/([a-f0-9-]+)/delivery-overview [L385] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "core.py FULFILLMENT; sales_documents.py; web/app.js orderSearchPanel",
+          "legacy_reference": "V22 app/field-workspace.tsx",
+          "permission_and_state": "state and role; approve owner/accountant; group branch special",
+          "acceptance": "correct transitions; order/receipt independent; version conflict"
+        },
+        {
+          "id": "F09",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/(approve|reject|receive) [L652] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "sales_returns.py",
+          "legacy_reference": "5.1.3 lib/workflow-action-registry.ts return.post@1",
+          "permission_and_state": "owner/accountant review; order scope",
+          "acceptance": "remaining quantity; audit; no double credit"
+        },
+        {
+          "id": "F33",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | GET /companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/print-with-receipts [L239] | GET /companies/([a-f0-9-]+)/(quotations|orders|returns|customers)/([a-f0-9-]+)/print [L248]",
+          "dev27_evidence": "print_documents.py; paper.py; sales_documents.py",
+          "legacy_reference": "5.1.3 lib/print-document.ts; V22 app/v2-document.tsx",
+          "permission_and_state": "document ownership, tenant, handler guard",
+          "acceptance": "print authorized document, Arabic RTL, correct total"
+        }
+      ]
+    },
+    {
+      "id": "S019",
+      "workspace": "العمليات",
+      "section": "المبيعات",
+      "screen": "إنشاء طلب بيع",
+      "template": "TX",
+      "feature_refs": [
+        "F07",
+        "F06",
+        "F05"
+      ],
+      "content_order": [
+        "العميل",
+        "الأصناف",
+        "الكمية",
+        "السعر من الخادم",
+        "الإجمالي",
+        "مراجعة"
+      ],
+      "filters": "بحث الأصناف",
+      "context_actions": "حفظ الطلب؛ التحصيل إجراء منفصل الصلاحية",
+      "drilldown": "Order 360",
+      "intended_audience": "مخول البيع",
+      "implementation_status": "F07: REUSE_API; F06: REUSE_API + GAP REVIEW; F05: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F07",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | POST /api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void) [L672] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/orders [L710] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/quotations [L710] | POST /api/v1/companies/([a-f0-9-]+)/orders/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations [L714]",
+          "dev27_evidence": "sales_documents.py; sales_batch.py; quotations.py",
+          "legacy_reference": "V22 app/v2-invoice-editor.tsx; 5.1.3 app/invoice-entry.tsx",
+          "permission_and_state": "scope role/customer/stock; separate receipt grant",
+          "acceptance": "multi-line document; totals server-authoritative; stock shortage rejection"
+        },
+        {
+          "id": "F06",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/commercial-policy [L704] | POST /api/v1/companies/([a-f0-9-]+)/products/[a-f0-9-]+/commercial [L706] | POST /api/v1/companies/([a-f0-9-]+)/customers/[a-f0-9-]+/commercial [L708]",
+          "dev27_evidence": "commercial.py; workspace commercial_policy",
+          "legacy_reference": "5.1.3 lib/customer-pricing.ts",
+          "permission_and_state": "handler role; preserve historical pricing",
+          "acceptance": "price tier and pack rules from server; test per-customer exceptions before promising"
+        },
+        {
+          "id": "F05",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/(receipts|refunds|profile) [L844]",
+          "dev27_evidence": "treasury.py; financial_wallets.py; core.py receive",
+          "legacy_reference": "5.1.3 lib/engine.ts collection; V22 lib/collection-state.ts",
+          "permission_and_state": "customer scope; refunds owner/accountant; collection guard separate from sales",
+          "acceptance": "decrease AR and correct wallet only; retry idempotent"
+        }
+      ]
+    },
+    {
+      "id": "S020",
+      "workspace": "العمليات",
+      "section": "المبيعات",
+      "screen": "عروض الأسعار",
+      "template": "DATA",
+      "feature_refs": [
+        "F07",
+        "F33"
+      ],
+      "content_order": [
+        "الرقم",
+        "العميل",
+        "البنود",
+        "القيمة",
+        "الحالة"
+      ],
+      "filters": "التاريخ؛ الحالة؛ العميل",
+      "context_actions": "عرض جديد؛ تحويل؛ إلغاء وفق الحالة",
+      "drilldown": "عرض أو طلب",
+      "intended_audience": "مخول البيع",
+      "implementation_status": "F07: REUSE_API; F33: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F07",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | POST /api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void) [L672] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/orders [L710] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/quotations [L710] | POST /api/v1/companies/([a-f0-9-]+)/orders/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations [L714]",
+          "dev27_evidence": "sales_documents.py; sales_batch.py; quotations.py",
+          "legacy_reference": "V22 app/v2-invoice-editor.tsx; 5.1.3 app/invoice-entry.tsx",
+          "permission_and_state": "scope role/customer/stock; separate receipt grant",
+          "acceptance": "multi-line document; totals server-authoritative; stock shortage rejection"
+        },
+        {
+          "id": "F33",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | GET /companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/print-with-receipts [L239] | GET /companies/([a-f0-9-]+)/(quotations|orders|returns|customers)/([a-f0-9-]+)/print [L248]",
+          "dev27_evidence": "print_documents.py; paper.py; sales_documents.py",
+          "legacy_reference": "5.1.3 lib/print-document.ts; V22 app/v2-document.tsx",
+          "permission_and_state": "document ownership, tenant, handler guard",
+          "acceptance": "print authorized document, Arabic RTL, correct total"
+        }
+      ]
+    },
+    {
+      "id": "S021",
+      "workspace": "العمليات",
+      "section": "المبيعات",
+      "screen": "فواتير البيع",
+      "template": "DATA",
+      "feature_refs": [
+        "F07",
+        "F33"
+      ],
+      "content_order": [
+        "المستند",
+        "العميل",
+        "الإجمالي",
+        "التاريخ",
+        "البنود"
+      ],
+      "filters": "الفترة؛ العميل",
+      "context_actions": "معاينة؛ طباعة؛ فتح الحساب",
+      "drilldown": "الفاتورة أو الحساب",
+      "intended_audience": "قراءة المبيعات حسب النطاق",
+      "implementation_status": "F07: REUSE_API; F33: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F07",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | POST /api/v1/companies/([a-f0-9-]+)/quotations/([a-f0-9-]+)/(convert|void) [L672] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/orders [L710] | POST /api/v1/companies/([a-f0-9-]+)/sales-documents/quotations [L710] | POST /api/v1/companies/([a-f0-9-]+)/orders/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations/batch [L712] | POST /api/v1/companies/([a-f0-9-]+)/quotations [L714]",
+          "dev27_evidence": "sales_documents.py; sales_batch.py; quotations.py",
+          "legacy_reference": "V22 app/v2-invoice-editor.tsx; 5.1.3 app/invoice-entry.tsx",
+          "permission_and_state": "scope role/customer/stock; separate receipt grant",
+          "acceptance": "multi-line document; totals server-authoritative; stock shortage rejection"
+        },
+        {
+          "id": "F33",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | GET /companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/print-with-receipts [L239] | GET /companies/([a-f0-9-]+)/(quotations|orders|returns|customers)/([a-f0-9-]+)/print [L248]",
+          "dev27_evidence": "print_documents.py; paper.py; sales_documents.py",
+          "legacy_reference": "5.1.3 lib/print-document.ts; V22 app/v2-document.tsx",
+          "permission_and_state": "document ownership, tenant, handler guard",
+          "acceptance": "print authorized document, Arabic RTL, correct total"
+        }
+      ]
+    },
+    {
+      "id": "S022",
+      "workspace": "العمليات",
+      "section": "المبيعات",
+      "screen": "مرتجعات البيع",
+      "template": "FLOW",
+      "feature_refs": [
+        "F09",
+        "F33"
+      ],
+      "content_order": [
+        "الطلب الأصلي",
+        "الأصناف",
+        "الكمية",
+        "الحالة",
+        "أثر المخزون/الحساب بعد التنفيذ"
+      ],
+      "filters": "الحالة؛ التاريخ",
+      "context_actions": "طلب مرتجع؛ اعتماد؛ رفض؛ استلام بحسب العقد",
+      "drilldown": "الطلب الأصلي",
+      "intended_audience": "حسب الحالة والدور",
+      "implementation_status": "F09: REUSE_API; F33: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F09",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/(approve|reject|receive) [L652] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "sales_returns.py",
+          "legacy_reference": "5.1.3 lib/workflow-action-registry.ts return.post@1",
+          "permission_and_state": "owner/accountant review; order scope",
+          "acceptance": "remaining quantity; audit; no double credit"
+        },
+        {
+          "id": "F33",
+          "dev27_routes": "GET /companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print [L232] | GET /companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/print-with-receipts [L239] | GET /companies/([a-f0-9-]+)/(quotations|orders|returns|customers)/([a-f0-9-]+)/print [L248]",
+          "dev27_evidence": "print_documents.py; paper.py; sales_documents.py",
+          "legacy_reference": "5.1.3 lib/print-document.ts; V22 app/v2-document.tsx",
+          "permission_and_state": "document ownership, tenant, handler guard",
+          "acceptance": "print authorized document, Arabic RTL, correct total"
+        }
+      ]
+    },
+    {
+      "id": "S023",
+      "workspace": "العمليات",
+      "section": "التسليم",
+      "screen": "التجهيز والشحن",
+      "template": "QUEUE",
+      "feature_refs": [
+        "F08"
+      ],
+      "content_order": [
+        "الطلبات حسب الحالة",
+        "البنود",
+        "المطلوب التالي"
+      ],
+      "filters": "الحالة؛ التاريخ",
+      "context_actions": "فتح الطلب؛ جاهز؛ شحن إن سمح",
+      "drilldown": "Order 360",
+      "intended_audience": "مخول التنفيذ؛ لا افتراض دور جديد",
+      "implementation_status": "F08: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F08",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/history [L333] | GET /api/v1/companies/([a-f0-9-]+)/delivery-overview [L385] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "core.py FULFILLMENT; sales_documents.py; web/app.js orderSearchPanel",
+          "legacy_reference": "V22 app/field-workspace.tsx",
+          "permission_and_state": "state and role; approve owner/accountant; group branch special",
+          "acceptance": "correct transitions; order/receipt independent; version conflict"
+        }
+      ]
+    },
+    {
+      "id": "S024",
+      "workspace": "العمليات",
+      "section": "التسليم",
+      "screen": "التسليم والأداء",
+      "template": "BI",
+      "feature_refs": [
+        "F08",
+        "F22"
+      ],
+      "content_order": [
+        "التسليمات",
+        "حالة الطلب",
+        "أداء التسليم",
+        "تفاصيل"
+      ],
+      "filters": "الفترة؛ المنفذ إن توفر",
+      "context_actions": "فتح طلب؛ تأكيد تسليم وفق العقد",
+      "drilldown": "Order 360",
+      "intended_audience": "حسب نطاق التسليم",
+      "implementation_status": "F08: REUSE_API; F22: COMPOSE_EXISTING",
+      "source_contracts": [
+        {
+          "id": "F08",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/history [L333] | GET /api/v1/companies/([a-f0-9-]+)/delivery-overview [L385] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | POST /api/v1/companies/([a-f0-9-]+)/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel|returns|delivery-schedule) [L856]",
+          "dev27_evidence": "core.py FULFILLMENT; sales_documents.py; web/app.js orderSearchPanel",
+          "legacy_reference": "V22 app/field-workspace.tsx",
+          "permission_and_state": "state and role; approve owner/accountant; group branch special",
+          "acceptance": "correct transitions; order/receipt independent; version conflict"
+        },
+        {
+          "id": "F22",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/sales-teams [L748] | POST /api/v1/companies/([a-f0-9-]+)/sales-team-members [L748]",
+          "dev27_evidence": "teams.py; performance.py; workspace members",
+          "legacy_reference": "V22 lib/role-navigation.ts",
+          "permission_and_state": "owner team editing; other roles scope; do not invent manager role",
+          "acceptance": "member links to authorized performance and custody"
+        }
+      ]
+    },
+    {
+      "id": "S025",
+      "workspace": "العمليات",
+      "section": "الميدان",
+      "screen": "الزيارات",
+      "template": "DATA",
+      "feature_refs": [
+        "F10",
+        "F11"
+      ],
+      "content_order": [
+        "العميل",
+        "الموعد",
+        "الحالة",
+        "الوقت والموقع المتاح",
+        "النتيجة"
+      ],
+      "filters": "الفترة؛ المندوب؛ العميل",
+      "context_actions": "بدء/تسجيل زيارة وفق سياسة الخادم",
+      "drilldown": "العميل أو الزيارة",
+      "intended_audience": "مندوب بنطاقه؛ مراجع مخول",
+      "implementation_status": "F10: REUSE_API; F11: REUSE_API + DEVICE GATE",
+      "source_contracts": [
+        {
+          "id": "F10",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/fieldwork [L424] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items/([a-f0-9-]+)/remove [L669] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items [L735] | POST /api/v1/companies/([a-f0-9-]+)/visits [L735]",
+          "dev27_evidence": "fieldwork.py; visit_location.py",
+          "legacy_reference": "5.1.3 lib/weekly-plan.ts; lib/visit.ts",
+          "permission_and_state": "rep record/submit; owner/accountant review; location policy",
+          "acceptance": "planned vs actual, verify GPS, no out-of-scope visit"
+        },
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        }
+      ]
+    },
+    {
+      "id": "S026",
+      "workspace": "العمليات",
+      "section": "الميدان",
+      "screen": "زيارة نشطة",
+      "template": "FIELD",
+      "feature_refs": [
+        "F10",
+        "F11"
+      ],
+      "content_order": [
+        "العميل",
+        "حالة التتبع",
+        "الدقة",
+        "الوقت",
+        "نتيجة الزيارة",
+        "الإجراءات"
+      ],
+      "filters": "لا شيء أثناء التنفيذ",
+      "context_actions": "تسجيل الزيارة؛ بيع؛ تحصيل؛ متابعة؛ إنهاء حسب العقد",
+      "drilldown": "Customer 360",
+      "intended_audience": "مندوب مخول؛ قبول الجهاز لازم",
+      "implementation_status": "F10: REUSE_API; F11: REUSE_API + DEVICE GATE",
+      "source_contracts": [
+        {
+          "id": "F10",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/fieldwork [L424] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items/([a-f0-9-]+)/remove [L669] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items [L735] | POST /api/v1/companies/([a-f0-9-]+)/visits [L735]",
+          "dev27_evidence": "fieldwork.py; visit_location.py",
+          "legacy_reference": "5.1.3 lib/weekly-plan.ts; lib/visit.ts",
+          "permission_and_state": "rep record/submit; owner/accountant review; location policy",
+          "acceptance": "planned vs actual, verify GPS, no out-of-scope visit"
+        },
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        }
+      ]
+    },
+    {
+      "id": "S027",
+      "workspace": "العمليات",
+      "section": "الميدان",
+      "screen": "الخطط الأسبوعية",
+      "template": "FLOW",
+      "feature_refs": [
+        "F10"
+      ],
+      "content_order": [
+        "الأسبوع",
+        "المستهدف",
+        "عناصر الخطة",
+        "الحالة",
+        "التنفيذ"
+      ],
+      "filters": "الأسبوع؛ المندوب",
+      "context_actions": "إضافة عنصر؛ إرسال؛ اعتماد؛ طلب تعديل",
+      "drilldown": "الزيارة/العميل",
+      "intended_audience": "مندوب يرسل؛ مراجع مخول",
+      "implementation_status": "F10: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F10",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/fieldwork [L424] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plans/([a-f0-9-]+)/(submit|approve|revise) [L668] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items/([a-f0-9-]+)/remove [L669] | POST /api/v1/companies/([a-f0-9-]+)/weekly-plan-items [L735] | POST /api/v1/companies/([a-f0-9-]+)/visits [L735]",
+          "dev27_evidence": "fieldwork.py; visit_location.py",
+          "legacy_reference": "5.1.3 lib/weekly-plan.ts; lib/visit.ts",
+          "permission_and_state": "rep record/submit; owner/accountant review; location policy",
+          "acceptance": "planned vs actual, verify GPS, no out-of-scope visit"
+        }
+      ]
+    },
+    {
+      "id": "S028",
+      "workspace": "العمليات",
+      "section": "الميدان",
+      "screen": "خريطة الميدان",
+      "template": "MAP",
+      "feature_refs": [
+        "F11",
+        "F12"
+      ],
+      "content_order": [
+        "جلسات التتبع المصرح بها",
+        "المواقع",
+        "الحالة",
+        "المسار",
+        "دقة البيانات"
+      ],
+      "filters": "الفترة؛ المندوب؛ المنطقة",
+      "context_actions": "فتح جلسة؛ فتح موقع عميل",
+      "drilldown": "المسار أو العميل",
+      "intended_audience": "مخول تتبع؛ ساعات العمل وسياسة الجهاز",
+      "implementation_status": "F11: REUSE_API + DEVICE GATE; F12: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        },
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        }
+      ]
+    },
+    {
+      "id": "S029",
+      "workspace": "العمليات",
+      "section": "الميدان",
+      "screen": "تحليل المسارات",
+      "template": "MAP",
+      "feature_refs": [
+        "F11"
+      ],
+      "content_order": [
+        "مسار الجلسة",
+        "الأحداث",
+        "التوقيت",
+        "التصنيف المتاح",
+        "الانقطاعات"
+      ],
+      "filters": "الجلسة",
+      "context_actions": "اختيار حدث؛ معاينة موقع",
+      "drilldown": "جلسة التتبع",
+      "intended_audience": "مخول تتبع",
+      "implementation_status": "F11: REUSE_API + DEVICE GATE",
+      "source_contracts": [
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        }
+      ]
+    },
+    {
+      "id": "S030",
+      "workspace": "العمليات",
+      "section": "الميدان",
+      "screen": "Territory 360",
+      "template": "360",
+      "feature_refs": [
+        "F12",
+        "F11"
+      ],
+      "content_order": [
+        "المنطقة",
+        "الأهداف",
+        "الأداء",
+        "العملاء/الفرص حسب النطاق"
+      ],
+      "filters": "الفترة؛ المنطقة",
+      "context_actions": "فتح العميل؛ فتح الهدف؛ تعديل المنطقة عند السماح",
+      "drilldown": "العميل أو المستهدف",
+      "intended_audience": "إدارة مخولة؛ مندوب بنطاقه",
+      "implementation_status": "F12: REUSE_API; F11: REUSE_API + DEVICE GATE",
+      "source_contracts": [
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        },
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        }
+      ]
+    },
+    {
+      "id": "S031",
+      "workspace": "العمليات",
+      "section": "المخزون",
+      "screen": "دليل الأصناف",
+      "template": "DATA",
+      "feature_refs": [
+        "F13",
+        "F14"
+      ],
+      "content_order": [
+        "الصنف",
+        "الفئة",
+        "السعر",
+        "الرصيد المتاح من الخادم"
+      ],
+      "filters": "الفئة؛ البحث",
+      "context_actions": "فتح الصنف؛ تعديل الإعدادات حسب العقد",
+      "drilldown": "Product 360",
+      "intended_audience": "قراءة الكتالوج؛ تكلفة للمرخص فقط",
+      "implementation_status": "F13: REUSE_API; F14: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F13",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/reference-cost [L661] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/settings [L673] | POST /api/v1/companies/([a-f0-9-]+)/product-categories [L698]",
+          "dev27_evidence": "catalog.py; inventory_valuation.py; workspace products",
+          "legacy_reference": "5.1.3 lib/product-packaging.ts",
+          "permission_and_state": "owner for category/settings/reference cost",
+          "acceptance": "base units, cost visibility; preserve historical sales"
+        },
+        {
+          "id": "F14",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L441] | GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-ledger [L445] | GET /api/v1/companies/([a-f0-9-]+)/inventory-valuation [L470] | GET /api/v1/companies/([a-f0-9-]+)/stock-reconciliation [L524] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts/([a-f0-9-]+)/(adjust|close) [L664] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L665]",
+          "dev27_evidence": "inventory_counts.py; inventory_ledger.py; inventory_valuation.py",
+          "legacy_reference": "V22 lib/role-navigation.ts warehouse",
+          "permission_and_state": "owner/accountant count; owner review; rep scoped custody",
+          "acceptance": "reconcile quantities; full multi-warehouse/damage gap per Dev27 docs"
+        }
+      ]
+    },
+    {
+      "id": "S032",
+      "workspace": "العمليات",
+      "section": "المخزون",
+      "screen": "Product 360",
+      "template": "360",
+      "feature_refs": [
+        "F13",
+        "F14",
+        "F06",
+        "F01"
+      ],
+      "content_order": [
+        "الهوية",
+        "الرصيد",
+        "السعر",
+        "الحركات",
+        "الجرد",
+        "الأداء",
+        "التكلفة المسموحة"
+      ],
+      "filters": "الفترة؛ المستودع إذا مدعوم",
+      "context_actions": "فتح الحركة؛ تعديل الإعدادات؛ بدء جرد عند السماح",
+      "drilldown": "حركة أو مستند",
+      "intended_audience": "حسب الصلاحية؛ لا تكلفة للمندوب",
+      "implementation_status": "F13: REUSE_API; F14: REUSE_API + GAP REVIEW; F06: REUSE_API + GAP REVIEW; F01: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F13",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/reference-cost [L661] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/settings [L673] | POST /api/v1/companies/([a-f0-9-]+)/product-categories [L698]",
+          "dev27_evidence": "catalog.py; inventory_valuation.py; workspace products",
+          "legacy_reference": "5.1.3 lib/product-packaging.ts",
+          "permission_and_state": "owner for category/settings/reference cost",
+          "acceptance": "base units, cost visibility; preserve historical sales"
+        },
+        {
+          "id": "F14",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L441] | GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-ledger [L445] | GET /api/v1/companies/([a-f0-9-]+)/inventory-valuation [L470] | GET /api/v1/companies/([a-f0-9-]+)/stock-reconciliation [L524] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts/([a-f0-9-]+)/(adjust|close) [L664] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L665]",
+          "dev27_evidence": "inventory_counts.py; inventory_ledger.py; inventory_valuation.py",
+          "legacy_reference": "V22 lib/role-navigation.ts warehouse",
+          "permission_and_state": "owner/accountant count; owner review; rep scoped custody",
+          "acceptance": "reconcile quantities; full multi-warehouse/damage gap per Dev27 docs"
+        },
+        {
+          "id": "F06",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/commercial-policy [L704] | POST /api/v1/companies/([a-f0-9-]+)/products/[a-f0-9-]+/commercial [L706] | POST /api/v1/companies/([a-f0-9-]+)/customers/[a-f0-9-]+/commercial [L708]",
+          "dev27_evidence": "commercial.py; workspace commercial_policy",
+          "legacy_reference": "5.1.3 lib/customer-pricing.ts",
+          "permission_and_state": "handler role; preserve historical pricing",
+          "acceptance": "price tier and pack rules from server; test per-customer exceptions before promising"
+        },
+        {
+          "id": "F01",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/business-intelligence [L550] | GET /api/v1/companies/([a-f0-9-]+)/reports [L554]",
+          "dev27_evidence": "business_intelligence.py; reports.py; web/app.js businessIntelligencePanel",
+          "legacy_reference": "5.1.3 lib/scoped-reports.ts",
+          "permission_and_state": "owner/accountant/rep; rep own data; hide cost for rep; analytics toggle",
+          "acceptance": "compare totals, drilldown, date filters; reference margin not certified net profit"
+        }
+      ]
+    },
+    {
+      "id": "S033",
+      "workspace": "العمليات",
+      "section": "المخزون",
+      "screen": "أرصدة المخزون والحركات",
+      "template": "DATA",
+      "feature_refs": [
+        "F14"
+      ],
+      "content_order": [
+        "الأرصدة كما يرجعها الخادم",
+        "حركة الصنف",
+        "المرجع"
+      ],
+      "filters": "الصنف؛ الفترة؛ المخزن إذا مدعوم",
+      "context_actions": "فتح الحركة؛ فتح الصنف",
+      "drilldown": "Product 360",
+      "intended_audience": "حسب نطاق المخزون",
+      "implementation_status": "F14: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F14",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L441] | GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-ledger [L445] | GET /api/v1/companies/([a-f0-9-]+)/inventory-valuation [L470] | GET /api/v1/companies/([a-f0-9-]+)/stock-reconciliation [L524] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts/([a-f0-9-]+)/(adjust|close) [L664] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L665]",
+          "dev27_evidence": "inventory_counts.py; inventory_ledger.py; inventory_valuation.py",
+          "legacy_reference": "V22 lib/role-navigation.ts warehouse",
+          "permission_and_state": "owner/accountant count; owner review; rep scoped custody",
+          "acceptance": "reconcile quantities; full multi-warehouse/damage gap per Dev27 docs"
+        }
+      ]
+    },
+    {
+      "id": "S034",
+      "workspace": "العمليات",
+      "section": "المخزون",
+      "screen": "الجرد والتسويات",
+      "template": "FLOW",
+      "feature_refs": [
+        "F14"
+      ],
+      "content_order": [
+        "الجرد",
+        "الكمية الفعلية",
+        "فرق النظام",
+        "الحالة",
+        "أثر التسوية"
+      ],
+      "filters": "الصنف؛ الحالة",
+      "context_actions": "بدء جرد؛ تسجيل عد؛ إقفال؛ تسوية وفق العقد",
+      "drilldown": "الصنف أو حركة التسوية",
+      "intended_audience": "مالك/محاسب أو المخول حسب الإجراء",
+      "implementation_status": "F14: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F14",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L441] | GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-ledger [L445] | GET /api/v1/companies/([a-f0-9-]+)/inventory-valuation [L470] | GET /api/v1/companies/([a-f0-9-]+)/stock-reconciliation [L524] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts/([a-f0-9-]+)/(adjust|close) [L664] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L665]",
+          "dev27_evidence": "inventory_counts.py; inventory_ledger.py; inventory_valuation.py",
+          "legacy_reference": "V22 lib/role-navigation.ts warehouse",
+          "permission_and_state": "owner/accountant count; owner review; rep scoped custody",
+          "acceptance": "reconcile quantities; full multi-warehouse/damage gap per Dev27 docs"
+        }
+      ]
+    },
+    {
+      "id": "S035",
+      "workspace": "العمليات",
+      "section": "المخزون",
+      "screen": "عهد الأصناف",
+      "template": "DATA",
+      "feature_refs": [
+        "F15"
+      ],
+      "content_order": [
+        "المستلم",
+        "الصنف",
+        "الكمية",
+        "الجرد",
+        "الفروق"
+      ],
+      "filters": "المندوب؛ الصنف",
+      "context_actions": "فتح العهدة؛ تسجيل الجرد حسب العقد",
+      "drilldown": "الموظف أو الصنف",
+      "intended_audience": "كل مستخدم بنطاقه",
+      "implementation_status": "F15: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F15",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/stock-custody-counts [L431] | GET /api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts [L435] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents/([a-f0-9-]+) [L452] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents [L457] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+) [L462] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers [L466] | POST /api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts(?:/([a-f0-9-]+)/(adjust|close))? [L662] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents(?:/([a-f0-9-]+)/(approve|dismiss))? [L674] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/schedule [L675] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(receive|recover) [L676] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(approve|reject) [L677] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfer-settings [L680] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/batch [L682] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers [L684]",
+          "dev27_evidence": "stock_custody.py; stock_dispatch_incidents.py",
+          "legacy_reference": "5.1.3 lib/inventory-policy-service.ts",
+          "permission_and_state": "handler state, rep scope",
+          "acceptance": "transfer approve/receive/recover; incident review; unified transfers not presumed"
+        }
+      ]
+    },
+    {
+      "id": "S036",
+      "workspace": "العمليات",
+      "section": "المخزون",
+      "screen": "التحويلات وحوادث الشحن",
+      "template": "FLOW",
+      "feature_refs": [
+        "F15"
+      ],
+      "content_order": [
+        "مصدر",
+        "وجهة",
+        "بنود",
+        "الحالة",
+        "الحوادث",
+        "سجل التسليم"
+      ],
+      "filters": "الحالة؛ التاريخ",
+      "context_actions": "إجراء التحويل المسموح؛ فتح بلاغ",
+      "drilldown": "مستند التحويل",
+      "intended_audience": "مخول المخزون",
+      "implementation_status": "F15: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F15",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/stock-custody-counts [L431] | GET /api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts [L435] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents/([a-f0-9-]+) [L452] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents [L457] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+) [L462] | GET /api/v1/companies/([a-f0-9-]+)/stock-transfers [L466] | POST /api/v1/companies/([a-f0-9-]+)/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts(?:/([a-f0-9-]+)/(adjust|close))? [L662] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/incidents(?:/([a-f0-9-]+)/(approve|dismiss))? [L674] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/schedule [L675] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(receive|recover) [L676] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/([a-f0-9-]+)/(approve|reject) [L677] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfer-settings [L680] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers/batch [L682] | POST /api/v1/companies/([a-f0-9-]+)/stock-transfers [L684]",
+          "dev27_evidence": "stock_custody.py; stock_dispatch_incidents.py",
+          "legacy_reference": "5.1.3 lib/inventory-policy-service.ts",
+          "permission_and_state": "handler state, rep scope",
+          "acceptance": "transfer approve/receive/recover; incident review; unified transfers not presumed"
+        }
+      ]
+    },
+    {
+      "id": "S037",
+      "workspace": "العمليات",
+      "section": "المخزون",
+      "screen": "تقييم ومطابقة المخزون",
+      "template": "BI",
+      "feature_refs": [
+        "F14",
+        "F21"
+      ],
+      "content_order": [
+        "القيمة حسب طريقة الخادم",
+        "الفروق",
+        "الأصناف",
+        "تفاصيل"
+      ],
+      "filters": "الفترة المتاحة؛ الصنف",
+      "context_actions": "فتح بند فرق؛ مراجعة",
+      "drilldown": "الحركة أو التسوية",
+      "intended_audience": "مخول مالي/مخزون",
+      "implementation_status": "F14: REUSE_API + GAP REVIEW; F21: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F14",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L441] | GET /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-ledger [L445] | GET /api/v1/companies/([a-f0-9-]+)/inventory-valuation [L470] | GET /api/v1/companies/([a-f0-9-]+)/stock-reconciliation [L524] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts/([a-f0-9-]+)/(adjust|close) [L664] | POST /api/v1/companies/([a-f0-9-]+)/products/([a-f0-9-]+)/inventory-counts [L665]",
+          "dev27_evidence": "inventory_counts.py; inventory_ledger.py; inventory_valuation.py",
+          "legacy_reference": "V22 lib/role-navigation.ts warehouse",
+          "permission_and_state": "owner/accountant count; owner review; rep scoped custody",
+          "acceptance": "reconcile quantities; full multi-warehouse/damage gap per Dev27 docs"
+        },
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        }
+      ]
+    },
+    {
+      "id": "S038",
+      "workspace": "العمليات",
+      "section": "المشتريات",
+      "screen": "أوامر الشراء",
+      "template": "DATA",
+      "feature_refs": [
+        "F17"
+      ],
+      "content_order": [
+        "المورد",
+        "الرقم",
+        "البنود",
+        "المستلم والمتبقي",
+        "الحالة"
+      ],
+      "filters": "المورد؛ التاريخ؛ الحالة",
+      "context_actions": "فتح؛ إنشاء عند تحقق عقده",
+      "drilldown": "Purchase 360",
+      "intended_audience": "مالك/محاسب مع الوحدة",
+      "implementation_status": "F17: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F17",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/purchase-documents [L486] | GET /api/v1/companies/([a-f0-9-]+)/purchase-orders [L490] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule [L653] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel) [L654] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns [L656] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns [L657] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice [L658] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents [L758] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders [L761] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts [L786]",
+          "dev27_evidence": "purchase_documents.py; purchase_orders.py; procurement.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; procurement module",
+          "acceptance": "partial receipt; invoice/return limits; duplicate prevention"
+        }
+      ]
+    },
+    {
+      "id": "S039",
+      "workspace": "العمليات",
+      "section": "المشتريات",
+      "screen": "Purchase 360",
+      "template": "FLOW",
+      "feature_refs": [
+        "F16",
+        "F17",
+        "F18"
+      ],
+      "content_order": [
+        "المورد",
+        "البنود",
+        "الاستلامات",
+        "الفواتير",
+        "المتبقي",
+        "المستندات"
+      ],
+      "filters": "النوع؛ التاريخ",
+      "context_actions": "استلام جزئي؛ إلغاء وفق الحالة؛ فتح فاتورة",
+      "drilldown": "Supplier 360 أو مستند",
+      "intended_audience": "مخول المشتريات",
+      "implementation_status": "F16: REUSE_API; F17: REUSE_API; F18: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F16",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/uninvoiced-receipts [L474] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478] | GET /api/v1/companies/([a-f0-9-]+)/supplier-balances [L482] | GET /api/v1/companies/([a-f0-9-]+)/procurement [L494] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; procurement.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "procurement module and owner/accountant handlers",
+          "acceptance": "supplier statement and balances match; no cross tenant"
+        },
+        {
+          "id": "F17",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/purchase-documents [L486] | GET /api/v1/companies/([a-f0-9-]+)/purchase-orders [L490] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule [L653] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel) [L654] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns [L656] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns [L657] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice [L658] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents [L758] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders [L761] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts [L786]",
+          "dev27_evidence": "purchase_documents.py; purchase_orders.py; procurement.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; procurement module",
+          "acceptance": "partial receipt; invoice/return limits; duplicate prevention"
+        },
+        {
+          "id": "F18",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; module gate",
+          "acceptance": "pay/refund, reconcile supplier balance"
+        }
+      ]
+    },
+    {
+      "id": "S040",
+      "workspace": "العمليات",
+      "section": "المشتريات",
+      "screen": "استلام البضائع",
+      "template": "TX",
+      "feature_refs": [
+        "F17"
+      ],
+      "content_order": [
+        "مرجع الطلب",
+        "الكمية المطلوبة والمتبقية",
+        "الكمية المستلمة",
+        "مراجعة"
+      ],
+      "filters": "الصنف",
+      "context_actions": "حفظ الاستلام؛ منع تجاوز المسموح",
+      "drilldown": "Purchase 360",
+      "intended_audience": "مخول الاستلام",
+      "implementation_status": "F17: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F17",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/purchase-documents [L486] | GET /api/v1/companies/([a-f0-9-]+)/purchase-orders [L490] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule [L653] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel) [L654] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns [L656] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns [L657] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice [L658] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents [L758] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders [L761] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts [L786]",
+          "dev27_evidence": "purchase_documents.py; purchase_orders.py; procurement.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; procurement module",
+          "acceptance": "partial receipt; invoice/return limits; duplicate prevention"
+        }
+      ]
+    },
+    {
+      "id": "S041",
+      "workspace": "العمليات",
+      "section": "المشتريات",
+      "screen": "فواتير الموردين",
+      "template": "DATA",
+      "feature_refs": [
+        "F16",
+        "F17",
+        "F18"
+      ],
+      "content_order": [
+        "المورد",
+        "الفاتورة",
+        "الاستلامات غير المفوترة",
+        "القيمة"
+      ],
+      "filters": "المورد؛ التاريخ",
+      "context_actions": "فتح؛ تسجيل فاتورة مرتبطة بالاستلام",
+      "drilldown": "حساب المورد",
+      "intended_audience": "مخول المشتريات",
+      "implementation_status": "F16: REUSE_API; F17: REUSE_API; F18: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F16",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/uninvoiced-receipts [L474] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478] | GET /api/v1/companies/([a-f0-9-]+)/supplier-balances [L482] | GET /api/v1/companies/([a-f0-9-]+)/procurement [L494] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; procurement.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "procurement module and owner/accountant handlers",
+          "acceptance": "supplier statement and balances match; no cross tenant"
+        },
+        {
+          "id": "F17",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/purchase-documents [L486] | GET /api/v1/companies/([a-f0-9-]+)/purchase-orders [L490] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule [L653] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel) [L654] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns [L656] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns [L657] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice [L658] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents [L758] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders [L761] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts [L786]",
+          "dev27_evidence": "purchase_documents.py; purchase_orders.py; procurement.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; procurement module",
+          "acceptance": "partial receipt; invoice/return limits; duplicate prevention"
+        },
+        {
+          "id": "F18",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; module gate",
+          "acceptance": "pay/refund, reconcile supplier balance"
+        }
+      ]
+    },
+    {
+      "id": "S042",
+      "workspace": "العمليات",
+      "section": "المشتريات",
+      "screen": "مرتجعات المشتريات",
+      "template": "FLOW",
+      "feature_refs": [
+        "F17"
+      ],
+      "content_order": [
+        "المرجع",
+        "الأصناف",
+        "الكمية",
+        "حالة المستند",
+        "الأثر"
+      ],
+      "filters": "المورد؛ الحالة",
+      "context_actions": "فتح المرتجع؛ تنفيذ وفق نوع المرجع",
+      "drilldown": "المورد أو الاستلام",
+      "intended_audience": "مخول المشتريات",
+      "implementation_status": "F17: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F17",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/purchase-documents [L486] | GET /api/v1/companies/([a-f0-9-]+)/purchase-orders [L490] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents/([a-f0-9-]+)/schedule [L653] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders/([a-f0-9-]+)/(receive|cancel) [L654] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/unbilled-returns [L656] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/returns [L657] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts/([a-f0-9-]+)/invoice [L658] | POST /api/v1/companies/([a-f0-9-]+)/purchase-documents [L758] | POST /api/v1/companies/([a-f0-9-]+)/purchase-orders [L761] | POST /api/v1/companies/([a-f0-9-]+)/supplier-receipts [L786]",
+          "dev27_evidence": "purchase_documents.py; purchase_orders.py; procurement.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; procurement module",
+          "acceptance": "partial receipt; invoice/return limits; duplicate prevention"
+        }
+      ]
+    },
+    {
+      "id": "S043",
+      "workspace": "المالية",
+      "section": "المركز المالي",
+      "screen": "نظرة مالية",
+      "template": "BI",
+      "feature_refs": [
+        "F01",
+        "F19",
+        "F21"
+      ],
+      "content_order": [
+        "المحافظ",
+        "التحصيل",
+        "المصروفات",
+        "مؤشرات الذمم",
+        "الهامش المرجعي مع تغطية التكلفة"
+      ],
+      "filters": "الفترة؛ المحفظة إن مدعوم",
+      "context_actions": "فتح مؤشر؛ فتح كشف",
+      "drilldown": "السجلات الأصلية",
+      "intended_audience": "مالك؛ محاسب مخول",
+      "implementation_status": "F01: REUSE_API; F19: REUSE_API + GAP REVIEW; F21: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F01",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/business-intelligence [L550] | GET /api/v1/companies/([a-f0-9-]+)/reports [L554]",
+          "dev27_evidence": "business_intelligence.py; reports.py; web/app.js businessIntelligencePanel",
+          "legacy_reference": "5.1.3 lib/scoped-reports.ts",
+          "permission_and_state": "owner/accountant/rep; rep own data; hide cost for rep; analytics toggle",
+          "acceptance": "compare totals, drilldown, date filters; reference margin not certified net profit"
+        },
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        },
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        }
+      ]
+    },
+    {
+      "id": "S044",
+      "workspace": "المالية",
+      "section": "الخزينة",
+      "screen": "المحافظ والخزائن",
+      "template": "DATA",
+      "feature_refs": [
+        "F19"
+      ],
+      "content_order": [
+        "المحفظة",
+        "النوع",
+        "الرصيد",
+        "الحركات"
+      ],
+      "filters": "المحفظة؛ النوع",
+      "context_actions": "فتح؛ إنشاء/تحويل حسب العقد",
+      "drilldown": "Wallet 360",
+      "intended_audience": "مخول المالية",
+      "implementation_status": "F19: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        }
+      ]
+    },
+    {
+      "id": "S045",
+      "workspace": "المالية",
+      "section": "الخزينة",
+      "screen": "Wallet 360",
+      "template": "360",
+      "feature_refs": [
+        "F19"
+      ],
+      "content_order": [
+        "هوية المحفظة",
+        "الرصيد",
+        "الحركات",
+        "التحويلات",
+        "العد والمطابقة"
+      ],
+      "filters": "الفترة؛ نوع الحركة",
+      "context_actions": "تحويل؛ فتح العد حسب العقد",
+      "drilldown": "مستند الحركة",
+      "intended_audience": "مخول المالية",
+      "implementation_status": "F19: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        }
+      ]
+    },
+    {
+      "id": "S046",
+      "workspace": "المالية",
+      "section": "الذمم",
+      "screen": "مديونيات العملاء",
+      "template": "DATA",
+      "feature_refs": [
+        "F03",
+        "F05"
+      ],
+      "content_order": [
+        "العميل",
+        "الرصيد",
+        "الأعمار فقط إذا ثبت حسابها",
+        "التفاصيل"
+      ],
+      "filters": "العميل؛ نطاق متاح",
+      "context_actions": "كشف حساب؛ تحصيل",
+      "drilldown": "Customer 360",
+      "intended_audience": "مخول ضمن النطاق",
+      "implementation_status": "F03: REUSE_API; F05: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F03",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/profile [L337] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/statement [L344] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478]",
+          "dev27_evidence": "customer_profiles.py; customer_statements.py; web/app.js accountsPanel",
+          "legacy_reference": "5.1.3 lib/customer-profile.ts; customer-summary.ts",
+          "permission_and_state": "permitted_customer; restricted read profiles; profile edit owner/accountant",
+          "acceptance": "same customer ID all tabs; direct link denies cross tenant"
+        },
+        {
+          "id": "F05",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/(receipts|refunds|profile) [L844]",
+          "dev27_evidence": "treasury.py; financial_wallets.py; core.py receive",
+          "legacy_reference": "5.1.3 lib/engine.ts collection; V22 lib/collection-state.ts",
+          "permission_and_state": "customer scope; refunds owner/accountant; collection guard separate from sales",
+          "acceptance": "decrease AR and correct wallet only; retry idempotent"
+        }
+      ]
+    },
+    {
+      "id": "S047",
+      "workspace": "المالية",
+      "section": "الذمم",
+      "screen": "مستحقات الموردين",
+      "template": "DATA",
+      "feature_refs": [
+        "F16",
+        "F18"
+      ],
+      "content_order": [
+        "المورد",
+        "المستحق",
+        "تفاصيل الحساب"
+      ],
+      "filters": "المورد",
+      "context_actions": "دفع؛ فتح كشف حساب",
+      "drilldown": "Supplier 360",
+      "intended_audience": "مخول المشتريات والمالية",
+      "implementation_status": "F16: REUSE_API; F18: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F16",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/uninvoiced-receipts [L474] | GET /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/statement [L478] | GET /api/v1/companies/([a-f0-9-]+)/supplier-balances [L482] | GET /api/v1/companies/([a-f0-9-]+)/procurement [L494] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; procurement.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "procurement module and owner/accountant handlers",
+          "acceptance": "supplier statement and balances match; no cross tenant"
+        },
+        {
+          "id": "F18",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/invoices [L655] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/refunds [L659] | POST /api/v1/companies/([a-f0-9-]+)/suppliers/([a-f0-9-]+)/payments [L660]",
+          "dev27_evidence": "supplier_accounts.py; supplier_returns.py",
+          "legacy_reference": "5.1.3 lib/engine.ts",
+          "permission_and_state": "owner/accountant; module gate",
+          "acceptance": "pay/refund, reconcile supplier balance"
+        }
+      ]
+    },
+    {
+      "id": "S048",
+      "workspace": "المالية",
+      "section": "الحركات",
+      "screen": "التحصيلات",
+      "template": "DATA",
+      "feature_refs": [
+        "F05",
+        "F19"
+      ],
+      "content_order": [
+        "العميل",
+        "المبلغ",
+        "التاريخ",
+        "الطريقة",
+        "المرجع"
+      ],
+      "filters": "الفترة؛ العميل؛ المحفظة إن مدعوم",
+      "context_actions": "تحصيل جديد؛ فتح حركة؛ رد مبلغ حسب العقد",
+      "drilldown": "كشف حساب العميل",
+      "intended_audience": "مخول التحصيل",
+      "implementation_status": "F05: REUSE_API; F19: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F05",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/(receipts|refunds|profile) [L844]",
+          "dev27_evidence": "treasury.py; financial_wallets.py; core.py receive",
+          "legacy_reference": "5.1.3 lib/engine.ts collection; V22 lib/collection-state.ts",
+          "permission_and_state": "customer scope; refunds owner/accountant; collection guard separate from sales",
+          "acceptance": "decrease AR and correct wallet only; retry idempotent"
+        },
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        }
+      ]
+    },
+    {
+      "id": "S049",
+      "workspace": "المالية",
+      "section": "الحركات",
+      "screen": "المصروفات",
+      "template": "FLOW",
+      "feature_refs": [
+        "F20"
+      ],
+      "content_order": [
+        "الفئة",
+        "القيمة",
+        "التاريخ",
+        "الحالة",
+        "المستند"
+      ],
+      "filters": "الفئة؛ الفترة؛ الحالة",
+      "context_actions": "إضافة؛ اعتماد أو رفض",
+      "drilldown": "مستند المصروف",
+      "intended_audience": "حسب الدور والحالة",
+      "implementation_status": "F20: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F20",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/expenses/([a-f0-9-]+)/(approve|reject) [L667] | POST /api/v1/companies/([a-f0-9-]+)/expense-categories [L818] | POST /api/v1/companies/([a-f0-9-]+)/expenses [L821]",
+          "dev27_evidence": "expenses.py",
+          "legacy_reference": "5.1.3 lib/engine.ts expense_tree",
+          "permission_and_state": "owner category; owner/accountant review",
+          "acceptance": "post and reverse only supported states"
+        }
+      ]
+    },
+    {
+      "id": "S050",
+      "workspace": "المالية",
+      "section": "الحركات",
+      "screen": "العهد النقدية والتسليم",
+      "template": "FLOW",
+      "feature_refs": [
+        "F19"
+      ],
+      "content_order": [
+        "العهدة الحالية",
+        "التسليمات",
+        "الرصيد",
+        "حالة الاعتماد"
+      ],
+      "filters": "المندوب؛ التاريخ",
+      "context_actions": "تسليم عهدة؛ اعتماد أو رفض",
+      "drilldown": "الموظف أو مستند التسليم",
+      "intended_audience": "مندوب بنطاقه؛ مراجع مخول",
+      "implementation_status": "F19: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        }
+      ]
+    },
+    {
+      "id": "S051",
+      "workspace": "المالية",
+      "section": "المحاسبة",
+      "screen": "دليل الحسابات",
+      "template": "DATA",
+      "feature_refs": [
+        "F21"
+      ],
+      "content_order": [
+        "الكود",
+        "الحساب",
+        "النوع",
+        "التسلسل"
+      ],
+      "filters": "بحث؛ النوع",
+      "context_actions": "فتح الحساب؛ أي تعديل مشروط بعقد مثبت",
+      "drilldown": "الأستاذ",
+      "intended_audience": "مالك/محاسب مخول",
+      "implementation_status": "F21: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        }
+      ]
+    },
+    {
+      "id": "S052",
+      "workspace": "المالية",
+      "section": "المحاسبة",
+      "screen": "الأستاذ العام",
+      "template": "DATA",
+      "feature_refs": [
+        "F21"
+      ],
+      "content_order": [
+        "الحساب",
+        "القيود",
+        "مدين",
+        "دائن",
+        "الرصيد"
+      ],
+      "filters": "الحساب؛ الفترة",
+      "context_actions": "فتح القيد أو مرجعه",
+      "drilldown": "المستند الأصلي",
+      "intended_audience": "مخول المحاسبة",
+      "implementation_status": "F21: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        }
+      ]
+    },
+    {
+      "id": "S053",
+      "workspace": "المالية",
+      "section": "المحاسبة",
+      "screen": "ميزان المراجعة",
+      "template": "DATA",
+      "feature_refs": [
+        "F21"
+      ],
+      "content_order": [
+        "الحساب",
+        "أرصدة افتتاحية/ختامية حسب الخادم",
+        "مدين",
+        "دائن"
+      ],
+      "filters": "الفترة",
+      "context_actions": "فتح الحساب",
+      "drilldown": "الأستاذ",
+      "intended_audience": "مخول المحاسبة",
+      "implementation_status": "F21: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        }
+      ]
+    },
+    {
+      "id": "S054",
+      "workspace": "المالية",
+      "section": "المحاسبة",
+      "screen": "المطابقات والعد النقدي",
+      "template": "FLOW",
+      "feature_refs": [
+        "F19",
+        "F21"
+      ],
+      "content_order": [
+        "الرصيد المتوقع",
+        "الفعلي",
+        "الفرق",
+        "الحالة",
+        "سجل التسوية"
+      ],
+      "filters": "المحفظة؛ الفترة",
+      "context_actions": "تسجيل عد؛ تسوية/إقفال حسب العقد",
+      "drilldown": "الحركة أو المحفظة",
+      "intended_audience": "مخول المحاسبة",
+      "implementation_status": "F19: REUSE_API + GAP REVIEW; F21: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        },
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        }
+      ]
+    },
+    {
+      "id": "S055",
+      "workspace": "المالية",
+      "section": "المحاسبة",
+      "screen": "الفترات المحاسبية",
+      "template": "FLOW",
+      "feature_refs": [
+        "F21"
+      ],
+      "content_order": [
+        "الفترة",
+        "الحالة",
+        "تاريخ الإغلاق",
+        "سجل التدقيق"
+      ],
+      "filters": "الفترة",
+      "context_actions": "إقفال/إعادة فتح مع تأكيد وصلاحية",
+      "drilldown": "التقرير أو سجل التدقيق",
+      "intended_audience": "مخول المحاسبة",
+      "implementation_status": "F21: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        }
+      ]
+    },
+    {
+      "id": "S056",
+      "workspace": "المالية",
+      "section": "التقارير",
+      "screen": "هوامش المبيعات",
+      "template": "BI",
+      "feature_refs": [
+        "F21",
+        "F01"
+      ],
+      "content_order": [
+        "المبيعات المغطاة بالتكلفة",
+        "التكلفة المرجعية",
+        "الهامش",
+        "البنود الناقصة"
+      ],
+      "filters": "الفترة؛ الصنف حسب العقد",
+      "context_actions": "فتح بند؛ مراجعة التكلفة",
+      "drilldown": "الصنف أو المستند",
+      "intended_audience": "مالك/محاسب؛ لا يساوي صافي الربح",
+      "implementation_status": "F21: REUSE_API + GAP REVIEW; F01: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F21",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/posting-period [L509] | GET /api/v1/companies/([a-f0-9-]+)/chart-of-accounts [L513] | GET /api/v1/companies/([a-f0-9-]+)/sales-margin [L520] | GET /api/v1/companies/([a-f0-9-]+)/reconciliation [L528] | GET /api/v1/companies/([a-f0-9-]+)/account-ledger [L532] | GET /api/v1/companies/([a-f0-9-]+)/trial-balance [L539] | POST /api/v1/companies/([a-f0-9-]+)/posting-period/(close|reopen) [L629] | POST /api/v1/companies/([a-f0-9-]+)/chart-of-accounts/([A-Z_]{1,40}) [L632]",
+          "dev27_evidence": "chart_accounts.py; account_ledger.py; trial_balance.py; posting_periods.py; sales_margin.py",
+          "legacy_reference": "5.1.3 lib/reports.ts",
+          "permission_and_state": "handler owner/accountant; close/reopen audit",
+          "acceptance": "trial balance equality; closed period protection; no inferred full financial statements"
+        },
+        {
+          "id": "F01",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/business-intelligence [L550] | GET /api/v1/companies/([a-f0-9-]+)/reports [L554]",
+          "dev27_evidence": "business_intelligence.py; reports.py; web/app.js businessIntelligencePanel",
+          "legacy_reference": "5.1.3 lib/scoped-reports.ts",
+          "permission_and_state": "owner/accountant/rep; rep own data; hide cost for rep; analytics toggle",
+          "acceptance": "compare totals, drilldown, date filters; reference margin not certified net profit"
+        }
+      ]
+    },
+    {
+      "id": "S057",
+      "workspace": "الإدارة",
+      "section": "الفريق",
+      "screen": "الموظفون والفرق",
+      "template": "DATA",
+      "feature_refs": [
+        "F22"
+      ],
+      "content_order": [
+        "الموظف",
+        "الفريق",
+        "الدور الفعلي",
+        "النطاق",
+        "مؤشرات متاحة"
+      ],
+      "filters": "الفريق؛ المستخدم",
+      "context_actions": "فتح الموظف؛ تعديل عضوية الفريق إن سمح",
+      "drilldown": "Employee 360",
+      "intended_audience": "مالك/المخول",
+      "implementation_status": "F22: COMPOSE_EXISTING",
+      "source_contracts": [
+        {
+          "id": "F22",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/sales-teams [L748] | POST /api/v1/companies/([a-f0-9-]+)/sales-team-members [L748]",
+          "dev27_evidence": "teams.py; performance.py; workspace members",
+          "legacy_reference": "V22 lib/role-navigation.ts",
+          "permission_and_state": "owner team editing; other roles scope; do not invent manager role",
+          "acceptance": "member links to authorized performance and custody"
+        }
+      ]
+    },
+    {
+      "id": "S058",
+      "workspace": "الإدارة",
+      "section": "الفريق",
+      "screen": "Employee 360",
+      "template": "360",
+      "feature_refs": [
+        "F22",
+        "F12",
+        "F11",
+        "F19"
+      ],
+      "content_order": [
+        "هوية الموظف",
+        "المستهدف",
+        "الزيارات",
+        "أداء البيع",
+        "العهدة",
+        "المسارات المصرح بها"
+      ],
+      "filters": "الفترة",
+      "context_actions": "فتح مؤشر؛ تعيين هدف حسب العقد",
+      "drilldown": "السجل أو المستهدف",
+      "intended_audience": "إدارة مخولة؛ ذاتي حسب النطاق",
+      "implementation_status": "F22: COMPOSE_EXISTING; F12: REUSE_API; F11: REUSE_API + DEVICE GATE; F19: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F22",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/sales-teams [L748] | POST /api/v1/companies/([a-f0-9-]+)/sales-team-members [L748]",
+          "dev27_evidence": "teams.py; performance.py; workspace members",
+          "legacy_reference": "V22 lib/role-navigation.ts",
+          "permission_and_state": "owner team editing; other roles scope; do not invent manager role",
+          "acceptance": "member links to authorized performance and custody"
+        },
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        },
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        },
+        {
+          "id": "F19",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/financial-wallets [L397] | GET /api/v1/companies/([a-f0-9-]+)/cash-counts [L505] | POST /api/v1/companies/([a-f0-9-]+)/handovers/([a-f0-9-]+)/(approve|reject) [L651] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts/([a-f0-9-]+)/(adjust|close) [L666] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/transfers [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/receipts [L807] | POST /api/v1/companies/([a-f0-9-]+)/financial-wallets/handovers [L807] | POST /api/v1/companies/([a-f0-9-]+)/cash-counts [L812] | POST /api/v1/companies/([a-f0-9-]+)/handovers [L829]",
+          "dev27_evidence": "financial_wallets.py; treasury.py; cash_counts.py",
+          "legacy_reference": "5.1.3 lib/cashboxes.ts; V22 app/api/field/route.ts",
+          "permission_and_state": "rep own handover; owner/accountant review; wallet handler checks",
+          "acceptance": "cash vs company-direct payment; approval; balance checks"
+        }
+      ]
+    },
+    {
+      "id": "S059",
+      "workspace": "الإدارة",
+      "section": "الفريق",
+      "screen": "المستهدفات والسياسات",
+      "template": "DATA",
+      "feature_refs": [
+        "F12",
+        "F22"
+      ],
+      "content_order": [
+        "المستهدف",
+        "الفترة",
+        "المندوب/الفريق",
+        "المحقق",
+        "السياسة"
+      ],
+      "filters": "الفترة؛ المندوب",
+      "context_actions": "تعيين/تحديث الهدف وفق العقد",
+      "drilldown": "Employee 360",
+      "intended_audience": "مخول إدارة الأداء",
+      "implementation_status": "F12: REUSE_API; F22: COMPOSE_EXISTING",
+      "source_contracts": [
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        },
+        {
+          "id": "F22",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/delivery-performance [L389] | GET /api/v1/companies/([a-f0-9-]+)/delivery-performance/orders [L393] | GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/sales-teams [L748] | POST /api/v1/companies/([a-f0-9-]+)/sales-team-members [L748]",
+          "dev27_evidence": "teams.py; performance.py; workspace members",
+          "legacy_reference": "V22 lib/role-navigation.ts",
+          "permission_and_state": "owner team editing; other roles scope; do not invent manager role",
+          "acceptance": "member links to authorized performance and custody"
+        }
+      ]
+    },
+    {
+      "id": "S060",
+      "workspace": "الإدارة",
+      "section": "الفريق",
+      "screen": "المناطق والتوزيع",
+      "template": "DATA",
+      "feature_refs": [
+        "F12"
+      ],
+      "content_order": [
+        "المناطق",
+        "المندوب",
+        "العملاء والفرص المتاحة"
+      ],
+      "filters": "المنطقة؛ المندوب",
+      "context_actions": "إضافة/تعديل منطقة عند السماح",
+      "drilldown": "Territory 360",
+      "intended_audience": "مخول إدارة المناطق",
+      "implementation_status": "F12: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        }
+      ]
+    },
+    {
+      "id": "S061",
+      "workspace": "الإدارة",
+      "section": "الإعدادات",
+      "screen": "إعدادات التشغيل والشركة",
+      "template": "DATA",
+      "feature_refs": [
+        "F24",
+        "F06",
+        "F12"
+      ],
+      "content_order": [
+        "الإعدادات المثبتة",
+        "سياسة تجارية",
+        "سياسة أداء",
+        "روابط التحكم المركزي"
+      ],
+      "filters": "الفئة",
+      "context_actions": "فتح الإعداد المسموح؛ منع إعدادات master من tenant",
+      "drilldown": "الإعداد المحدد",
+      "intended_audience": "مالك/مخول؛ master منفصل",
+      "implementation_status": "F24: REUSE_API + GAP REVIEW; F06: REUSE_API + GAP REVIEW; F12: REUSE_API",
+      "source_contracts": [
+        {
+          "id": "F24",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/access [L268] | GET /api/v1/master/companies [L293] | GET /api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status) [L300] | GET /api/v1/master/companies/([a-f0-9-]+)/location-policy [L304] | GET /api/v1/master/companies/([a-f0-9-]+)/branding [L323] | GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish) [L574] | POST /api/v1/me/appearance [L577] | POST /api/v1/master/companies [L579] | POST /api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish) [L581] | POST /api/v1/master/companies/([a-f0-9-]+)/location-policy [L585] | POST /api/v1/master/companies/([a-f0-9-]+)/branding [L588] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/visit-location [L596] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "master_workspace.py; master_access.py; branding.py; appearance.py",
+          "legacy_reference": "5.1.3 lib/ui-contract.ts; lib/access-contract.ts",
+          "permission_and_state": "master separate from tenant; draft/publish/version; restrict read/write",
+          "acceptance": "preview before publish; role limits; restore prior configuration"
+        },
+        {
+          "id": "F06",
+          "dev27_routes": "POST /api/v1/companies/([a-f0-9-]+)/commercial-policy [L704] | POST /api/v1/companies/([a-f0-9-]+)/products/[a-f0-9-]+/commercial [L706] | POST /api/v1/companies/([a-f0-9-]+)/customers/[a-f0-9-]+/commercial [L708]",
+          "dev27_evidence": "commercial.py; workspace commercial_policy",
+          "legacy_reference": "5.1.3 lib/customer-pricing.ts",
+          "permission_and_state": "handler role; preserve historical pricing",
+          "acceptance": "price tier and pack rules from server; test per-customer exceptions before promising"
+        },
+        {
+          "id": "F12",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/field-performance [L416] | GET /api/v1/companies/([a-f0-9-]+)/field-prospects [L420] | POST /api/v1/companies/([a-f0-9-]+)/field-performance-policy [L725] | POST /api/v1/companies/([a-f0-9-]+)/field-territories [L727] | POST /api/v1/companies/([a-f0-9-]+)/field-targets [L729] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects [L731] | POST /api/v1/companies/([a-f0-9-]+)/field-prospects/[a-f0-9-]+/advance [L733]",
+          "dev27_evidence": "growth.py; performance.py",
+          "legacy_reference": "V22 app/api/ux/route.ts; lib/role-navigation.ts opportunities",
+          "permission_and_state": "handler role and ownership",
+          "acceptance": "conversion and targets derived from actual records"
+        }
+      ]
+    },
+    {
+      "id": "S062",
+      "workspace": "الإدارة",
+      "section": "الإعدادات",
+      "screen": "المزامنة والأجهزة",
+      "template": "DATA",
+      "feature_refs": [
+        "F31",
+        "F11",
+        "F23"
+      ],
+      "content_order": [
+        "حالة الاتصال",
+        "العمليات المؤجلة المتاحة",
+        "الأخطاء",
+        "حالة التتبع"
+      ],
+      "filters": "الحالة",
+      "context_actions": "مراجعة؛ إعادة محاولة آمنة إن ثبت عقدها",
+      "drilldown": "العملية أو الجهاز",
+      "intended_audience": "المستخدم نفسه ضمن الشركة",
+      "implementation_status": "F31: REUSE + PORT_CONCEPT; F11: REUSE_API + DEVICE GATE; F23: REUSE_API + DEVICE GATE",
+      "source_contracts": [
+        {
+          "id": "F31",
+          "dev27_routes": "",
+          "dev27_evidence": "web/sw.js; android source; docs/V2_ANDROID_DEV26.md",
+          "legacy_reference": "5.1.3 lib/offline.ts; lib/queue-dependencies.ts; lib/sync-monitor.ts",
+          "permission_and_state": "queue scoped to company/user; idempotency; no cross-session replay",
+          "acceptance": "offline/reconnect/retry conflict; real device gate"
+        },
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        },
+        {
+          "id": "F23",
+          "dev27_routes": "GET /push-readyz [L140] | GET /api/v1/companies/([a-f0-9-]+)/push/test/([a-f0-9-]{36}) [L351] | GET /api/v1/companies/([a-f0-9-]+)/push [L356] | GET /api/v1/companies/([a-f0-9-]+)/notifications/([0-9]{1,18}) [L361] | GET /api/v1/companies/([a-f0-9-]+)/notifications [L369] | POST /api/v1/push-tests/([a-f0-9-]{36})/ack [L175] | POST /api/v1/companies/([a-f0-9-]+)/push [L635] | POST /api/v1/companies/([a-f0-9-]+)/push/test [L637] | POST /api/v1/companies/([a-f0-9-]+)/push/unsubscribe [L639] | POST /api/v1/companies/([a-f0-9-]+)/notifications/(all|[0-9]{1,18})/read [L641]",
+          "dev27_evidence": "notifications.py; web_push.py; push_tests.py",
+          "legacy_reference": "5.1.3 lib/push-server.ts",
+          "permission_and_state": "same tenant/user; push test access; native business push pending",
+          "acceptance": "read/unread, deep link and authorized destination"
+        }
+      ]
+    },
+    {
+      "id": "S063",
+      "workspace": "MASTER",
+      "section": "منصة مستقلة",
+      "screen": "الشركات ونظرة عامة",
+      "template": "DATA",
+      "feature_refs": [
+        "F24"
+      ],
+      "content_order": [
+        "قائمة الشركات",
+        "حالة التهيئة",
+        "إصدار الإعدادات"
+      ],
+      "filters": "الشركة؛ الحالة",
+      "context_actions": "فتح الشركة",
+      "drilldown": "إدارة الشركة المركزية",
+      "intended_audience": "master فقط",
+      "implementation_status": "F24: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F24",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/access [L268] | GET /api/v1/master/companies [L293] | GET /api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status) [L300] | GET /api/v1/master/companies/([a-f0-9-]+)/location-policy [L304] | GET /api/v1/master/companies/([a-f0-9-]+)/branding [L323] | GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish) [L574] | POST /api/v1/me/appearance [L577] | POST /api/v1/master/companies [L579] | POST /api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish) [L581] | POST /api/v1/master/companies/([a-f0-9-]+)/location-policy [L585] | POST /api/v1/master/companies/([a-f0-9-]+)/branding [L588] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/visit-location [L596] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "master_workspace.py; master_access.py; branding.py; appearance.py",
+          "legacy_reference": "5.1.3 lib/ui-contract.ts; lib/access-contract.ts",
+          "permission_and_state": "master separate from tenant; draft/publish/version; restrict read/write",
+          "acceptance": "preview before publish; role limits; restore prior configuration"
+        }
+      ]
+    },
+    {
+      "id": "S064",
+      "workspace": "MASTER",
+      "section": "منصة مستقلة",
+      "screen": "Access Studio",
+      "template": "FLOW",
+      "feature_refs": [
+        "F24",
+        "F32"
+      ],
+      "content_order": [
+        "الوحدات",
+        "الملفات",
+        "الإسناد",
+        "المسودة",
+        "الإصدار المنشور"
+      ],
+      "filters": "الشركة؛ الدور الأساسي",
+      "context_actions": "حفظ مسودة؛ نشر؛ تحقق من عدم توسعة الصلاحية",
+      "drilldown": "سجل الإصدار",
+      "intended_audience": "master فقط؛ MFA فجوة منفصلة",
+      "implementation_status": "F24: REUSE_API + GAP REVIEW; F32: GAP_REVIEW",
+      "source_contracts": [
+        {
+          "id": "F24",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/access [L268] | GET /api/v1/master/companies [L293] | GET /api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status) [L300] | GET /api/v1/master/companies/([a-f0-9-]+)/location-policy [L304] | GET /api/v1/master/companies/([a-f0-9-]+)/branding [L323] | GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish) [L574] | POST /api/v1/me/appearance [L577] | POST /api/v1/master/companies [L579] | POST /api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish) [L581] | POST /api/v1/master/companies/([a-f0-9-]+)/location-policy [L585] | POST /api/v1/master/companies/([a-f0-9-]+)/branding [L588] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/visit-location [L596] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "master_workspace.py; master_access.py; branding.py; appearance.py",
+          "legacy_reference": "5.1.3 lib/ui-contract.ts; lib/access-contract.ts",
+          "permission_and_state": "master separate from tenant; draft/publish/version; restrict read/write",
+          "acceptance": "preview before publish; role limits; restore prior configuration"
+        },
+        {
+          "id": "F32",
+          "dev27_routes": "",
+          "dev27_evidence": "core.py identity; master_access.py",
+          "legacy_reference": "5.1.3 lib/platform-admin-mfa.ts; lib/admin-totp.ts",
+          "permission_and_state": "do not store secret in frontend; backend required if adopted",
+          "acceptance": "MFA enrollment/recovery/revoke tests; not claimed existing Dev27"
+        }
+      ]
+    },
+    {
+      "id": "S065",
+      "workspace": "MASTER",
+      "section": "منصة مستقلة",
+      "screen": "Workflow Studio",
+      "template": "FLOW",
+      "feature_refs": [
+        "F28",
+        "F25",
+        "F24"
+      ],
+      "content_order": [
+        "المسار الحالي",
+        "قواعده المثبتة",
+        "المسودة",
+        "مقارنة الإصدار"
+      ],
+      "filters": "الشركة",
+      "context_actions": "معاينة؛ مسودة؛ نشر ضمن العقد",
+      "drilldown": "إعداد المسار",
+      "intended_audience": "master فقط",
+      "implementation_status": "F28: PORT_CONCEPT + GAP REVIEW; F25: PORT_CONCEPT; F24: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F28",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "core.py workflow_details; followups.py; master_workspace.py",
+          "legacy_reference": "5.1.3 lib/flow-studio-model.ts; lib/automation-runtime.ts; lib/workflow-runtime.ts",
+          "permission_and_state": "master; whitelist allowed actions; draft/publish; automation not arbitrary code",
+          "acceptance": "simulate rules; version; replay safety; do not expose unsupported actions"
+        },
+        {
+          "id": "F25",
+          "dev27_routes": "",
+          "dev27_evidence": "master_access.py guard; core.command; web/app.js openSale",
+          "legacy_reference": "5.1.3 lib/workflow-action-registry.ts; workflow-action-service.ts",
+          "permission_and_state": "no mapping of TS permission strings to Python without explicit tests",
+          "acceptance": "one click opens authorized action; confirm risky commits; server deny 403"
+        },
+        {
+          "id": "F24",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/access [L268] | GET /api/v1/master/companies [L293] | GET /api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status) [L300] | GET /api/v1/master/companies/([a-f0-9-]+)/location-policy [L304] | GET /api/v1/master/companies/([a-f0-9-]+)/branding [L323] | GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish) [L574] | POST /api/v1/me/appearance [L577] | POST /api/v1/master/companies [L579] | POST /api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish) [L581] | POST /api/v1/master/companies/([a-f0-9-]+)/location-policy [L585] | POST /api/v1/master/companies/([a-f0-9-]+)/branding [L588] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/visit-location [L596] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "master_workspace.py; master_access.py; branding.py; appearance.py",
+          "legacy_reference": "5.1.3 lib/ui-contract.ts; lib/access-contract.ts",
+          "permission_and_state": "master separate from tenant; draft/publish/version; restrict read/write",
+          "acceptance": "preview before publish; role limits; restore prior configuration"
+        }
+      ]
+    },
+    {
+      "id": "S066",
+      "workspace": "MASTER",
+      "section": "منصة مستقلة",
+      "screen": "Automation Studio",
+      "template": "FLOW",
+      "feature_refs": [
+        "F28"
+      ],
+      "content_order": [
+        "المتابعات التلقائية المثبتة",
+        "قواعد إضافية مؤجلة",
+        "سجل إن توفر"
+      ],
+      "filters": "الشركة؛ القاعدة",
+      "context_actions": "ضبط المسموح؛ قواعد عامة جديدة بعد مراجعة",
+      "drilldown": "المتابعة أو القاعدة",
+      "intended_audience": "master/المخول بحسب العقد",
+      "implementation_status": "F28: PORT_CONCEPT + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F28",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "core.py workflow_details; followups.py; master_workspace.py",
+          "legacy_reference": "5.1.3 lib/flow-studio-model.ts; lib/automation-runtime.ts; lib/workflow-runtime.ts",
+          "permission_and_state": "master; whitelist allowed actions; draft/publish; automation not arbitrary code",
+          "acceptance": "simulate rules; version; replay safety; do not expose unsupported actions"
+        }
+      ]
+    },
+    {
+      "id": "S067",
+      "workspace": "MASTER",
+      "section": "منصة مستقلة",
+      "screen": "Appearance Studio",
+      "template": "FLOW",
+      "feature_refs": [
+        "F24"
+      ],
+      "content_order": [
+        "الهوية",
+        "الإعدادات",
+        "المعاينة",
+        "المسودة والإصدار إن دعمه العقد"
+      ],
+      "filters": "الشركة؛ الثيم",
+      "context_actions": "معاينة؛ حفظ/نشر وفق العقد",
+      "drilldown": "معاينة واجهة الشركة",
+      "intended_audience": "master فقط لإعداد الشركة",
+      "implementation_status": "F24: REUSE_API + GAP REVIEW",
+      "source_contracts": [
+        {
+          "id": "F24",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/access [L268] | GET /api/v1/master/companies [L293] | GET /api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status) [L300] | GET /api/v1/master/companies/([a-f0-9-]+)/location-policy [L304] | GET /api/v1/master/companies/([a-f0-9-]+)/branding [L323] | GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish) [L574] | POST /api/v1/me/appearance [L577] | POST /api/v1/master/companies [L579] | POST /api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish) [L581] | POST /api/v1/master/companies/([a-f0-9-]+)/location-policy [L585] | POST /api/v1/master/companies/([a-f0-9-]+)/branding [L588] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/visit-location [L596] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "master_workspace.py; master_access.py; branding.py; appearance.py",
+          "legacy_reference": "5.1.3 lib/ui-contract.ts; lib/access-contract.ts",
+          "permission_and_state": "master separate from tenant; draft/publish/version; restrict read/write",
+          "acceptance": "preview before publish; role limits; restore prior configuration"
+        }
+      ]
+    },
+    {
+      "id": "S068",
+      "workspace": "MASTER",
+      "section": "منصة مستقلة",
+      "screen": "سياسة المواقع",
+      "template": "FLOW",
+      "feature_refs": [
+        "F24",
+        "F11"
+      ],
+      "content_order": [
+        "ساعات العمل",
+        "سياسات المواقع المثبتة",
+        "إعدادات الشركة"
+      ],
+      "filters": "الشركة",
+      "context_actions": "تعديل السياسة حسب العقد؛ اختبار جهاز",
+      "drilldown": "إعدادات التتبع",
+      "intended_audience": "master فقط",
+      "implementation_status": "F24: REUSE_API + GAP REVIEW; F11: REUSE_API + DEVICE GATE",
+      "source_contracts": [
+        {
+          "id": "F24",
+          "dev27_routes": "GET /api/v1/master/companies/([a-f0-9-]+)/access [L268] | GET /api/v1/master/companies [L293] | GET /api/v1/master/companies/([a-f0-9-]+)/(overview|workspace|configuration-status) [L300] | GET /api/v1/master/companies/([a-f0-9-]+)/location-policy [L304] | GET /api/v1/master/companies/([a-f0-9-]+)/branding [L323] | GET /api/v1/master/companies/([a-f0-9-]+)/workflow [L327] | POST /api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish) [L574] | POST /api/v1/me/appearance [L577] | POST /api/v1/master/companies [L579] | POST /api/v1/master/companies/([a-f0-9-]+)/workspace/(draft|publish) [L581] | POST /api/v1/master/companies/([a-f0-9-]+)/location-policy [L585] | POST /api/v1/master/companies/([a-f0-9-]+)/branding [L588] | POST /api/v1/master/companies/([a-f0-9-]+)/automatic-followups [L592] | POST /api/v1/master/companies/([a-f0-9-]+)/visit-location [L596] | POST /api/v1/master/companies/([a-f0-9-]+)/workflow/(draft|publish) [L600]",
+          "dev27_evidence": "master_workspace.py; master_access.py; branding.py; appearance.py",
+          "legacy_reference": "5.1.3 lib/ui-contract.ts; lib/access-contract.ts",
+          "permission_and_state": "master separate from tenant; draft/publish/version; restrict read/write",
+          "acceptance": "preview before publish; role limits; restore prior configuration"
+        },
+        {
+          "id": "F11",
+          "dev27_routes": "GET /api/v1/companies/([a-f0-9-]+)/location/sessions [L307] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/route [L311] | GET /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/analysis [L315] | GET /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L319] | POST /api/v1/companies/([a-f0-9-]+)/location/devices [L615] | POST /api/v1/companies/([a-f0-9-]+)/location/devices/([a-f0-9-]{36})/revoke [L617] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions [L620] | POST /api/v1/companies/([a-f0-9-]+)/location/sessions/([a-f0-9-]{36})/(stop|events) [L622] | POST /api/v1/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/tracking-sites [L626]",
+          "dev27_evidence": "location.py; tracking_report.py; tracking_route.py; visit_intelligence.py",
+          "legacy_reference": "5.1.3 lib/visit-radius.ts",
+          "permission_and_state": "device credential; tenant/site scope; work hours; native acceptance",
+          "acceptance": "locked screen/offline/restart/revoke tests; no production readiness claim"
+        }
+      ]
+    }
+  ]
+}

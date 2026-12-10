@@ -1,0 +1,310 @@
+"""Checkpoint 05: isolated PostgreSQL sales, fulfillment and receipt rehearsal.
+
+No production/HTTP routing. Use a disposable migration-033 schema and test DSN.
+Conservative table locks preserve pilot source_sequence allocation and the stock
+view while porting the existing engines. They are not the final scaling strategy.
+"""
+import os
+from contextlib import closing
+from madar import core, postgres_commercial, postgres_storage as pg, postgres_write, sales_returns
+
+# Include stock ledger inputs, commercial settings, permissions, and journal.
+# A single fixed lock order for this adapter; legacy pilot writers may deadlock,
+# in which case PostgreSQL aborts one transaction, not a partial sale.
+LOCK_TABLES = (
+    'access_releases', 'commercial_customers', 'commercial_policies',
+    'commercial_products', 'customers', 'flows', 'inventory_count_reviews',
+    'inventory_counts', 'inventory_openings', 'journal', 'members', 'moves',
+    'order_delivery_details', 'order_reference_costs', 'order_sales_teams', 'orders', 'posting_period_locks', 'product_reference_costs',
+    'product_settings', 'products', 'receipts',
+    'sales_document_lines', 'sales_documents', 'sales_returns', 'sales_team_members',
+    'stock_custody', 'stock_dispatch_incidents', 'stock_dispatch_movements',
+    'stock_dispatches', 'stock_transfers', 'supplier_invoice_receipts', 'supplier_receipts', 'supplier_returns', 'unbilled_supplier_returns',
+)
+
+
+def _test_scope(dsn, schema):
+    if (os.environ.get('MADAR_ENV') != 'test' or not dsn or
+            dsn != os.environ.get('MADAR_TEST_POSTGRES_DSN') or
+            not isinstance(schema, str) or not schema.startswith(('madar_pilot_c04_', 'madar_pilot_c05_', 'madar_pilot_c06_', 'madar_pilot_c07_'))):
+        raise RuntimeError('Checkpoint 04–07 requires an explicitly isolated test database and schema.')
+
+
+def _lock_runtime(db, schema):
+    version = 35 if schema.startswith('madar_pilot_c07_') else 34 if schema.startswith('madar_pilot_c06_') else 33
+    if [r['version'] for r in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] != list(range(1,version+1)):
+        raise RuntimeError(f'Isolated transaction runtime requires migration {version:03d}.')
+    tables = LOCK_TABLES + (('online_offers','online_orders','online_products') if version >= 34 else ())
+    if version == 35:
+        tables += ('affiliate_attributions','affiliate_order_receipts','affiliate_partners','affiliate_payout_requests','customer_refunds')
+    db.execute('LOCK TABLE '+','.join(tables)+' IN SHARE ROW EXCLUSIVE MODE')
+
+
+def _run(dsn, schema, company, actor, key, route, data, operation, *, customer_lookup=None, roles=('owner', 'accountant', 'rep')):
+    _test_scope(dsn, schema)
+    with closing(pg.connect(dsn, schema)) as db, pg.write(db):
+        _lock_runtime(db, schema)
+        role = postgres_write._require_member(db, company, actor, *roles)
+        # Custom published permissions are not implemented by the pilot.
+        if pg.one(db,'SELECT version FROM access_releases WHERE company=%s LIMIT 1',company):
+            raise core.Problem(409,'postgres_custom_permissions_unsupported')
+        customer = customer_lookup(db, company) if customer_lookup else core.field(data,'customer')
+        record = pg.one(db,'SELECT rep FROM customers WHERE company=%s AND id=%s',company,customer)
+        if record is None or (role=='rep' and record['rep']!=actor):
+            raise core.Problem(404,'customer_not_found')
+        return core.command(db,company,{'id':actor},key,route,data,
+                            lambda: operation(db,company,actor,role,customer,data),backend=pg)
+
+
+def create_direct_sale(dsn, schema, company, actor, key, data):
+    if not isinstance(data,dict) or set(data)-{'customer','lines','document_discount','receipt_amount','stock_source'}:
+        raise core.Problem(400,'invalid_sales_batch')
+    if data.get('stock_source','main')!='main':
+        raise core.Problem(409,'postgres_write_scope')
+    return _run(dsn,schema,company,actor,key,'/sales-documents/orders',data,_sale)
+
+
+def receive_customer(dsn, schema, company, actor, key, data):
+    if not isinstance(data,dict) or set(data)!={'customer','amount'}:
+        raise core.Problem(400,'invalid_receipt_fields')
+    return _run(dsn,schema,company,actor,key,'/customers/receipts',data,_receipt)
+
+
+def _receipt(db,company,actor,role,customer,data):
+    amount=core.receipt_amount({'amount':data['amount']})
+    return postgres_write._post_receipt(db,company,actor,customer,amount,
+                                       'REP_CUSTODY' if role=='rep' else 'CASH')
+
+
+def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=None):
+    flow=pg.one(db,'SELECT version,approval,fulfillment FROM flows WHERE company=%s ORDER BY version DESC LIMIT 1',company)
+    if flow is None or (not lifecycle and (flow['approval'] or flow['fulfillment'])):
+        raise core.Problem(409,'postgres_write_scope')
+    lines=priced_lines if priced_lines is not None else postgres_commercial._calculate_locked(db,company,actor,customer,data.get('lines'),data.get('document_discount',0))
+    expected=core.delivery_date(data.get('expected_delivery_on'))
+    if expected is not None and not flow['fulfillment']:
+        raise core.Problem(409,'order_delivery_unavailable')
+    if 'receipt_amount' in data:
+        if flow['approval'] or flow['fulfillment']:
+            raise core.Problem(409,'sales_receipt_requires_invoice')
+        core.receipt_amount({'amount':data['receipt_amount']})
+    ident=core.identifier()
+    number=pg.one(db,"SELECT COALESCE(MAX(number),0)+1 AS n FROM sales_documents WHERE company=%s AND kind='orders'",company)['n']
+    db.execute("INSERT INTO sales_documents(company,id,kind,number,customer,actor) VALUES (%s,%s,'orders',%s,%s,%s)",
+               (company,ident,number,customer,actor))
+    results=[]
+    for pos,line in enumerate(lines,1):
+        child=core.identifier(); product=line['product']; qty=line['qty']
+        db.execute('''INSERT INTO orders(company,id,customer,product,actor,version,qty,total,status,expected_delivery_on,delivery_schedule_revision,source_sequence)
+                      SELECT %s,%s,%s,%s,%s,%s,%s,%s,'waiting',%s,0,COALESCE(MAX(source_sequence),0)+1 FROM orders''',
+                   (company,child,customer,product,actor,flow['version'],qty,line['total'],expected))
+        db.execute('''INSERT INTO order_sales_teams(company,order_id,team)
+                      SELECT c.company,%s,t.team FROM customers c JOIN sales_team_members t ON t.company=c.company AND t.rep=c.rep
+                      WHERE c.company=%s AND c.id=%s''',(child,company,customer))
+        core.audit(db,company,actor,'order.created',child,{'order':child},backend=pg)
+        order={'id':child,'product':product,'qty':qty,'total':line['total']}
+        state='waiting'
+        if not flow['approval']:
+            state=_start(db,company,actor,order,flow['fulfillment'])
+        db.execute('''INSERT INTO sales_document_lines(company,document,position,order_id,list_price,discount_per_unit,sale_unit,pack_size,paid_qty,bonus_qty,allocated_discount,price_tier)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
+                   (company,ident,pos,child,line['list_price'],line['discount_per_unit'],line['unit'],line['pack_size'],line['paid_qty'],line['bonus_qty'],line['allocated_discount'],line['price_tier']))
+        results.append({**line,'id':child,'status':state})
+    receipt=None
+    if 'receipt_amount' in data:
+        receipt=_receipt(db,company,actor,role,customer,{'amount':data['receipt_amount']})
+        db.execute('UPDATE sales_documents SET receipt_id=%s WHERE company=%s AND id=%s',(receipt['id'],company,ident))
+    core.audit(db,company,actor,'sales_document.created',ident,{'document':ident},backend=pg)
+    return {'id':ident,'number':number,'customer':customer,'status':results[0]['status'],'lines':results,
+            'total':sum(l['total'] for l in lines),'receipt':receipt}
+
+
+def _position(db,company,product):
+    position=pg.one(db,'''SELECT p.stock,p.reserved,s.stock AS ledger_stock,s.reserved AS ledger_reserved,
+                                m.stock AS main_stock,m.reserved AS main_reserved
+                         FROM products p JOIN sales_stock_check s ON s.company=p.company AND s.id=p.id
+                         JOIN sales_main_stock_check m ON m.company=p.company AND m.id=p.id
+                         WHERE p.company=%s AND p.id=%s''',company,product)
+    if (position is None or position['stock']!=position['ledger_stock'] or
+            position['reserved']!=position['ledger_reserved'] or
+            not 0<=position['main_reserved']<=position['main_stock']):
+        raise core.Problem(409,'postgres_stock_reconciliation_required')
+    return position
+
+
+def _stage(db,company,actor,order,stage):
+    db.execute('UPDATE orders SET stage=%s WHERE company=%s AND id=%s',(stage,company,order['id']))
+    core.audit(db,company,actor,'order.'+stage,order['id'],{'order':order['id']},backend=pg)
+
+
+def _invoice(db,company,actor,order,*,reserved=False):
+    qty=order['qty']; product=order['product']; child=order['id']
+    position=_position(db,company,product)
+    available=position['main_reserved'] if reserved else position['main_stock']-position['main_reserved']
+    if available<qty:
+        raise core.Problem(409,'stock_short')
+    release=qty if reserved else 0
+    if db.execute('''UPDATE products SET stock=stock-%s,reserved=reserved-%s
+                      WHERE company=%s AND id=%s AND reserved>=%s AND stock-reserved>=%s''',
+                  (qty,release,company,product,release,qty-release)).rowcount!=1:
+        raise core.Problem(409,'stock_short')
+    db.execute('''INSERT INTO moves(company,order_id,qty,source_sequence)
+                  SELECT %s,%s,%s,COALESCE(MAX(source_sequence),0)+1 FROM moves''',(company,child,-qty))
+    postgres_write._post_journal(db,company,'invoice',child,'AR','SALES',order['total'])
+    db.execute('''INSERT INTO order_reference_costs(company,order_id,unit_cost)
+                  SELECT company,%s,unit_cost FROM product_reference_costs WHERE company=%s AND product=%s AND unit_cost IS NOT NULL''',
+               (child,company,product))
+    db.execute("UPDATE orders SET status='invoiced' WHERE company=%s AND id=%s",(company,child))
+    core.audit(db,company,actor,'invoice.posted',child,{'order':child},backend=pg)
+
+
+def _start(db,company,actor,order,fulfillment):
+    if not fulfillment:
+        _invoice(db,company,actor,order)
+        return 'invoiced'
+    qty=order['qty']; product=order['product']; position=_position(db,company,product)
+    if position['main_stock']-position['main_reserved']<qty:
+        raise core.Problem(409,'stock_short')
+    if db.execute('''UPDATE products SET reserved=reserved+%s WHERE company=%s AND id=%s AND stock-reserved>=%s''',
+                  (qty,company,product,qty)).rowcount!=1:
+        raise core.Problem(409,'stock_short')
+    _stage(db,company,actor,order,'preparing')
+    return 'preparing'
+
+
+def create_order_document(dsn,schema,company,actor,key,data):
+    """Internal staff order; not a public checkout or production HTTP route."""
+    if not isinstance(data,dict) or set(data)-{'customer','lines','document_discount','receipt_amount','stock_source','expected_delivery_on'}:
+        raise core.Problem(400,'invalid_sales_batch')
+    if data.get('stock_source','main')!='main':
+        raise core.Problem(409,'postgres_write_scope')
+    return _run(dsn,schema,company,actor,key,'/sales-documents/orders',data,
+                lambda db,c,a,r,u,d:_sale(db,c,a,r,u,d,lifecycle=True))
+
+
+def _document_customer(db,company,document):
+    record=pg.one(db,"SELECT customer FROM sales_documents WHERE company=%s AND id=%s AND kind='orders'",company,document)
+    if record is None:
+        raise core.Problem(404,'sales_document_not_found')
+    return record['customer']
+
+
+def _delivery_fields(data):
+    if not isinstance(data,dict) or set(data)-{'recipient','delivery_note','receipt_amount'}:
+        raise core.Problem(400,'invalid_delivery_fields')
+    recipient=data.get('recipient',''); note=data.get('delivery_note','')
+    if not isinstance(recipient,str) or not isinstance(note,str):
+        raise core.Problem(400,'invalid_delivery_fields')
+    recipient=recipient.strip(); note=note.strip()
+    if len(recipient)>120 or len(note)>250:
+        raise core.Problem(400,'invalid_delivery_fields')
+    if 'receipt_amount' in data:
+        core.receipt_amount({'amount':data['receipt_amount']})
+    return recipient,note
+
+
+def advance_order_document(dsn,schema,company,actor,document,key,action,data):
+    roles={'approve':('owner','accountant'),'cancel':('owner',),
+           **{k:v[1] for k,v in core.FULFILLMENT.items()}}
+    if action not in roles or not isinstance(data,dict) or (action!='deliver' and data):
+        raise core.Problem(400,'invalid_sales_action')
+    return _run(dsn,schema,company,actor,key,f'/sales-documents/{document}/{action}',data,
+                lambda db,c,a,r,u,d:_advance(db,c,a,r,u,document,action,d),
+                customer_lookup=lambda db,c:_document_customer(db,c,document),roles=roles[action])
+
+
+def _advance(db,company,actor,role,customer,document,action,data):
+    recipient,note=_delivery_fields(data) if action=='deliver' else ('','')
+    orders=pg.rows(db,'''SELECT o.id,o.customer,o.product,o.qty,o.total,o.status,o.stage,o.stock_rep,f.approval,f.fulfillment
+                         FROM sales_document_lines l JOIN orders o ON o.company=l.company AND o.id=l.order_id
+                         JOIN flows f ON f.company=o.company AND f.version=o.version
+                         WHERE l.company=%s AND l.document=%s ORDER BY l.position''',company,document)
+    if not orders:
+        raise core.Problem(409,'invalid_sales_batch')
+    states=[]
+    for order in orders:
+        if order['customer']!=customer or order['stock_rep'] is not None:
+            raise core.Problem(409,'postgres_write_scope')
+        if action=='approve':
+            if order['status']!='waiting' or order['stage'] is not None or not order['approval']:
+                raise core.Problem(409,'order_not_waiting')
+            state=_start(db,company,actor,order,order['fulfillment'])
+            core.audit(db,company,actor,'order.approved',order['id'],backend=pg)
+        elif action=='cancel':
+            if order['status']!='waiting' or order['stage'] not in (None,'preparing','ready'):
+                raise core.Problem(409,'invalid_stage')
+            if order['stage'] is not None:
+                position=_position(db,company,order['product']); qty=order['qty']
+                if position['main_reserved']<qty or db.execute('UPDATE products SET reserved=reserved-%s WHERE company=%s AND id=%s AND reserved>=%s',(qty,company,order['product'],qty)).rowcount!=1:
+                    raise core.Problem(409,'postgres_stock_reconciliation_required')
+            _stage(db,company,actor,order,'cancelled'); state='cancelled'
+        else:
+            before,_=core.FULFILLMENT[action]
+            if order['status']!='waiting' or order['stage']!=before or not order['fulfillment']:
+                raise core.Problem(409,'invalid_stage')
+            if action=='deliver':
+                _invoice(db,company,actor,order,reserved=True)
+                if recipient or note:
+                    db.execute('INSERT INTO order_delivery_details(company,order_id,recipient,note) VALUES (%s,%s,%s,%s)',(company,order['id'],recipient,note))
+            _stage(db,company,actor,order,core.NEXT_STAGE[action]); state='invoiced' if action=='deliver' else core.NEXT_STAGE[action]
+        states.append({'id':order['id'],'status':state})
+    receipt=None
+    if action=='deliver' and 'receipt_amount' in data:
+        receipt=_receipt(db,company,actor,role,customer,{'amount':data['receipt_amount']})
+        db.execute('UPDATE sales_documents SET receipt_id=%s WHERE company=%s AND id=%s',(receipt['id'],company,document))
+    core.audit(db,company,actor,'sales_document.'+action,document,{'document':document},backend=pg)
+    if action in ('deliver','cancel'):
+        _affiliate_changed(db,company,actor,document)
+    return {'id':document,'status':states[0]['status'] if all(i['status']==states[0]['status'] for i in states) else 'mixed','lines':states,'receipt':receipt}
+
+
+def _order_customer(db,company,order):
+    record=pg.one(db,'SELECT customer FROM orders WHERE company=%s AND id=%s',company,order)
+    if record is None:
+        raise core.Problem(404,'order_not_found')
+    return record['customer']
+
+
+def request_order_return(dsn,schema,company,actor,order,key,data):
+    if not isinstance(data,dict) or set(data)!={'qty'}:
+        raise core.Problem(400,'invalid_return_fields')
+    def operation(db,c,a,r,u,d):
+        sale=pg.one(db,'SELECT id,qty,total,status,stock_rep FROM orders WHERE company=%s AND id=%s',c,order)
+        postgres_write._require_return_source(sale,False)
+        line=pg.one(db,'SELECT paid_qty FROM sales_document_lines WHERE company=%s AND order_id=%s',c,order)
+        return postgres_write._record_return_request(db,c,a,sale,d,commercial=bool(line and line['paid_qty'] is not None))
+    return _run(dsn,schema,company,actor,key,f'/orders/{order}/returns',data,operation,
+                customer_lookup=lambda db,c:_order_customer(db,c,order))
+
+
+def advance_order_return(dsn,schema,company,actor,reference,key,action,data):
+    if action not in sales_returns.TRANSITIONS or not isinstance(data,dict):
+        raise core.Problem(400,'invalid_return_action')
+    def customer_lookup(db,c):
+        record=pg.one(db,'''SELECT o.customer FROM sales_returns r JOIN orders o ON o.company=r.company AND o.id=r.order_id
+                            WHERE r.company=%s AND r.id=%s''',c,reference)
+        if record is None:
+            raise core.Problem(404,'return_not_found')
+        return record['customer']
+    def operation(db,c,a,r,u,d):
+        record=pg.one(db,'''SELECT r.order_id,r.status,r.qty,r.amount,o.product,o.stock_rep
+                            FROM sales_returns r JOIN orders o ON o.company=r.company AND o.id=r.order_id
+                            WHERE r.company=%s AND r.id=%s''',c,reference)
+        postgres_write._require_return_source(record,False)
+        if action=='receive':
+            _position(db,c,record['product'])
+        result=postgres_write._record_return_transition(db,c,a,reference,record,action,d,custody=False)
+        if action=='receive':
+            line=pg.one(db,'SELECT document FROM sales_document_lines WHERE company=%s AND order_id=%s',c,record['order_id'])
+            if line:
+                _affiliate_changed(db,c,a,line['document'])
+        return result
+    return _run(dsn,schema,company,actor,key,f'/returns/{reference}/{action}',data,operation,
+                customer_lookup=customer_lookup,roles=('owner','accountant'))
+
+
+def _affiliate_changed(db,company,actor,document):
+    # No lookup of c07-only tables in historical schemas.
+    if pg.one(db,'SELECT version FROM storage_migrations WHERE version=35'):
+        from madar.postgres_affiliate import changed
+        changed(db,company,actor,document)

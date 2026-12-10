@@ -1,0 +1,26 @@
+C26 final browser and backend evidence
+PASS JS syntax
+PASS order popup, nested review, draft restore, motion owner 1440
+PASS quote popup owner 1440
+PASS actual collection write and page context owner 1440
+PASS actual document write orders owner 1440
+PASS conflicting customer draft guard
+PASS order popup, nested review, draft restore, motion rep 390
+PASS quote popup rep 390
+PASS actual collection write and page context rep 390
+PASS actual document write orders rep 390
+PASS order popup, nested review, draft restore, motion accountant 390
+PASS quote popup accountant 390
+PASS actual collection write and page context accountant 390
+PASS actual document write quotations accountant 390
+PASS draft amounts, carton, discounts, bonus, real invoice and receipt 1440
+PASS saved historical invoice and print 1440
+PASS draft amounts, carton, discounts, bonus, real invoice and receipt 390
+PASS saved historical invoice and print 390
+PASS readonly popup replay owner 1440
+PASS readonly popup replay rep 390
+PASS readonly popup replay accountant 390
+----------------------------------------------------------------------
+Ran 4 tests in 5.218s
+
+OK

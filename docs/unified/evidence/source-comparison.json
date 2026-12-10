@@ -1,0 +1,10 @@
+{
+  "input_sha256": "d726f50008204958df269e239afc679586c463b0a3cd082eee4c6ef045485774",
+  "original_files_unchanged": 665,
+  "original_files_changed": [
+    "web/app.js",
+    "web/style.css"
+  ],
+  "missing_original_files": [],
+  "backend_schema_android_unchanged": true
+}

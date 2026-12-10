@@ -1,0 +1,13 @@
+PASS owner 1440 finance tabs 9 section links 0 tables 1
+PASS owner 1440 inventory tabs 3 section links 4 tables 2
+PASS owner 1440 procurement tabs 0 section links 0 tables 0
+PASS owner 1440 field tabs 5 section links 0 tables 2
+PASS owner 390 finance tabs 9 section links 0 tables 1
+PASS owner 390 inventory tabs 3 section links 4 tables 2
+PASS owner 390 procurement tabs 0 section links 0 tables 0
+PASS owner 390 field tabs 5 section links 0 tables 2
+PASS accountant 1440 finance tabs 9 section links 0 tables 1
+PASS accountant 1440 inventory tabs 3 section links 4 tables 2
+PASS accountant 1440 procurement tabs 0 section links 0 tables 0
+PASS accountant 1440 field tabs 4 section links 0 tables 2
+PASS rep 390 finance tabs 5 section links 0 tables 0

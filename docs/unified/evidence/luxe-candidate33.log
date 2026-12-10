@@ -1,0 +1,9 @@
+Node syntax: PASS
+Live HTTP SQLite:
+PASS profile balance, account, invoice, role data and real receipt owner
+PASS profile balance, account, invoice, role data and real receipt accountant
+PASS profile balance, account, invoice, role data and real receipt rep
+Offline replay:
+PASS profile replay tabs and readonly owner
+PASS profile replay tabs and readonly rep
+PASS profile replay tabs and readonly accountant

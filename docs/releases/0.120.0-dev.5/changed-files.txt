@@ -1,0 +1,17 @@
+M	CHANGELOG.md
+M	README.md
+M	docs/AI_DEVELOPMENT_CONTEXT.md
+M	docs/DEVELOPMENT_STATE.md
+M	docs/FIELD_LOCATION.md
+M	docs/REQUIREMENTS_TRACEABILITY.md
+M	docs/ROADMAP.md
+A	docs/releases/0.120.0-dev.5/dashboard-tests.log
+A	docs/releases/0.120.0-dev.5/regression-tests.log
+M	madar/__init__.py
+M	madar/server.py
+A	madar/tracking_route.py
+M	madar/visit_intelligence.py
+M	tests/test_location.py
+M	tests/test_tracking_dashboard.cjs
+M	web/app.js
+M	web/style.css

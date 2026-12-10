@@ -1,0 +1,987 @@
+{
+  "failures": [
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderSourceTests.test_rejects_received_above_order_and_invalid_group_numbering",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_purchase_orders.py\", line 101, in test_rejects_received_above_order_and_invalid_group_numbering\n    with self.assertRaisesRegex(ValueError,'exceed the order quantity'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"exceed the order quantity\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_sales_migration.SalesSourceTests.test_a_different_operational_slice_is_rejected",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_sales_migration.py\", line 76, in test_a_different_operational_slice_is_rejected\n    with self.assertRaisesRegex(ValueError,'populated tables: suppliers'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"populated tables: suppliers\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnSourceTests.test_cumulative_over_return_and_journal_mismatch_are_blocked",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_sales_returns.py\", line 80, in test_cumulative_over_return_and_journal_mismatch_are_blocked\n    with self.assertRaisesRegex(ValueError, 'Cumulative return quantity'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"Cumulative return quantity\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchSourceTests.test_blocks_inconsistent_alert_and_older_slice",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_stock_dispatch.py\", line 101, in test_blocks_inconsistent_alert_and_older_slice\n    with self.assertRaisesRegex(ValueError,'stock_dispatch'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"stock_dispatch\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentSourceTests.test_rejects_insufficient_historical_cash_and_wrong_journal_amount",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_payments.py\", line 85, in test_rejects_insufficient_historical_cash_and_wrong_journal_amount\n    with self.assertRaisesRegex(ValueError,'main cash at posting'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"main cash at posting\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnSourceTests.test_rejects_returns_exceeding_quantity_or_consolidated_invoice_credit",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_returns.py\", line 68, in test_rejects_returns_exceeding_quantity_or_consolidated_invoice_credit\n    with self.assertRaisesRegex(ValueError,'exceed the received quantity'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"exceed the received quantity\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_branding.BrandingSourceTests.test_rejects_incompatible_scope_and_invalid_logo_type",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_branding.py\", line 71, in test_rejects_incompatible_scope_and_invalid_logo_type\n    with self.assertRaisesRegex(ValueError,'populated tables: company_branding'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"populated tables: company_branding\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodySourceTests.test_premature_handover_and_excess_pending_are_rejected",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_custody.py\", line 78, in test_premature_handover_and_excess_pending_are_rejected\n    with self.assertRaisesRegex(ValueError,'exceeds the representative custody at posting'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"exceeds the representative custody at posting\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnSourceTests.test_pending_return_or_unauthorized_destination_is_outside_slice",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_sales_returns.py\", line 66, in test_pending_return_or_unauthorized_destination_is_outside_slice\n    with self.assertRaisesRegex(ValueError, 'valid received document'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"valid received document\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodySourceTests.test_rejects_inconsistent_review_or_historical_available_stock",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_stock_custody.py\", line 100, in test_rejects_inconsistent_review_or_historical_available_stock\n    with self.assertRaisesRegex(ValueError,'different reviewer'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"different reviewer\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchSourceTests.test_blocks_overshoot_and_wrong_recipient",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_stock_dispatch.py\", line 87, in test_blocks_overshoot_and_wrong_recipient\n    with self.assertRaisesRegex(ValueError,'invalid actor or quantity'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"invalid actor or quantity\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentSourceTests.test_rejects_payment_before_recognition_and_over_liability",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_payments.py\", line 71, in test_rejects_payment_before_recognition_and_over_liability\n    with self.assertRaisesRegex(ValueError,'supplier liability at posting'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"supplier liability at posting\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundSourceTests.test_refund_requires_explicit_scope_and_matching_journal_amount",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_refunds.py\", line 76, in test_refund_requires_explicit_scope_and_matching_journal_amount\n    with self.assertRaisesRegex(ValueError,'supplier_refunds'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"supplier_refunds\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnSourceTests.test_rejects_unclear_unbilled_chronology_and_payment_above_return_adjusted_liability",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_returns.py\", line 81, in test_rejects_unclear_unbilled_chronology_and_payment_above_return_adjusted_liability\n    with self.assertRaisesRegex(ValueError,'evidence that it preceded'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"evidence that it preceded\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_teams.SalesTeamsSourceTests.test_refuses_older_scope_and_invalid_membership",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_teams.py\", line 96, in test_refuses_older_scope_and_invalid_membership\n    with self.assertRaisesRegex(ValueError,'order_sales_teams'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"order_sales_teams\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodSourceTests.test_rejects_incorrect_cutoff_and_late_posting_in_closed_period",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_periods.py\", line 102, in test_rejects_incorrect_cutoff_and_late_posting_in_closed_period\n    with self.assertRaisesRegex(ValueError,'Cairo cutoff'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"Cairo cutoff\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_contacts.ContactSourceTests.test_rejects_older_scope_and_cross_company_customer_relation",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_contacts.py\", line 71, in test_rejects_older_scope_and_cross_company_customer_relation\n    with self.assertRaisesRegex(ValueError,'customer_contacts'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"customer_contacts\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySaleSourceTests.test_rejects_historical_custody_revision",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_custody_sales.py\", line 110, in test_rejects_historical_custody_revision\n    with self.assertRaisesRegex(ValueError,'position or movement revision'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"position or movement revision\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_sales_migration.SalesSourceTests.test_unresolved_dry_run_is_rejected_before_connection",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_sales_migration.py\", line 82, in test_unresolved_dry_run_is_rejected_before_connection\n    with self.assertRaisesRegex(ValueError,'dry run requires review'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"dry run requires review\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodySourceTests.test_rejects_shipment_and_outside_scope",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_stock_custody.py\", line 87, in test_rejects_shipment_and_outside_scope\n    with self.assertRaisesRegex(ValueError,'populated tables: stock_custody'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"populated tables: stock_custody\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundSourceTests.test_rejects_refund_without_credit_at_posting",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_refunds.py\", line 72, in test_rejects_refund_without_credit_at_posting\n    with self.assertRaisesRegex(ValueError,'supplier credit at posting'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"supplier credit at posting\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_finance_workspace.FinanceTests.test_finance_summary_scope_and_reconciliation",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_finance_workspace.py\", line 32, in test_finance_summary_scope_and_reconciliation\n    f.request(c+'/followups',f.rep,{'customer':a['customer'],'date':date.today().isoformat(),'reason':'collection','note':'test'},uuid4())\n    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/madar44/madar-ai-os/tests/test_workflows.py\", line 68, in request\n    self.assertIn(response.status, statuses, result)\n    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 400 not found in (200,) : {'error': 'past_followup_date'}\n"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodSourceTests.test_rejects_wrong_revision_or_unbalanced_cash_settlement",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_periods.py\", line 91, in test_rejects_wrong_revision_or_unbalanced_cash_settlement\n    with self.assertRaisesRegex(ValueError,'balance, journal revision'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"balance, journal revision\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySaleSourceTests.test_rejects_invalid_customer_credit_and_older_scope",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_custody_sales.py\", line 99, in test_rejects_invalid_customer_credit_and_older_scope\n    with self.assertRaisesRegex(ValueError,'main warehouse'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"main warehouse\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundSourceTests.test_journal_mismatch_is_rejected",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_customer_refunds.py\", line 73, in test_journal_mismatch_is_rejected\n    with self.assertRaisesRegex(ValueError, 'dry run requires review'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"dry run requires review\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundSourceTests.test_refund_posted_before_credit_and_cash_is_rejected",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_customer_refunds.py\", line 67, in test_refund_posted_before_credit_and_cash_is_rejected\n    with self.assertRaisesRegex(ValueError, 'exceeds the customer credit or the main cash'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"exceeds the customer credit or the main cash\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_migration_readiness.MigrationReadinessTests.test_complete_inventory_and_restore",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_migration_readiness.py\", line 28, in test_complete_inventory_and_restore\n    self.assertEqual(55,data['sqlite_schema']);self.assertFalse(data['operational_postgres_supported'])\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: 55 != 57\n"
+    },
+    {
+      "id": "test_postgres_followups.FollowupSourceTests.test_rejects_older_scope_and_visit_link_to_wrong_customer",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_followups.py\", line 84, in test_rejects_older_scope_and_visit_link_to_wrong_customer\n    with self.assertRaisesRegex(ValueError,'customer_followups'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"customer_followups\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountSourceTests.test_rejects_a_count_at_a_representative_location",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_inventory_counts.py\", line 104, in test_rejects_a_count_at_a_representative_location\n    with self.assertRaisesRegex(ValueError,'only supports the main warehouse'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"only supports the main warehouse\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_expenses.ExpenseSourceTests.test_rejects_category_cycles_and_combined_pending_overcommit",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_expenses.py\", line 94, in test_rejects_category_cycles_and_combined_pending_overcommit\n    with self.assertRaisesRegex(ValueError,'contains a cycle'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"contains a cycle\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_finance_reports.FinanceReportSourceTests.test_rejects_corrupted_rename_history_and_incomplete_slice",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_finance_reports.py\", line 52, in test_rejects_corrupted_rename_history_and_incomplete_slice\n    with self.assertRaisesRegex(ValueError,'company_account_names'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"company_account_names\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountSourceTests.test_rejects_invalid_historical_reservations_and_wrong_revision",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_inventory_counts.py\", line 83, in test_rejects_invalid_historical_reservations_and_wrong_revision\n    with self.assertRaisesRegex(ValueError,'historical reservations'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"historical reservations\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_location.LocationSourceTests.test_refuses_old_scope_and_non_anchor_visit",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_location.py\", line 60, in test_refuses_old_scope_and_non_anchor_visit\n    with self.assertRaisesRegex(ValueError,'customer_visit_sites'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"customer_visit_sites\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderSourceTests.test_rejects_out_of_scope_orders_and_wrong_receipt_product",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_purchase_orders.py\", line 90, in test_rejects_out_of_scope_orders_and_wrong_receipt_product\n    with self.assertRaisesRegex(ValueError,'purchase_order'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"purchase_order\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_purchases.PurchaseSourceTests.test_rejects_journal_differences_and_supplier_payments",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_purchases.py\", line 103, in test_rejects_journal_differences_and_supplier_payments\n    with self.assertRaisesRegex(ValueError,'dry run requires review'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"dry run requires review\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodySourceTests.test_cross_company_review_and_incorrect_posting_are_rejected",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_custody.py\", line 91, in test_cross_company_review_and_incorrect_posting_are_rejected\n    with self.assertRaisesRegex(ValueError,'invalid company representative or reviewer'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"invalid company representative or reviewer\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_expenses.ExpenseSourceTests.test_rejects_expenses_before_available_cash_or_custody (source='main cash')",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_expenses.py\", line 84, in test_rejects_expenses_before_available_cash_or_custody\n    with self.assertRaisesRegex(ValueError,pattern):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"main cash\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_expenses.ExpenseSourceTests.test_rejects_expenses_before_available_cash_or_custody (source='representative custody')",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_expenses.py\", line 84, in test_rejects_expenses_before_available_cash_or_custody\n    with self.assertRaisesRegex(ValueError,pattern):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"representative custody\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountSourceTests.test_rejects_missing_audit_and_previous_scope",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_inventory_counts.py\", line 93, in test_rejects_missing_audit_and_previous_scope\n    with self.assertRaisesRegex(ValueError,'populated tables: inventory_count'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"populated tables: inventory_count\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_migration.SQLitePreflightTests.test_rejects_malformed_timestamp_and_json_instead_of_silently_reformatting",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_migration.py\", line 98, in test_rejects_malformed_timestamp_and_json_instead_of_silently_reformatting\n    with self.assertRaisesRegex(ValueError,'audit, ordered row 2'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"audit, ordered row 2\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_product_catalog.ProductCatalogSourceTests.test_refuses_old_slice_and_cross_company_category",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_product_catalog.py\", line 73, in test_refuses_old_slice_and_cross_company_category\n    with self.assertRaisesRegex(ValueError,'product_categories'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"product_categories\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderSourceTests.test_rejects_receipt_after_cancellation",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_purchase_orders.py\", line 114, in test_rejects_receipt_after_cancellation\n    with self.assertRaisesRegex(ValueError,'outside the order lifetime'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"outside the order lifetime\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_purchases.PurchaseSourceTests.test_rejects_other_supplier_links_and_missing_anchor",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_purchases.py\", line 92, in test_rejects_other_supplier_links_and_missing_anchor\n    with self.assertRaisesRegex(ValueError,'different supplier'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"different supplier\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_quotations.QuotationSourceTests.test_old_scope_and_mismatched_quotation_order_fail_before_writing",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_quotations.py\", line 69, in test_old_scope_and_mismatched_quotation_order_fail_before_writing\n    with self.assertRaisesRegex(ValueError,'quotations'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"quotations\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    },
+    {
+      "id": "test_postgres_workflow.WorkflowSourceTests.test_older_scope_and_non_master_draft_rejected",
+      "trace": "ValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_workflow.py\", line 63, in test_older_scope_and_non_master_draft_rejected\n    with self.assertRaisesRegex(ValueError,'workflow_drafts'):\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: \"workflow_drafts\" does not match \"This pilot requires a SQLite schema 47 or 48 snapshot.\"\n"
+    }
+  ],
+  "errors": [
+    {
+      "id": "test_postgres_branding.BrandingSourceTests.test_preserves_bytes_identity_revision_and_default_without_rewriting_snapshot",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_branding.py\", line 52, in test_preserves_bytes_identity_revision_and_default_without_rewriting_snapshot\n    before = sales.preflight(self.before_branding,include_company_branding=True)['companies']\n             ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodySourceTests.test_custody_delivery_never_changes_customer_or_stock",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_custody.py\", line 53, in test_custody_delivery_never_changes_customer_or_stock\n    report = sales.preflight(self.snapshot,include_custody=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_notification_reads",
+      "trace": "ImportError: Failed to import test module: test_postgres_notification_reads\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_notification_reads.py\", line 12, in <module>\n    from madar import postgres_recovery as recovery, postgres_sales_migration as sales\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_recovery.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "test_postgres_purchases.PurchaseSourceTests.test_stock_and_supplier_liability_are_separate_and_unbilled_receipts_stay_open",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_purchases.py\", line 65, in test_stock_and_supplier_liability_are_separate_and_unbilled_receipts_stay_open\n    previous = sales.preflight(self.before_purchases,include_expenses=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_quotations.QuotationSourceTests.test_statuses_and_original_prices_match_independently_of_the_clock",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_quotations.py\", line 52, in test_statuses_and_original_prices_match_independently_of_the_clock\n    result = sales.preflight(self.snapshot,include_quotations=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodySourceTests.test_direct_issues_returns_and_unposted_requests_conserve_stock",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_stock_custody.py\", line 62, in test_direct_issues_returns_and_unposted_requests_conserve_stock\n    baseline = sales.preflight(self.before_stock_custody,include_cash_periods=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundSourceTests.test_refund_increases_cash_and_reduces_credit_without_stock_movement",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_refunds.py\", line 53, in test_refund_increases_cash_and_reduces_credit_without_stock_movement\n    plan = sales.preflight(self.snapshot,include_supplier_refunds=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_teams.SalesTeamsSourceTests.test_historical_attribution_and_late_return_preserve_unassigned_orders",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_teams.py\", line 77, in test_historical_attribution_and_late_return_preserve_unassigned_orders\n    report = sales.preflight(self.snapshot,include_sales_teams=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_write",
+      "trace": "ImportError: Failed to import test module: test_postgres_write\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_write.py\", line 10, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_appearance_preferences",
+      "trace": "ImportError: Failed to import test module: test_postgres_appearance_preferences\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_appearance_preferences.py\", line 7, in <module>\n    import test_postgres_notification_reads as notification_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_notification_reads.py\", line 12, in <module>\n    from madar import postgres_recovery as recovery, postgres_sales_migration as sales\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_recovery.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodSourceTests.test_both_cash_directions_period_history_and_no_unreviewed_delta",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_periods.py\", line 67, in test_both_cash_directions_period_history_and_no_unreviewed_delta\n    original = sales.preflight(self.before_cash_periods,include_inventory_counts=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_push_history",
+      "trace": "ImportError: Failed to import test module: test_postgres_push_history\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_push_history.py\", line 9, in <module>\n    import test_postgres_appearance_preferences as appearance_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_appearance_preferences.py\", line 7, in <module>\n    import test_postgres_notification_reads as notification_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_notification_reads.py\", line 12, in <module>\n    from madar import postgres_recovery as recovery, postgres_sales_migration as sales\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_recovery.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_refund_write",
+      "trace": "ImportError: Failed to import test module: test_postgres_refund_write\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_refund_write.py\", line 12, in <module>\n    import test_postgres_cash_receipt as cash\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_receipt.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "test_postgres_sales_migration.SalesSourceTests.test_dry_run_has_independent_customer_receipt_and_stock_holds",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_sales_migration.py\", line 62, in test_dry_run_has_independent_customer_receipt_and_stock_holds\n    plan = sales.preflight(self.snapshot)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_return_write",
+      "trace": "ImportError: Failed to import test module: test_postgres_return_write\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_return_write.py\", line 11, in <module>\n    import test_postgres_cutover_rehearsal as cutover\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cutover_rehearsal.py\", line 11, in <module>\n    import test_postgres_push_history as push_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_push_history.py\", line 9, in <module>\n    import test_postgres_appearance_preferences as appearance_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_appearance_preferences.py\", line 7, in <module>\n    import test_postgres_notification_reads as notification_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_notification_reads.py\", line 12, in <module>\n    from madar import postgres_recovery as recovery, postgres_sales_migration as sales\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_recovery.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnSourceTests.test_source_reconciles_customer_credit_and_only_sellable_stock",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_sales_returns.py\", line 43, in test_source_reconciles_customer_credit_and_only_sellable_stock\n    result = sales.preflight(self.snapshot, include_returns=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchSourceTests.test_partial_recovery_loss_and_alerts_reconcile",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_stock_dispatch.py\", line 65, in test_partial_recovery_loss_and_alerts_reconcile\n    previous = sales.preflight(self.before_dispatch,include_stock_custody=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentSourceTests.test_supplier_liability_and_cash_fall_without_stock_movement",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_payments.py\", line 44, in test_supplier_liability_and_cash_fall_without_stock_movement\n    before = sales.preflight(self.before_supplier_payments,include_purchases=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnSourceTests.test_returns_change_stock_and_only_billed_return_changes_supplier_balance",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_supplier_returns.py\", line 45, in test_returns_change_stock_and_only_billed_return_changes_supplier_balance\n    plan = sales.preflight(self.snapshot,include_supplier_returns=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_contacts.ContactSourceTests.test_revision_defaults_and_clear_are_preserved_without_contact_data_in_report",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_contacts.py\", line 55, in test_revision_defaults_and_clear_are_preserved_without_contact_data_in_report\n    report = sales.preflight(self.snapshot,include_customer_contacts=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_cash_receipt",
+      "trace": "ImportError: Failed to import test module: test_postgres_cash_receipt\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cash_receipt.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_custody_return_write",
+      "trace": "ImportError: Failed to import test module: test_postgres_custody_return_write\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_custody_return_write.py\", line 12, in <module>\n    import test_postgres_cutover_rehearsal as cutover\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cutover_rehearsal.py\", line 11, in <module>\n    import test_postgres_push_history as push_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_push_history.py\", line 9, in <module>\n    import test_postgres_appearance_preferences as appearance_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_appearance_preferences.py\", line 7, in <module>\n    import test_postgres_notification_reads as notification_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_notification_reads.py\", line 12, in <module>\n    from madar import postgres_recovery as recovery, postgres_sales_migration as sales\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_recovery.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySaleSourceTests.test_sales_returns_and_count_reconcile_by_location_and_customer",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_custody_sales.py\", line 75, in test_sales_returns_and_count_reconcile_by_location_and_customer\n    before = sales.preflight(self.before_custody_sales,include_stock_dispatch=True)['companies']\n             ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_followups.FollowupSourceTests.test_policies_and_candidate_fingerprints_are_stable_across_days",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_followups.py\", line 68, in test_policies_and_candidate_fingerprints_are_stable_across_days\n    report = sales.preflight(self.snapshot,include_followups=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountSourceTests.test_historical_stock_and_reservation_match_with_only_approved_delta",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_inventory_counts.py\", line 55, in test_historical_stock_and_reservation_match_with_only_approved_delta\n    original = sales.preflight(self.before_counts,include_purchase_orders=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_migration.SQLitePreflightTests.test_dry_run_uses_read_only_snapshot_without_postgres_configuration",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_migration.py\", line 60, in test_dry_run_uses_read_only_snapshot_without_postgres_configuration\n    expected = migration.preflight(self.source)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 165, in preflight\n    with open_snapshot(source) as db:\n         ~~~~~~~~~~~~~^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_custody_write",
+      "trace": "ImportError: Failed to import test module: test_postgres_custody_write\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_custody_write.py\", line 11, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundSourceTests.test_refund_reconciles_customer_and_cash_without_inventory_effect",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_customer_refunds.py\", line 45, in test_refund_reconciles_customer_and_cash_without_inventory_effect\n    before = sales.preflight(self.with_returns, include_returns=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_expenses.ExpenseSourceTests.test_cash_and_custody_expenses_respect_all_statuses",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_expenses.py\", line 54, in test_cash_and_custody_expenses_respect_all_statuses\n    baseline = sales.preflight(self.before_expenses,include_custody=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_finance_reports.FinanceReportSourceTests.test_chart_names_and_reset_preserve_account_balances",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_finance_reports.py\", line 36, in test_chart_names_and_reset_preserve_account_balances\n    previous = sales.preflight(self.before_finance,include_custody_sales=True)['companies']\n               ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_location.LocationSourceTests.test_location_counts_and_policies_without_coordinates_in_dry_run",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_location.py\", line 49, in test_location_counts_and_policies_without_coordinates_in_dry_run\n    report = sales.preflight(self.snapshot,include_visit_location=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderSourceTests.test_grouped_and_standalone_orders_match_stock_invoice_and_schedule",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_purchase_orders.py\", line 62, in test_grouped_and_standalone_orders_match_stock_invoice_and_schedule\n    report = sales.preflight(self.snapshot,include_purchase_orders=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_cutover_rehearsal",
+      "trace": "ImportError: Failed to import test module: test_postgres_cutover_rehearsal\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_cutover_rehearsal.py\", line 11, in <module>\n    import test_postgres_push_history as push_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_push_history.py\", line 9, in <module>\n    import test_postgres_appearance_preferences as appearance_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_appearance_preferences.py\", line 7, in <module>\n    import test_postgres_notification_reads as notification_fixture\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_notification_reads.py\", line 12, in <module>\n    from madar import postgres_recovery as recovery, postgres_sales_migration as sales\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_recovery.py\", line 12, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    },
+    {
+      "id": "test_postgres_product_catalog.ProductCatalogSourceTests.test_catalog_preserves_defaults_archive_and_historical_money_and_stock",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_product_catalog.py\", line 46, in test_catalog_preserves_defaults_archive_and_historical_money_and_stock\n    prior = sales.preflight(self.before_catalog,include_finance_reports=True)['companies']\n            ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_workflow.WorkflowSourceTests.test_draft_and_pinned_workflow_stay_independent",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_workflow.py\", line 48, in test_draft_and_pinned_workflow_stay_independent\n    report = sales.preflight(self.snapshot,include_workflow=True)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "test_postgres_branding.BrandingSourceTests.test_cleared_logo_keeps_revision_and_falls_back_to_company_name",
+      "trace": "Traceback (most recent call last):\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_branding.py\", line 82, in test_cleared_logo_keeps_revision_and_falls_back_to_company_name\n    result = sales.preflight(self.snapshot,include_company_branding=True)['companies'][self.a]['company_branding']\n             ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_sales_migration.py\", line 844, in preflight\n    with migration.open_snapshot(source,tables) as before:\n         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/contextlib.py\", line 141, in __enter__\n    return next(self.gen)\n  File \"/tmp/madar44/madar-ai-os/madar/postgres_migration.py\", line 73, in open_snapshot\n    raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')\nValueError: This pilot requires a SQLite schema 47 or 48 snapshot.\n"
+    },
+    {
+      "id": "unittest.loader._FailedTest.test_postgres_expense_write",
+      "trace": "ImportError: Failed to import test module: test_postgres_expense_write\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_expense_write.py\", line 12, in <module>\n    import test_postgres_custody_write as custody\n  File \"/tmp/madar44/madar-ai-os/tests/test_postgres_custody_write.py\", line 11, in <module>\n    from psycopg import sql\nModuleNotFoundError: No module named 'psycopg'\n\n"
+    }
+  ],
+  "skipped": [
+    {
+      "id": "test_command_storage_contract.PostgreSQLCommandContractTests.test_parallel_retries_commit_one_result_and_one_event",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_migration_readiness.PostgreSQLArchiveRehearsalTests.test_real_postgres_archive_roundtrip",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodPostgreSQLTests.test_recovery_preserves_cash_and_posting_guard",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_contacts.ContactPostgreSQLTests.test_restored_customer_profile_preserves_authorization_and_legacy_empty_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySalePostgreSQLTests.test_upgrade_016_keeps_roles_and_refuses_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundPostgreSQLTests.test_restored_refund_matches_http_statement_and_unchanged_inventory",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_expenses.ExpensePostgreSQLTests.test_006_upgrade_preserves_data_and_grants_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_import_repeat_keeps_full_ledger_fingerprint",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_followups.FollowupPostgreSQLTests.test_concurrent_import_preserves_history_and_missed_completion_uniqueness",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_existing_receipt_write_stays_on_sqlite_and_stale_read_is_rejected",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountPostgreSQLTests.test_concurrent_import_reconciles_once",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_location.LocationPostgreSQLTests.test_changed_location_row_rolls_back_full_import",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_migration.PostgreSQLSnapshotTests.test_late_failure_rolls_back_all_five_tables_and_allows_retry",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderPostgreSQLTests.test_concurrent_import_reconciles_each_order_once",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_wrong_target_and_archive_checksum_are_rejected",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_tenant.PostgreSQLTenantTests.test_spoofed_context_role_and_row_security_cannot_bypass_isolation",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_command_storage_contract.PostgreSQLCommandContractTests.test_read_snapshot_holds_during_concurrent_commit",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_contacts.ContactPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySalePostgreSQLTests.test_wrong_postgres_custody_view_rolls_back_all_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundPostgreSQLTests.test_upgrade_preserves_existing_004_and_grants_scoped_refund_projection",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_expenses.ExpensePostgreSQLTests.test_company_roles_cannot_access_other_expenses_or_protected_notes",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_incremental_upgrade_preserves_grants_and_never_merges",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_followups.FollowupPostgreSQLTests.test_fieldwork_reads_and_missed_candidates_are_company_scoped",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_finance_or_stock_differences_return_no_pilot_numbers",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountPostgreSQLTests.test_count_roles_isolate_rows_and_protect_review_notes",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_location.LocationPostgreSQLTests.test_concurrent_import_preserves_numeric_precision_and_historical_coordinates",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_migration.PostgreSQLSnapshotTests.test_parallel_imports_commit_exactly_one_copy",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_product_catalog.ProductCatalogPostgreSQLTests.test_concurrent_import_preserves_rows_and_catalog_projection",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderPostgreSQLTests.test_order_projection_difference_rolls_back_all_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchases.PurchasePostgreSQLTests.test_007_upgrade_preserves_data_and_grants_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_activation_uses_target_logins_and_enforces_row_policies",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_workflow.WorkflowPostgreSQLTests.test_concurrent_import_matches_workflow_manifest_and_pins",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_command_storage_contract.PostgreSQLCommandContractTests.test_replay_checks_actor_and_payload_and_scopes_keys_by_company",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_branding.BrandingPostgreSQLTests.test_changed_logo_in_target_rolls_back_all_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodyPostgreSQLTests.test_005_upgrade_preserves_data_and_roles_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodPostgreSQLTests.test_013_upgrade_and_existing_role",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundPostgreSQLTests.test_wrong_refund_projection_rolls_back_whole_import",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_expenses.ExpensePostgreSQLTests.test_concurrent_import_reconciles_expenses_and_child_before_parent",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_ledger_and_chart_tenant_isolation",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_followups.FollowupPostgreSQLTests.test_restored_followups_today_and_idempotent_completion",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_full_period_and_inventory_match_default_http_responses",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountPostgreSQLTests.test_restore_and_http_inventory_agree_after_adjustment",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_location.LocationPostgreSQLTests.test_restored_fieldwork_and_profile_match_and_location_gate_keeps_old_anchor",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_migration.PostgreSQLSnapshotTests.test_rejects_different_nonempty_target_without_merging",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_product_catalog.ProductCatalogPostgreSQLTests.test_projection_difference_rolls_back_categories_settings_and_prior_tables",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderPostgreSQLTests.test_restored_012_aligns_with_purchase_workspace_and_stock_http",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchases.PurchasePostgreSQLTests.test_company_roles_cannot_access_other_suppliers_or_protected_fields",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_quotations.QuotationPostgreSQLTests.test_altered_target_price_rolls_back_every_table",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_backup_rejects_source_with_disabled_row_policy_and_removes_partial_bundle",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_tenant.PostgreSQLTenantTests.test_connection_reuse_clears_commit_rollback_and_stale_setting",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_workflow.WorkflowPostgreSQLTests.test_draft_and_pins_are_scoped_and_draft_actor_is_private",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_branding.BrandingPostgreSQLTests.test_company_role_only_reads_its_branding_and_cannot_write",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodyPostgreSQLTests.test_company_roles_cannot_read_or_write_other_company_custody",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodPostgreSQLTests.test_cash_projection_diff_rolls_back_target",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_expenses.ExpensePostgreSQLTests.test_restored_007_matches_http_statement_without_expenses",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_ledger_projection_difference_rolls_back_all_tables",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_followups.FollowupPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_legacy_offset_near_cairo_midnight_keeps_default_and_rejects_filtered_mismatch",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountPostgreSQLTests.test_wrong_review_projection_rolls_back_all_data",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_location.LocationPostgreSQLTests.test_tenant_can_read_distance_but_not_coordinates_or_accuracy",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_migration.PostgreSQLSnapshotTests.test_rejects_identical_target_if_the_next_generated_id_is_stale",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_product_catalog.ProductCatalogPostgreSQLTests.test_restored_http_matches_two_owners_and_rep_and_fails_on_mismatch",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderPostgreSQLTests.test_roles_isolate_orders_grouped_documents_and_links",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchases.PurchasePostgreSQLTests.test_concurrent_import_posts_one_invoice_per_group_and_reconciles_stock",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_quotations.QuotationPostgreSQLTests.test_concurrent_import_and_unique_conversion_reference",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_global_data_role_membership_prevents_restore_to_destination",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_sales_migration.PostgreSQLSalesTests.test_composite_reference_rejects_a_customer_from_another_company",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnPostgreSQLTests.test_postgresql_role_cannot_read_or_change_other_company_returns",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_014_upgrade_preserves_roles_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchPostgreSQLTests.test_concurrent_import_reconciles_and_does_not_duplicate",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_008_upgrade_preserves_existing_data_and_grants_without_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundPostgreSQLTests.test_010_upgrade_preserves_bound_roles_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnPostgreSQLTests.test_009_upgrade_preserves_bound_roles_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_teams.SalesTeamsPostgreSQLTests.test_after_restore_team_reports_match_and_rep_scope_is_enforced",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_tenant.PostgreSQLTenantTests.test_limited_login_and_views_show_only_its_company",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_workflow.WorkflowPostgreSQLTests.test_pinned_flow_projection_difference_rolls_back_all_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_branding.BrandingPostgreSQLTests.test_concurrent_import_matches_binary_manifest_and_does_not_duplicate",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodyPostgreSQLTests.test_concurrent_import_posts_one_custody_transfer_and_one_customer_receipt",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodPostgreSQLTests.test_company_isolation_and_no_access_to_notes",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_expenses.ExpensePostgreSQLTests.test_wrong_custody_projection_rolls_back_import",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_finance_reports.FinanceReportPostgreSQLTests.test_restore_matches_http_chart_ledger_and_trial_balance",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_one_cookie_switches_between_companies_without_data_leak",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_location.LocationPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_product_catalog.ProductCatalogPostgreSQLTests.test_rls_and_tenant_link_and_ascii_name_constraints",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchase_orders.PurchaseOrderPostgreSQLTests.test_upgrade_from_011_preserves_rows_and_grants_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchases.PurchasePostgreSQLTests.test_restored_008_matches_stock_http_and_supplier_accounts",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_quotations.QuotationPostgreSQLTests.test_restored_workspace_profile_print_and_single_conversion",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_matching_recovery_on_new_cluster_preserves_data_and_identity",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_sales_migration.PostgreSQLSalesTests.test_concurrent_imports_commit_only_one_copy",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnPostgreSQLTests.test_real_import_concurrency_and_replay_preserve_history",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_concurrent_import_and_reconciled_location_views",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchPostgreSQLTests.test_restore_preserves_transit_and_http_usable_stock",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_company_roles_cannot_access_other_payments_or_private_notes",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundPostgreSQLTests.test_concurrent_import_reconciles_both_refunds_once",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnPostgreSQLTests.test_concurrent_import_reconciles_both_returns_once",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_teams.SalesTeamsPostgreSQLTests.test_changed_report_projection_rolls_back_all_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_tenant.PostgreSQLTenantTests.test_policy_provisioning_rejects_rebinding_and_extra_privileges",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_workflow.WorkflowPostgreSQLTests.test_restored_master_view_and_order_continuation",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_command_storage_contract.PostgreSQLCommandContractTests.test_constraint_at_final_write_rolls_back_audit_and_outbox_then_retries",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_branding.BrandingPostgreSQLTests.test_restored_http_matches_prints_and_protected_logos_of_two_companies",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodyPostgreSQLTests.test_restored_006_serves_one_receipt_and_no_handover_in_customer_statement",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodPostgreSQLTests.test_concurrent_import_of_historical_journals_and_locks",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_contacts.ContactPostgreSQLTests.test_changed_contact_row_rolls_back_without_printing_fields",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySalePostgreSQLTests.test_concurrent_import_keeps_one_credit_and_matching_positions",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_rep_sees_assigned_customer_and_own_location_only",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_product_catalog.ProductCatalogPostgreSQLTests.test_upgrade_keeps_existing_bound_role_and_never_merges_newer_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_purchases.PurchasePostgreSQLTests.test_wrong_reconstructed_stock_rolls_back_import",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_quotations.QuotationPostgreSQLTests.test_tenant_scope_and_order_relationship",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_reconciled_difference_prevents_activation_and_preserves_source",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_sales_migration.PostgreSQLSalesTests.test_different_target_is_untouched",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnPostgreSQLTests.test_restored_004_matches_existing_http_customer_and_inventory_contract",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_mismatched_reconstructed_location_rolls_back",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchPostgreSQLTests.test_tenant_traffic_is_scoped_and_text_is_private",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_concurrent_import_preserves_payments_and_payable_balances",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundPostgreSQLTests.test_restored_011_matches_supplier_statement_and_inventory",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnPostgreSQLTests.test_restored_010_matches_supplier_statement_and_inventory",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_teams.SalesTeamsPostgreSQLTests.test_concurrent_import_keeps_manifest_reports_and_original_team",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_tenant.PostgreSQLTenantTests.test_populated_002_upgrades_to_003_without_data_drift",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_workflow.WorkflowPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_a_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_command_storage_contract.PostgreSQLCommandContractTests.test_migration_failure_rolls_back_schema_and_versions",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_branding.BrandingPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_custody.CustodyPostgreSQLTests.test_wrong_position_rolls_back_all_inserted_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodPostgreSQLTests.test_guard_rejects_closed_company_and_allows_cutoff_and_reopen",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_contacts.ContactPostgreSQLTests.test_concurrent_import_matches_contact_digests_and_preserves_leading_zero",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySalePostgreSQLTests.test_restore_matches_custody_reserved_and_customer_balance",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundPostgreSQLTests.test_isolates_refunds_and_protects_reasons_and_writes",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_configured_pilot_refuses_non_loopback_or_public_origin",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_wrong_login_and_missing_database_fail_only_after_sqlite_authorization",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_quotations.QuotationPostgreSQLTests.test_upgrade_keeps_role_and_rejects_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_rejected_role_rolls_back_entire_activation_then_retry_works",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_sales_migration.PostgreSQLSalesTests.test_exact_import_replay_and_utc_provenance",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnPostgreSQLTests.test_upgrade_preserves_existing_003_rows_and_role_grants_without_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_restore_completes_and_preserves_custody_locations",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchPostgreSQLTests.test_upgrade_015_keeps_roles_and_refuses_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_restored_009_matches_supplier_statement_and_unchanged_stock",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundPostgreSQLTests.test_supplier_refund_projection_error_rolls_back_whole_import",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnPostgreSQLTests.test_supplier_return_projection_error_rolls_back_whole_import",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_teams.SalesTeamsPostgreSQLTests.test_isolation_preserves_company_links_and_case_insensitive_names",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_tenant.PostgreSQLTenantTests.test_protected_relations_and_financial_mutations_are_denied",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_web_push_provider.WebPushProviderTests.test_provider_builds_encrypted_vapid_request_without_following_redirects",
+      "reason": "Optional Push dependencies are not installed"
+    },
+    {
+      "id": "test_command_storage_contract.PostgreSQLCommandContractTests.test_migration_restarts_and_read_is_read_only",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_cash_periods.CashPeriodPostgreSQLTests.test_posting_waits_for_concurrent_first_close",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_contacts.ContactPostgreSQLTests.test_database_read_requires_company_and_customer_and_clears_reused_context",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_custody_sales.CustodySalePostgreSQLTests.test_tenant_custody_reports_are_scoped_and_cannot_write",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_customer_refunds.RefundPostgreSQLTests.test_postgresql_matches_before_and_after_balances_and_replays_once",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_followups.FollowupPostgreSQLTests.test_candidate_projection_difference_rolls_back_full_import",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_http_read.PostgreSQLHTTPReadTests.test_disabled_database_row_security_blocks_pilot",
+      "reason": "PostgreSQL source and restored cluster DSNs are required for the HTTP drill"
+    },
+    {
+      "id": "test_postgres_inventory_counts.InventoryCountPostgreSQLTests.test_012_upgrade_preserves_grants_and_refuses_merge",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_migration.PostgreSQLSnapshotTests.test_exact_contents_survive_import_retry_and_next_id",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_recovery.PostgreSQLRecoveryTests.test_sql_failure_inside_native_restore_rolls_back_and_allows_retry",
+      "reason": "Two isolated PostgreSQL cluster DSNs are required for the recovery drill"
+    },
+    {
+      "id": "test_postgres_sales_migration.PostgreSQLSalesTests.test_wrong_target_stock_view_rolls_back_even_when_table_hashes_match",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    },
+    {
+      "id": "test_postgres_sales_returns.ReturnPostgreSQLTests.test_verification_failure_rolls_back_every_imported_row",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_custody.StockCustodyPostgreSQLTests.test_tenant_scope_and_read_only_custody",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_stock_dispatch.DispatchPostgreSQLTests.test_wrong_postgres_view_rolls_back_all_rows",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_payments.SupplierPaymentPostgreSQLTests.test_wrong_historical_cash_projection_rolls_back_every_row",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_refunds.SupplierRefundPostgreSQLTests.test_supplier_refund_roles_are_company_scoped_and_cannot_write",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_supplier_returns.SupplierReturnPostgreSQLTests.test_supplier_return_roles_are_company_scoped_and_cannot_write",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_teams.SalesTeamsPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_different_snapshot",
+      "reason": "PostgreSQL source DSN is required"
+    },
+    {
+      "id": "test_postgres_tenant.PostgreSQLTenantTests.test_same_company_delivery_edit_and_rollback",
+      "reason": "Isolated PostgreSQL test DSN is not configured"
+    }
+  ],
+  "run": 450,
+  "passed": 209,
+  "retested_passed": [
+    "test_migration_readiness.MigrationReadinessTests.test_complete_inventory_and_restore",
+    "test_finance_workspace.FinanceTests.test_finance_summary_scope_and_reconciliation"
+  ],
+  "new_integrated_passed": 1,
+  "combined_after_targeted_retests": {
+    "unique_cases": 451,
+    "passed": 212,
+    "failures": 43,
+    "errors": 37,
+    "skipped": 159
+  },
+  "notes": "450 distinct unittest IDs, 11 import failures represented as loader error cases. Wallet upgrade test was repaired before this run; the other two tests were repaired and rerun separately. No production certification."
+}

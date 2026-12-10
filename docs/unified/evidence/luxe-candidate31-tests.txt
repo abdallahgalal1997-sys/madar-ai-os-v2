@@ -1,0 +1,31 @@
+C31 final live browser checks
+PASS single center, scoped queues owner
+PASS filter, correct customer, exact completion and refresh owner
+PASS legacy approval alias, real decision owner
+PASS single center, scoped queues accountant
+PASS filter, correct customer, exact completion and refresh accountant
+PASS legacy approval alias, real decision accountant
+PASS visit launched from task center
+PASS single center, scoped queues rep
+PASS filter, correct customer, exact completion and refresh rep
+PASS handover, expense, return approval and receipt
+C30 regression
+PASS accurate daily KPIs 1440 graphite
+PASS complete list and filters 1440 graphite
+PASS review and existing handover popup 1440 graphite
+PASS visit launch and resume 1440 graphite
+PASS accurate daily KPIs 390 graphite
+PASS complete list and filters 390 graphite
+PASS review and existing handover popup 390 graphite
+PASS visit launch and resume 390 graphite
+PASS accurate daily KPIs 390 cloud
+PASS complete list and filters 390 cloud
+PASS review and existing handover popup 390 cloud
+PASS visit launch and resume 390 cloud
+PASS delivery persisted via My Day popup
+PASS real handover request from My Day
+C31 read-only replay
+PASS read-only task center owner
+PASS read-only task center rep
+PASS read-only task center accountant
+node --check web/app.js: PASS

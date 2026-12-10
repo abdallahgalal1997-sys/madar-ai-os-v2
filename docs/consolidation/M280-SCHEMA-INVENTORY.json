@@ -1,0 +1,1455 @@
+{
+  "sqlite_schema": 57,
+  "postgres_migration_files": 33,
+  "sqlite_table_count": 95,
+  "same_name_count": 95,
+  "no_same_name_count": 0,
+  "postgres_only_declarations": [
+    "tenant_bindings"
+  ],
+  "release_ready": false,
+  "method": "Static CREATE TABLE name matching, not operational parity; renamed or transformed tables require mapping.",
+  "tables": [
+    {
+      "table": "access_drafts",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "base_version",
+        "config",
+        "actor"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "access_releases",
+      "sqlite_columns": [
+        "company",
+        "version",
+        "config",
+        "actor",
+        "created"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "appearance_preferences",
+      "sqlite_columns": [
+        "user_id",
+        "mode",
+        "light_theme",
+        "dark_theme",
+        "font_size",
+        "revision"
+      ],
+      "postgres_declarations": [
+        "028_appearance_preferences.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "audit",
+      "sqlite_columns": [
+        "id",
+        "company",
+        "actor",
+        "action",
+        "subject",
+        "created"
+      ],
+      "postgres_declarations": [
+        "001_commands.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "automation_rules",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "event",
+        "assigned_only",
+        "due_days",
+        "reason",
+        "note",
+        "enabled",
+        "cursor",
+        "actor",
+        "created"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "automation_runs",
+      "sqlite_columns": [
+        "company",
+        "rule",
+        "event_id",
+        "result",
+        "detail",
+        "followup",
+        "created"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "cash_count_reviews",
+      "sqlite_columns": [
+        "company",
+        "count_id",
+        "reviewer",
+        "decision",
+        "reason",
+        "created"
+      ],
+      "postgres_declarations": [
+        "014_cash_periods.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "cash_counts",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "actor",
+        "expected",
+        "counted",
+        "journal_revision",
+        "note",
+        "created"
+      ],
+      "postgres_declarations": [
+        "014_cash_periods.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "cash_handovers",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "rep",
+        "amount",
+        "status",
+        "created",
+        "reviewed_by",
+        "reviewed_at"
+      ],
+      "postgres_declarations": [
+        "006_cash_custody.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "commands",
+      "sqlite_columns": [
+        "company",
+        "command_key",
+        "actor",
+        "fingerprint",
+        "result"
+      ],
+      "postgres_declarations": [
+        "001_commands.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "commercial_customers",
+      "sqlite_columns": [
+        "company",
+        "customer",
+        "price_tier"
+      ],
+      "postgres_declarations": [
+        "032_commercial_documents.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "commercial_policies",
+      "sqlite_columns": [
+        "company",
+        "rep_discount_bps",
+        "rep_bonus_bps"
+      ],
+      "postgres_declarations": [
+        "032_commercial_documents.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "commercial_products",
+      "sqlite_columns": [
+        "company",
+        "product",
+        "pack_size",
+        "wholesale_price",
+        "retail_price",
+        "revision"
+      ],
+      "postgres_declarations": [
+        "032_commercial_documents.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "companies",
+      "sqlite_columns": [
+        "id",
+        "name"
+      ],
+      "postgres_declarations": [
+        "001_commands.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "company_account_names",
+      "sqlite_columns": [
+        "company",
+        "account",
+        "display_name",
+        "revision"
+      ],
+      "postgres_declarations": [
+        "018_finance_reports.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "company_branding",
+      "sqlite_columns": [
+        "company",
+        "display_name",
+        "footer",
+        "accent",
+        "logo_type",
+        "logo",
+        "revision"
+      ],
+      "postgres_declarations": [
+        "020_company_branding.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "customer_contacts",
+      "sqlite_columns": [
+        "company",
+        "customer",
+        "phone",
+        "address",
+        "revision"
+      ],
+      "postgres_declarations": [
+        "023_customer_contacts.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "customer_followups",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "customer",
+        "actor",
+        "due_date",
+        "reason",
+        "note",
+        "source",
+        "plan_item",
+        "created",
+        "completed_at",
+        "completed_by",
+        "outcome"
+      ],
+      "postgres_declarations": [
+        "024_customer_followups.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "customer_refunds",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "customer",
+        "actor",
+        "amount",
+        "reason",
+        "created"
+      ],
+      "postgres_declarations": [
+        "005_customer_refunds.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "customer_tracking_sites",
+      "sqlite_columns": [
+        "company",
+        "customer",
+        "id",
+        "version",
+        "label",
+        "latitude",
+        "longitude",
+        "active",
+        "actor",
+        "changed_at",
+        "reason"
+      ],
+      "postgres_declarations": [
+        "030_field_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "customer_visit_sites",
+      "sqlite_columns": [
+        "company",
+        "customer",
+        "first_visit",
+        "latitude",
+        "longitude"
+      ],
+      "postgres_declarations": [
+        "025_visit_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "customers",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name",
+        "rep"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "expense_categories",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name",
+        "parent"
+      ],
+      "postgres_declarations": [
+        "007_expenses.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "expenses",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "category",
+        "actor",
+        "source",
+        "amount",
+        "note",
+        "status",
+        "created",
+        "reviewed_by",
+        "reviewed_at"
+      ],
+      "postgres_declarations": [
+        "007_expenses.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "field_performance_policies",
+      "sqlite_columns": [
+        "company",
+        "scope",
+        "week",
+        "sales",
+        "collections",
+        "customers",
+        "commission_bps",
+        "bonus"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "field_prospects",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "rep",
+        "name",
+        "region",
+        "phone",
+        "note",
+        "status",
+        "customer",
+        "created",
+        "updated",
+        "phase",
+        "next_followup",
+        "followup_note",
+        "loss_reason",
+        "latitude",
+        "longitude",
+        "accuracy",
+        "location_at",
+        "proposal"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "field_target_defaults",
+      "sqlite_columns": [
+        "company",
+        "week",
+        "target"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "field_target_overrides",
+      "sqlite_columns": [
+        "company",
+        "rep",
+        "week",
+        "target"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "field_territories",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name",
+        "rep"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "financial_allocations",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "source",
+        "destination",
+        "amount",
+        "actor",
+        "reason",
+        "receipt",
+        "created"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "financial_wallets",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name",
+        "kind"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "flows",
+      "sqlite_columns": [
+        "company",
+        "version",
+        "approval",
+        "actor",
+        "created",
+        "fulfillment"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "followup_policies",
+      "sqlite_columns": [
+        "company",
+        "enabled"
+      ],
+      "postgres_declarations": [
+        "024_customer_followups.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "inventory_count_reviews",
+      "sqlite_columns": [
+        "company",
+        "count_id",
+        "reviewer",
+        "decision",
+        "reason",
+        "created"
+      ],
+      "postgres_declarations": [
+        "013_inventory_counts.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "inventory_counts",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "product",
+        "actor",
+        "expected",
+        "counted",
+        "movement_revision",
+        "note",
+        "created",
+        "stock_rep"
+      ],
+      "postgres_declarations": [
+        "013_inventory_counts.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "inventory_openings",
+      "sqlite_columns": [
+        "company",
+        "product",
+        "quantity"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "journal",
+      "sqlite_columns": [
+        "company",
+        "kind",
+        "ref",
+        "debit",
+        "credit",
+        "amount",
+        "posted_at"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "location_devices",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "rep",
+        "credential_hash",
+        "revoked_at"
+      ],
+      "postgres_declarations": [
+        "030_field_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "location_events",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "session",
+        "captured_at",
+        "received_at",
+        "elapsed_ms",
+        "kind",
+        "latitude",
+        "longitude",
+        "accuracy",
+        "mock"
+      ],
+      "postgres_declarations": [
+        "030_field_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "location_policies",
+      "sqlite_columns": [
+        "company",
+        "version",
+        "settings"
+      ],
+      "postgres_declarations": [
+        "030_field_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "members",
+      "sqlite_columns": [
+        "company",
+        "user_id",
+        "role"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "moves",
+      "sqlite_columns": [
+        "company",
+        "order_id",
+        "qty"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "notification_reads",
+      "sqlite_columns": [
+        "company",
+        "user_id",
+        "event_id",
+        "read_at"
+      ],
+      "postgres_declarations": [
+        "027_notification_reads.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "operating_accounts",
+      "sqlite_columns": [
+        "code",
+        "standard_name",
+        "category",
+        "normal_side",
+        "display_order"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "order_delivery_details",
+      "sqlite_columns": [
+        "company",
+        "order_id",
+        "recipient",
+        "note"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "order_reference_costs",
+      "sqlite_columns": [
+        "company",
+        "order_id",
+        "unit_cost"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "order_sales_teams",
+      "sqlite_columns": [
+        "company",
+        "order_id",
+        "team"
+      ],
+      "postgres_declarations": [
+        "022_sales_teams.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "orders",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "customer",
+        "product",
+        "actor",
+        "version",
+        "qty",
+        "total",
+        "status",
+        "stage",
+        "stock_rep",
+        "expected_delivery_on",
+        "delivery_schedule_revision"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "outbox",
+      "sqlite_columns": [
+        "id",
+        "event",
+        "payload",
+        "created"
+      ],
+      "postgres_declarations": [
+        "001_commands.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "plan_items",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "plan",
+        "customer",
+        "visit_date"
+      ],
+      "postgres_declarations": [
+        "024_customer_followups.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "posting_period_locks",
+      "sqlite_columns": [
+        "company",
+        "closed_through",
+        "cutoff_utc",
+        "revision",
+        "reason",
+        "changed_by",
+        "changed_at"
+      ],
+      "postgres_declarations": [
+        "014_cash_periods.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "product_categories",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name"
+      ],
+      "postgres_declarations": [
+        "019_product_catalog.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "product_reference_costs",
+      "sqlite_columns": [
+        "company",
+        "product",
+        "unit_cost",
+        "revision"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "product_settings",
+      "sqlite_columns": [
+        "company",
+        "product",
+        "category",
+        "active",
+        "revision"
+      ],
+      "postgres_declarations": [
+        "019_product_catalog.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "products",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name",
+        "price",
+        "stock",
+        "reserved"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "purchase_document_lines",
+      "sqlite_columns": [
+        "company",
+        "document",
+        "order_id",
+        "line_no"
+      ],
+      "postgres_declarations": [
+        "012_purchase_orders.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "purchase_documents",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "supplier",
+        "actor",
+        "note",
+        "created",
+        "expected_on",
+        "schedule_revision"
+      ],
+      "postgres_declarations": [
+        "012_purchase_orders.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "purchase_order_receipts",
+      "sqlite_columns": [
+        "company",
+        "purchase_order",
+        "receipt"
+      ],
+      "postgres_declarations": [
+        "012_purchase_orders.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "purchase_orders",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "supplier",
+        "product",
+        "actor",
+        "qty",
+        "note",
+        "created",
+        "cancelled_at",
+        "cancel_reason",
+        "expected_on",
+        "schedule_revision"
+      ],
+      "postgres_declarations": [
+        "012_purchase_orders.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "quotations",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "number",
+        "customer",
+        "product",
+        "actor",
+        "qty",
+        "unit_price",
+        "issued_date",
+        "valid_until",
+        "status",
+        "order_id",
+        "commercial_total"
+      ],
+      "postgres_declarations": [
+        "026_quotations.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "receipts",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "customer",
+        "actor",
+        "amount",
+        "created"
+      ],
+      "postgres_declarations": [
+        "002_sales.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "sales_document_lines",
+      "sqlite_columns": [
+        "company",
+        "document",
+        "position",
+        "order_id",
+        "quote_id",
+        "list_price",
+        "discount_per_unit",
+        "sale_unit",
+        "pack_size",
+        "paid_qty",
+        "bonus_qty",
+        "allocated_discount",
+        "price_tier"
+      ],
+      "postgres_declarations": [
+        "032_commercial_documents.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "sales_documents",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "kind",
+        "number",
+        "customer",
+        "actor",
+        "created",
+        "source_quote",
+        "receipt_id"
+      ],
+      "postgres_declarations": [
+        "032_commercial_documents.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "sales_returns",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "order_id",
+        "actor",
+        "qty",
+        "amount",
+        "status",
+        "created",
+        "received_at",
+        "sellable_qty",
+        "stock_rep"
+      ],
+      "postgres_declarations": [
+        "004_sales_returns.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "sales_team_members",
+      "sqlite_columns": [
+        "company",
+        "rep",
+        "team"
+      ],
+      "postgres_declarations": [
+        "022_sales_teams.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "sales_teams",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name"
+      ],
+      "postgres_declarations": [
+        "022_sales_teams.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "sessions",
+      "sqlite_columns": [
+        "token_hash",
+        "user_id",
+        "expires"
+      ],
+      "postgres_declarations": [
+        "031_server_sessions.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "stock_custody",
+      "sqlite_columns": [
+        "company",
+        "product",
+        "rep",
+        "stock",
+        "reserved"
+      ],
+      "postgres_declarations": [
+        "015_stock_custody.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "stock_dispatch_incidents",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "transfer",
+        "qty",
+        "reason",
+        "reporter",
+        "created",
+        "status",
+        "settled_qty",
+        "review_reason",
+        "reviewer",
+        "reviewed_at"
+      ],
+      "postgres_declarations": [
+        "016_stock_dispatch.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "stock_dispatch_movements",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "transfer",
+        "kind",
+        "qty",
+        "actor",
+        "note",
+        "created"
+      ],
+      "postgres_declarations": [
+        "016_stock_dispatch.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "stock_dispatch_overdue_alerts",
+      "sqlite_columns": [
+        "company",
+        "transfer",
+        "schedule_revision",
+        "event_id"
+      ],
+      "postgres_declarations": [
+        "016_stock_dispatch.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "stock_dispatches",
+      "sqlite_columns": [
+        "company",
+        "transfer"
+      ],
+      "postgres_declarations": [
+        "016_stock_dispatch.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "stock_transfer_settings",
+      "sqlite_columns": [
+        "company",
+        "approval"
+      ],
+      "postgres_declarations": [
+        "015_stock_custody.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "stock_transfers",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "product",
+        "rep",
+        "direction",
+        "qty",
+        "status",
+        "actor",
+        "reviewer",
+        "created",
+        "reviewed_at",
+        "expected_on",
+        "schedule_revision"
+      ],
+      "postgres_declarations": [
+        "015_stock_custody.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "supplier_invoice_receipts",
+      "sqlite_columns": [
+        "company",
+        "receipt",
+        "invoice_receipt"
+      ],
+      "postgres_declarations": [
+        "008_purchase_recognition.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "supplier_invoices",
+      "sqlite_columns": [
+        "company",
+        "receipt",
+        "actor",
+        "amount",
+        "invoice_ref",
+        "created"
+      ],
+      "postgres_declarations": [
+        "008_purchase_recognition.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "supplier_payments",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "supplier",
+        "actor",
+        "amount",
+        "note",
+        "created"
+      ],
+      "postgres_declarations": [
+        "009_supplier_payments.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "supplier_receipts",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "supplier",
+        "product",
+        "actor",
+        "qty",
+        "unit_cost",
+        "supplier_ref",
+        "created"
+      ],
+      "postgres_declarations": [
+        "008_purchase_recognition.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "supplier_refunds",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "supplier",
+        "actor",
+        "amount",
+        "note",
+        "created"
+      ],
+      "postgres_declarations": [
+        "011_supplier_refunds.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "supplier_returns",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "receipt",
+        "actor",
+        "qty",
+        "amount",
+        "credit_ref",
+        "created"
+      ],
+      "postgres_declarations": [
+        "010_supplier_returns.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "suppliers",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "name",
+        "phone"
+      ],
+      "postgres_declarations": [
+        "008_purchase_recognition.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "tracking_sessions",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "rep",
+        "device",
+        "policy_version",
+        "started_at",
+        "expires_at",
+        "ended_at"
+      ],
+      "postgres_declarations": [
+        "030_field_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "unbilled_supplier_returns",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "receipt",
+        "actor",
+        "qty",
+        "reason",
+        "created"
+      ],
+      "postgres_declarations": [
+        "010_supplier_returns.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "users",
+      "sqlite_columns": [
+        "id",
+        "email",
+        "password",
+        "master"
+      ],
+      "postgres_declarations": [
+        "001_commands.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "visit_location_checks",
+      "sqlite_columns": [
+        "company",
+        "visit",
+        "distance",
+        "accuracy"
+      ],
+      "postgres_declarations": [
+        "025_visit_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "visit_location_policies",
+      "sqlite_columns": [
+        "company",
+        "required"
+      ],
+      "postgres_declarations": [
+        "025_visit_location.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "visits",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "rep",
+        "customer",
+        "plan_item",
+        "notes",
+        "visit_date",
+        "created"
+      ],
+      "postgres_declarations": [
+        "024_customer_followups.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "web_push_deliveries",
+      "sqlite_columns": [
+        "subscription",
+        "event_id",
+        "attempts",
+        "retry_at",
+        "status"
+      ],
+      "postgres_declarations": [
+        "029_push_history.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "web_push_subscriptions",
+      "sqlite_columns": [
+        "id",
+        "company",
+        "user_id",
+        "session_hash",
+        "endpoint",
+        "p256dh",
+        "auth",
+        "starts_after"
+      ],
+      "postgres_declarations": [
+        "029_push_history.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "web_push_tests",
+      "sqlite_columns": [
+        "subscription",
+        "id",
+        "ack_token",
+        "created",
+        "retry_at",
+        "attempts",
+        "status",
+        "shown_at"
+      ],
+      "postgres_declarations": [
+        "029_push_history.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "web_push_worker",
+      "sqlite_columns": [
+        "id",
+        "key_hash",
+        "checked_at"
+      ],
+      "postgres_declarations": [
+        "029_push_history.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "weekly_plans",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "rep",
+        "week",
+        "status",
+        "review_note"
+      ],
+      "postgres_declarations": [
+        "024_customer_followups.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "workflow_drafts",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "base_version",
+        "approval",
+        "fulfillment",
+        "actor"
+      ],
+      "postgres_declarations": [
+        "021_workflow_drafts.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "workspace_drafts",
+      "sqlite_columns": [
+        "company",
+        "id",
+        "base_version",
+        "config",
+        "actor"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    },
+    {
+      "table": "workspace_releases",
+      "sqlite_columns": [
+        "company",
+        "version",
+        "config",
+        "actor",
+        "created"
+      ],
+      "postgres_declarations": [
+        "033_remaining_business_tables.sql"
+      ],
+      "status": "NAME_MATCH_UNVERIFIED"
+    }
+  ]
+}

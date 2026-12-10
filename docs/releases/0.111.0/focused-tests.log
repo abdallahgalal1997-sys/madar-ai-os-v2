@@ -1,0 +1,13 @@
+test_archive_preserves_projected_rows_and_repeated_apply (test_postgres_push_history.PushPostgreSQLTests.test_archive_preserves_projected_rows_and_repeated_apply) ... ok
+test_destination_change_rolls_back_whole_import (test_postgres_push_history.PushPostgreSQLTests.test_destination_change_rolls_back_whole_import) ... ok
+test_restore_preserves_archive_and_tenants_have_no_push_access (test_postgres_push_history.PushPostgreSQLTests.test_restore_preserves_archive_and_tenants_have_no_push_access) ... ok
+test_upgrade_preserves_prior_schema_and_does_not_merge (test_postgres_push_history.PushPostgreSQLTests.test_upgrade_preserves_prior_schema_and_does_not_merge) ... ok
+test_cross_company_and_pre_registration_history_is_refused (test_postgres_push_history.PushSourceTests.test_cross_company_and_pre_registration_history_is_refused) ... ok
+test_dry_run_archives_only_history_and_does_not_mutate_source (test_postgres_push_history.PushSourceTests.test_dry_run_archives_only_history_and_does_not_mutate_source) ... ok
+test_fresh_subscription_after_sanitized_restore_sends_only_new_events (test_postgres_push_history.PushSourceTests.test_fresh_subscription_after_sanitized_restore_sends_only_new_events) ... ok
+test_offline_worker_restart_only_sends_pending_history_once (test_postgres_push_history.PushSourceTests.test_offline_worker_restart_only_sends_pending_history_once) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 7.817s
+
+OK

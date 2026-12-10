@@ -1,0 +1,96 @@
+[
+  {
+    "role": "owner",
+    "width": 1440,
+    "theme": "graphite",
+    "status": "PASS",
+    "checks": [
+      "API totals",
+      "profit unavailable",
+      "weekly scope",
+      "four periods",
+      "chart",
+      "receipts drill",
+      "field/growth/active orders/targets/approvals",
+      "daily details",
+      "no overflow or JS errors"
+    ]
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "theme": "graphite",
+    "status": "PASS",
+    "checks": [
+      "API totals",
+      "profit unavailable",
+      "weekly scope",
+      "four periods",
+      "chart",
+      "receipts drill",
+      "field/growth/active orders/targets/approvals",
+      "daily details",
+      "no overflow or JS errors"
+    ]
+  },
+  {
+    "role": "accountant",
+    "width": 1440,
+    "theme": "classic",
+    "status": "PASS",
+    "checks": [
+      "API totals",
+      "profit unavailable",
+      "weekly scope",
+      "four periods",
+      "chart",
+      "receipts drill",
+      "field/growth/active orders/targets/approvals",
+      "daily details",
+      "no overflow or JS errors"
+    ]
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "theme": "navy",
+    "status": "PASS",
+    "checks": [
+      "API totals",
+      "profit unavailable",
+      "weekly scope",
+      "four periods",
+      "chart",
+      "receipts drill",
+      "field/growth/active orders/targets/approvals",
+      "daily details",
+      "no overflow or JS errors"
+    ]
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "theme": "cloud",
+    "status": "PASS",
+    "checks": [
+      "API totals",
+      "profit unavailable",
+      "weekly scope",
+      "four periods",
+      "chart",
+      "receipts drill",
+      "field/growth/active orders/targets/approvals",
+      "daily details",
+      "no overflow or JS errors"
+    ]
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "theme": "graphite",
+    "status": "PASS",
+    "checks": [
+      "rep workspace preserved"
+    ]
+  }
+]

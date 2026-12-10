@@ -1,0 +1,57 @@
+C29 test evidence
+--- backend ---
+Exit 0
+Ran 104 tests in 116.720s
+OK
+--- new ---
+Exit 0
+PASS grouped tree collapse and search owner
+PASS global followup actual write and original page owner
+PASS grouped tree collapse and search rep
+PASS mobile primary and global visit
+PASS global followup actual write and original page rep
+PASS browser receipt/return and API approval/receive/handover financial reconciliation
+PASS grouped tree collapse and search accountant
+PASS global followup actual write and original page accountant
+--- reg ---
+Exit 0
+PASS order popup, nested review, draft restore, motion owner 1440
+PASS quote popup owner 1440
+PASS actual collection write and page context owner 1440
+PASS actual document write orders owner 1440
+PASS conflicting customer draft guard
+PASS order popup, nested review, draft restore, motion rep 390
+PASS quote popup rep 390
+PASS actual collection write and page context rep 390
+PASS actual document write orders rep 390
+PASS order popup, nested review, draft restore, motion accountant 390
+PASS quote popup accountant 390
+PASS actual collection write and page context accountant 390
+PASS actual document write quotations accountant 390
+--- gps ---
+Exit 0
+PASS conflicting draft blocked within visit 1440
+PASS receipt with locked customer and resume 1440
+PASS sale and same visit restored 1440
+PASS followup write and visit restored 1440
+PASS wrong customer guard, outside radius, denied permission, valid GPS completion 1440
+PASS conflicting draft blocked within visit 390
+PASS receipt with locked customer and resume 390
+PASS sale and same visit restored 390
+PASS followup write and visit restored 390
+PASS wrong customer guard, outside radius, denied permission, valid GPS completion 390
+--- replay ---
+Exit 0
+PASS readonly sale owner 1440
+PASS readonly visit operations and return rep 390
+PASS readonly sale accountant 390
+--- access ---
+Exit 0
+PASS grouped personal order 1440
+PASS grouped personal order 390
+PASS restrictive role, server rejection, scoped actions
+PASS legacy UI retained
+--- restrict ---
+Exit 1
+Traceback (most recent call last):
+playwright._impl._errors.TimeoutError: Locator.click: Timeout 30000ms exceeded.

@@ -1,0 +1,49 @@
+﻿source,path,route,methods,status
+ALFARIS_5_1_3,app/api/auth/route.ts,/api/auth,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/backup/route.ts,/api/backup,verify exports,source declaration only
+ALFARIS_5_1_3,app/api/command/route.ts,/api/command,POST,source declaration only
+ALFARIS_5_1_3,app/api/command-status/route.ts,/api/command-status,POST,source declaration only
+ALFARIS_5_1_3,app/api/export/route.ts,/api/export,GET,source declaration only
+ALFARIS_5_1_3,app/api/fresh-start/route.ts,/api/fresh-start,verify exports,source declaration only
+ALFARIS_5_1_3,app/api/import/route.ts,/api/import,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/launch-import/route.ts,/api/launch-import,POST,source declaration only
+ALFARIS_5_1_3,app/api/opening-replacement/route.ts,/api/opening-replacement,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/operational-reset/route.ts,/api/operational-reset,verify exports,source declaration only
+ALFARIS_5_1_3,app/api/platform/actions/route.ts,/api/platform/actions,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/admin/appearance/route.ts,/api/platform/admin/appearance,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/admin/control/route.ts,/api/platform/admin/control,POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/admin/maintenance/route.ts,/api/platform/admin/maintenance,GET,source declaration only
+ALFARIS_5_1_3,app/api/platform/admin/mfa/route.ts,/api/platform/admin/mfa,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/admin/status/route.ts,/api/platform/admin/status,GET,source declaration only
+ALFARIS_5_1_3,app/api/platform/admin/workflows/route.ts,/api/platform/admin/workflows,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/automation/route.ts,/api/platform/automation,POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/control-bridge/route.ts,/api/platform/control-bridge,POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/foundation-bridge/route.ts,/api/platform/foundation-bridge,POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/runtime/route.ts,/api/platform/runtime,POST,source declaration only
+ALFARIS_5_1_3,app/api/platform/tenant/route.ts,/api/platform/tenant,GET,source declaration only
+ALFARIS_5_1_3,app/api/platform/workflow-queue/route.ts,/api/platform/workflow-queue,GET|POST,source declaration only
+ALFARIS_5_1_3,app/api/print/route.ts,/api/print,GET,source declaration only
+ALFARIS_5_1_3,app/api/push/admin/route.ts,/api/push/admin,verify exports,source declaration only
+ALFARIS_5_1_3,app/api/push/route.ts,/api/push,verify exports,source declaration only
+ALFARIS_5_1_3,app/api/setup/route.ts,/api/setup,POST,source declaration only
+ALFARIS_5_1_3,app/api/sync-log/route.ts,/api/sync-log,POST|GET,source declaration only
+ALFARIS_5_1_3,app/api/v4/route.ts,/api/v4,GET,source declaration only
+ALFARIS_V22,app/api/activation/route.ts,/api/activation,GET|POST,source declaration only
+ALFARIS_V22,app/api/auth/login/route.ts,/api/auth/login,POST,source declaration only
+ALFARIS_V22,app/api/auth/logout/route.ts,/api/auth/logout,POST,source declaration only
+ALFARIS_V22,app/api/auth/session/route.ts,/api/auth/session,GET,source declaration only
+ALFARIS_V22,app/api/company-setup/route.ts,/api/company-setup,POST,source declaration only
+ALFARIS_V22,app/api/daily/route.ts,/api/daily,GET|POST,source declaration only
+ALFARIS_V22,app/api/daily/statement/route.ts,/api/daily/statement,GET,source declaration only
+ALFARIS_V22,app/api/demo/route.ts,/api/demo,POST,source declaration only
+ALFARIS_V22,app/api/export/route.ts,/api/export,GET,source declaration only
+ALFARIS_V22,app/api/field/route.ts,/api/field,GET|POST,source declaration only
+ALFARIS_V22,app/api/files/route.ts,/api/files,GET|POST,source declaration only
+ALFARIS_V22,app/api/import/customers/route.ts,/api/import/customers,GET|POST,source declaration only
+ALFARIS_V22,app/api/import/masters/route.ts,/api/import/masters,GET|POST,source declaration only
+ALFARIS_V22,app/api/os/route.ts,/api/os,GET|POST,source declaration only
+ALFARIS_V22,app/api/platform/route.ts,/api/platform,GET|POST,404 stub
+ALFARIS_V22,app/api/preferences/route.ts,/api/preferences,GET|POST,source declaration only
+ALFARIS_V22,app/api/quotes/[id]/route.ts,/api/quotes/[id],GET,source declaration only
+ALFARIS_V22,app/api/search/route.ts,/api/search,GET,source declaration only
+ALFARIS_V22,app/api/ux/route.ts,/api/ux,GET|POST,source declaration only

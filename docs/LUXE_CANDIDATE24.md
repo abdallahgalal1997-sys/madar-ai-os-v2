@@ -1,0 +1,16 @@
+# Candidate 24 — Universal Popup Engine
+
+Baseline: Candidate 23. Stage 24 of the approved 24–29 sequence. LUXE preview only (`?ui=luxe`).
+
+## Delivered
+- Common native-dialog LUXE presentation for existing dialogs, backdrop blur, scale/fade and reduced-motion support. No outside-click dismissal. Native modal focus isolation, nested review and Escape handling. Existing visit busy/cancel handlers remain intact.
+- Shared operation popup moves the original live sales composer, quotation composer or independent receipt panel into a modal and restores the exact DOM node on close. No duplicated business logic, no page route change. Customer ID from the contextual entry is selected when no conflicting basket exists. Conflicting customer drafts are locked until the user explicitly resumes the previous draft; no automatic reassignment.
+- Global action palette, daily and management shortcuts use the same sale/quote/receipt operation popup where applicable. Existing contextual sale/quote actions and visit sale shortcut use it too. Quote history stays on its original page. Existing order/quote review uses shared styling and sticky actions. Backend API, authorization, validation, idempotency and accounting implementation unchanged.
+- In-memory composer state survives close/reopen within the same mounted company workspace. It is not persisted across reload, logout, company switch or a successful operation that rebuilds the workspace. No promise of durable draft persistence. Existing explicit customer selection inside the composer remains available.
+- Offline HTML reuses the Candidate 23 captured isolated API responses and actual new app assets. All operational writes are rejected; appearance preferences remain local. No live credentials or production access.
+
+## Evidence
+`tests/browser_luxe_candidate24.py`: 13 groups passed (owner desktop, rep mobile, accountant mobile; order modal + nested review + close/reopen + animation; quote modal; real receipt; real sales-document creation; one explicit conflicting-customer guard). Isolated SQLite HTTP API, Chromium, real requests via test bridge. Actual sale order creation by owner/rep; quote creation by accountant. `tests/browser_luxe_candidate24_replay.py`: 3 read-only popup checks. Existing `tests/browser_luxe_operational_dashboard_replay.py`: 4 dashboard replay cases. `node --check web/app.js` passes. See `docs/unified/evidence/luxe-candidate24-tests.txt`.
+
+## Not completed in C24
+Stage 25 categorized product tree across operation types; stage 26 full approved invoice/account balance breakdown and category discount/bonus model; stage 27 dynamic customer context/actions; stage 28 GPS integration; stage 29 universal entry points and complete end-to-end acceptance. Return, preparation, field and accounting workflows remain on their prior interfaces. This is not a complete universal operation tree or a complete visual match. No physical device, PostgreSQL, full regression suite, GitHub update or deployment. Popup form submission success rebuilds the original company view using existing refresh logic. Preview data is incomplete for some endpoints. Older navigation-based tests may need updates for intentional modal behavior.

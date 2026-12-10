@@ -1,0 +1,45 @@
+test_changed_logo_in_target_rolls_back_all_rows (test_postgres_branding.BrandingPostgreSQLTests.test_changed_logo_in_target_rolls_back_all_rows) ... ok
+test_company_role_only_reads_its_branding_and_cannot_write (test_postgres_branding.BrandingPostgreSQLTests.test_company_role_only_reads_its_branding_and_cannot_write) ... ok
+test_concurrent_import_matches_binary_manifest_and_does_not_duplicate (test_postgres_branding.BrandingPostgreSQLTests.test_concurrent_import_matches_binary_manifest_and_does_not_duplicate) ... ok
+test_restored_http_matches_prints_and_protected_logos_of_two_companies (test_postgres_branding.BrandingPostgreSQLTests.test_restored_http_matches_prints_and_protected_logos_of_two_companies) ... 127.0.0.1 - - [04/Dec/2026 16:37:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/orders/1cff7a20-dc64-4cd5-aa72-017aa6645362/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/orders/1cff7a20-dc64-4cd5-aa72-017aa6645362/print-with-receipts HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/customers/bb5090ae-508c-4d1c-a8d6-ea798ecf4e70/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/returns/48c22791-4854-4bf6-97e4-a5ab1c298a43/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /api/v1/companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /api/v1/master/companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/branding HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /api/v1/master/companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/branding HTTP/1.1" 403 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/logo HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/logo HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/logo HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/logo HTTP/1.1" 401 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/orders/e0c3fbfa-3c0b-48d5-ac50-a1b91679ddfc/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/orders/e0c3fbfa-3c0b-48d5-ac50-a1b91679ddfc/print-with-receipts HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/customers/2133eba3-138c-4d5d-b3de-101ba9ebe6ea/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/returns/768cd2da-f387-415d-9ca8-8dd65d87e90c/print HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /api/v1/companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3 HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /api/v1/master/companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/branding HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /api/v1/master/companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/branding HTTP/1.1" 403 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/logo HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/logo HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/logo HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/logo HTTP/1.1" 401 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/logo HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/10a68bbe-7c9f-491e-9ba0-794b8ad936c3/logo HTTP/1.1" 404 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/logo HTTP/1.1" 503 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/orders/1cff7a20-dc64-4cd5-aa72-017aa6645362/print HTTP/1.1" 503 -
+127.0.0.1 - - [04/Dec/2026 16:37:17] "GET /companies/fbf0d9a1-2ab7-406c-afc2-afb4d9f465b3/orders/e0c3fbfa-3c0b-48d5-ac50-a1b91679ddfc/print HTTP/1.1" 404 -
+ok
+test_upgrade_keeps_bound_role_and_rejects_different_snapshot (test_postgres_branding.BrandingPostgreSQLTests.test_upgrade_keeps_bound_role_and_rejects_different_snapshot) ... ok
+test_cleared_logo_keeps_revision_and_falls_back_to_company_name (test_postgres_branding.BrandingSourceTests.test_cleared_logo_keeps_revision_and_falls_back_to_company_name) ... ok
+test_preserves_bytes_identity_revision_and_default_without_rewriting_snapshot (test_postgres_branding.BrandingSourceTests.test_preserves_bytes_identity_revision_and_default_without_rewriting_snapshot) ... ok
+test_rejects_incompatible_scope_and_invalid_logo_type (test_postgres_branding.BrandingSourceTests.test_rejects_incompatible_scope_and_invalid_logo_type) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 7.009s
+
+OK

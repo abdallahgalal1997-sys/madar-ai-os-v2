@@ -1,0 +1,13 @@
+test_all_cases_required (test_v102_checkpoint13.EvidenceGateTests.test_all_cases_required) ... ok
+test_expected_failure_blocks_staging (test_v102_checkpoint13.EvidenceGateTests.test_expected_failure_blocks_staging) ... ok
+test_non_postgres_skip_blocks_staging (test_v102_checkpoint13.EvidenceGateTests.test_non_postgres_skip_blocks_staging) ... ok
+test_missing_disposable_confirmation_fails_closed (test_v102_checkpoint12.StagingGateTests.test_missing_disposable_confirmation_fails_closed) ... ok
+test_postgres_skip_is_not_accepted (test_v102_checkpoint12.StagingGateTests.test_postgres_skip_is_not_accepted) ... ok
+test_production_refused (test_v102_checkpoint12.StagingGateTests.test_production_refused) ... ok
+test_inventory_is_not_acceptance (test_v102_cutover_checkpoint.GuardTests.test_inventory_is_not_acceptance) ... ok
+test_no_sqlite_fallback (test_v102_cutover_checkpoint.GuardTests.test_no_sqlite_fallback) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.120s
+
+OK

@@ -1,0 +1,217 @@
+test_commission_requires_delivery_and_collection (test_v102_checkpoint07.AffiliateContracts.test_commission_requires_delivery_and_collection) ... ok
+test_invalid_reconciliation (test_v102_checkpoint07.AffiliateContracts.test_invalid_reconciliation) ... ok
+test_rate_policy_requires_explicit_value (test_v102_checkpoint07.AffiliateContracts.test_rate_policy_requires_explicit_value) ... ok
+test_referral_format (test_v102_checkpoint07.AffiliateContracts.test_referral_format) ... ok
+test_return_and_full_return (test_v102_checkpoint07.AffiliateContracts.test_return_and_full_return) ... ok
+test_rounding_and_refund_hold (test_v102_checkpoint07.AffiliateContracts.test_rounding_and_refund_hold) ... ok
+test_activation_and_tenant_scope (test_v102_checkpoint07.AffiliatePostgres.test_activation_and_tenant_scope) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_collection_and_return (test_v102_checkpoint07.AffiliatePostgres.test_collection_and_return) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_payout_request_hold_and_reject (test_v102_checkpoint07.AffiliatePostgres.test_payout_request_hold_and_reject) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_snapshot_and_checkout_replay (test_v102_checkpoint07.AffiliatePostgres.test_snapshot_and_checkout_replay) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_unallocated_customer_receipt_does_not_earn (test_v102_checkpoint07.AffiliatePostgres.test_unallocated_customer_receipt_does_not_earn) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_attribution_requires_validated_source (test_v102_checkpoint06.OnlineContracts.test_attribution_requires_validated_source) ... ok
+test_fixed_bundle_exact_total_and_eligibility (test_v102_checkpoint06.OnlineContracts.test_fixed_bundle_exact_total_and_eligibility) ... ok
+test_no_customer_or_discount_in_body (test_v102_checkpoint06.OnlineContracts.test_no_customer_or_discount_in_body) ... ok
+test_offer_publication_validation (test_v102_checkpoint06.OnlineContracts.test_offer_publication_validation) ... ok
+test_online_price_not_internal_price (test_v102_checkpoint06.OnlineContracts.test_online_price_not_internal_price) ... ok
+test_projection_whitelist (test_v102_checkpoint06.OnlineContracts.test_projection_whitelist) ... ok
+test_publication_validation (test_v102_checkpoint06.OnlineContracts.test_publication_validation) ... ok
+test_unpublished_or_archived_hidden (test_v102_checkpoint06.OnlineContracts.test_unpublished_or_archived_hidden) ... ok
+test_bundle_published_and_allocated_in_document (test_v102_checkpoint06.OnlinePostgres.test_bundle_published_and_allocated_in_document) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_catalog_and_price_changes (test_v102_checkpoint06.OnlinePostgres.test_catalog_and_price_changes) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_checkout_and_cancellation (test_v102_checkpoint06.OnlinePostgres.test_checkout_and_cancellation) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_concurrent_staff_and_store (test_v102_checkpoint06.OnlinePostgres.test_concurrent_staff_and_store) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_delivery_uses_online_price_and_existing_journal (test_v102_checkpoint06.OnlinePostgres.test_delivery_uses_online_price_and_existing_journal) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_policy_and_authorization (test_v102_checkpoint06.OnlinePostgres.test_policy_and_authorization) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_return_rounding_preserves_total (test_v102_checkpoint05.Checkpoint05Local.test_return_rounding_preserves_total) ... ok
+test_approval_reserve_ship_deliver_receipt_replay (test_v102_checkpoint05.Checkpoint05Postgres.test_approval_reserve_ship_deliver_receipt_replay) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_atomic_multiline_approval_failure (test_v102_checkpoint05.Checkpoint05Postgres.test_atomic_multiline_approval_failure) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_concurrent_reservations_and_cancellation (test_v102_checkpoint05.Checkpoint05Postgres.test_concurrent_reservations_and_cancellation) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_return_rounding_replay_and_stock (test_v102_checkpoint05.Checkpoint05Postgres.test_return_rounding_replay_and_stock) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_role_scope_invalid_transition (test_v102_checkpoint05.Checkpoint05Postgres.test_role_scope_invalid_transition) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_concurrent_receipt_same_key (test_v102_checkpoint04.Checkpoint04Postgres.test_concurrent_receipt_same_key) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_concurrent_stock_no_oversell (test_v102_checkpoint04.Checkpoint04Postgres.test_concurrent_stock_no_oversell) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_independent_receipt_replay (test_v102_checkpoint04.Checkpoint04Postgres.test_independent_receipt_replay) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_posting_failure_rolls_back_entire_sale (test_v102_checkpoint04.Checkpoint04Postgres.test_posting_failure_rolls_back_entire_sale) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_rejected_batch_and_tenant_scope (test_v102_checkpoint04.Checkpoint04Postgres.test_rejected_batch_and_tenant_scope) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_sale_receipt_replay_and_atomic_totals (test_v102_checkpoint04.Checkpoint04Postgres.test_sale_receipt_replay_and_atomic_totals) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_lock_relations_exist (test_v102_checkpoint04.Checkpoint04Static.test_lock_relations_exist) ... ok
+test_production_guard_remains (test_v102_checkpoint04.Checkpoint04Static.test_production_guard_remains) ... ok
+test_schema_and_price_preview (test_v102_checkpoint03.PostgreSQLRehearsal.test_schema_and_price_preview) ... skipped 'isolated PostgreSQL test DSN required'
+test_all_table_names_are_present_not_release_ready (test_v102_checkpoint03.SharedPriceTests.test_all_table_names_are_present_not_release_ready) ... ok
+test_exact_total_and_rounding (test_v102_checkpoint03.SharedPriceTests.test_exact_total_and_rounding) ... ok
+test_price_changed_and_limits (test_v102_checkpoint03.SharedPriceTests.test_price_changed_and_limits) ... ok
+test_inventory_is_not_acceptance (test_v102_cutover_checkpoint.GuardTests.test_inventory_is_not_acceptance) ... ok
+test_no_sqlite_fallback (test_v102_cutover_checkpoint.GuardTests.test_no_sqlite_fallback) ... ok
+test_commercial_schema_rehearsal (test_v102_cutover_checkpoint.PostgreSQLSessionTests.test_commercial_schema_rehearsal) ... skipped 'isolated PostgreSQL test DSN required'
+test_shared_contract (test_v102_cutover_checkpoint.PostgreSQLSessionTests.test_shared_contract) ... skipped 'isolated PostgreSQL test DSN required'
+test_shared_contract (test_v102_cutover_checkpoint.SQLiteSessionTests.test_shared_contract) ... ok
+test_accountant_projection_and_assignment_isolated (test_restricted_views.RestrictedViewsTests.test_accountant_projection_and_assignment_isolated) ... 127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:35] "POST /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/companies/2ba496b4-4c2e-4332-a942-8948be63633f/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/companies/2ba496b4-4c2e-4332-a942-8948be63633f/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/master/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/master/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "GET /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/restricted-view/receivables HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "GET /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/restricted-view/customers HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "GET /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/chart-of-accounts HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0/expenses HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "GET /api/v1/companies/f74c1283-e398-4214-8dfa-fbcc13be63a0 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "GET /api/v1/companies/2ba496b4-4c2e-4332-a942-8948be63633f HTTP/1.1" 404 -
+ok
+test_all_legacy_paths_denied_and_no_writes (test_restricted_views.RestrictedViewsTests.test_all_legacy_paths_denied_and_no_writes) ... 127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:36] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/28f1c4ed-74cd-4cbc-9e57-5288c88483f8/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/28f1c4ed-74cd-4cbc-9e57-5288c88483f8/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/master/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/access HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/master/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/master/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/reports HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/business-intelligence HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/finance-receivables HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/receivables HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/notifications HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/today HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/fieldwork HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/procurement HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/customers/a036ca0c-3aff-4022-9d75-3e8710ad6b2f/profile HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/customers/a036ca0c-3aff-4022-9d75-3e8710ad6b2f/statement HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/orders/5c7ca00f-bc57-44c3-9dff-12e9b3093c4e/history HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/push HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/stock-transfers HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /companies/6aec5509-4645-42b8-9a39-15684c48f1b6/customers/a036ca0c-3aff-4022-9d75-3e8710ad6b2f/print HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /companies/6aec5509-4645-42b8-9a39-15684c48f1b6/orders/5c7ca00f-bc57-44c3-9dff-12e9b3093c4e/print HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /companies/6aec5509-4645-42b8-9a39-15684c48f1b6/orders/5c7ca00f-bc57-44c3-9dff-12e9b3093c4e/print-with-receipts HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /companies/6aec5509-4645-42b8-9a39-15684c48f1b6/sales-documents/5c7ca00f-bc57-44c3-9dff-12e9b3093c4e/print HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/stock-dispatch-incident-report.csv HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/orders HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "POST /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6/customers/a036ca0c-3aff-4022-9d75-3e8710ad6b2f/receipts HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:37] "GET /api/v1/companies/6aec5509-4645-42b8-9a39-15684c48f1b6 HTTP/1.1" 200 -
+ok
+test_allowed_views_and_pagination (test_restricted_views.RestrictedViewsTests.test_allowed_views_and_pagination) ... 127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/de8947d7-1cf5-4bb5-8d34-ba5db296ed57/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/de8947d7-1cf5-4bb5-8d34-ba5db296ed57/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/master/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/access HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/master/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "POST /api/v1/master/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/customers?page=1&search=Client HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/customers?page=2&search=Client HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/catalog HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/receivables HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/customers?page=0 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/customers?page=1&page=2 HTTP/1.1" 400 -
+127.0.0.1 - - [10/Dec/2026 18:26:38] "GET /api/v1/companies/a47530ae-95c6-4638-97c0-bcdbd5e81419/restricted-view/customers?bad=1 HTTP/1.1" 400 -
+ok
+test_draft_not_active_and_projection (test_restricted_views.RestrictedViewsTests.test_draft_not_active_and_projection) ... 127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/companies/955a8437-caa7-42b2-8fb4-6d0e4b4b2e59/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/companies/955a8437-caa7-42b2-8fb4-6d0e4b4b2e59/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:39] "POST /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/master/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/access HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/master/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/master/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/restricted-view/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/restricted-view/customers?search=Secret HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b/restricted-view/catalog HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/955a8437-caa7-42b2-8fb4-6d0e4b4b2e59 HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/955a8437-caa7-42b2-8fb4-6d0e4b4b2e59/restricted-view/customers HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/50ab7e1e-24d3-4759-a8a5-a3d74575810b HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "GET /api/v1/companies/955a8437-caa7-42b2-8fb4-6d0e4b4b2e59 HTTP/1.1" 200 -
+ok
+test_empty_scope_and_legacy_restore (test_restricted_views.RestrictedViewsTests.test_empty_scope_and_legacy_restore) ... 127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:40] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/69a02184-5a7f-4f78-a5c6-54228a74a3c9/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/69a02184-5a7f-4f78-a5c6-54228a74a3c9/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "GET /api/v1/master/companies/1d6e622a-db90-4977-8417-e79e372a9a90/access HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/master/companies/1d6e622a-db90-4977-8417-e79e372a9a90/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/master/companies/1d6e622a-db90-4977-8417-e79e372a9a90/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "GET /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "GET /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/restricted-view/customers HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "GET /api/v1/master/companies/1d6e622a-db90-4977-8417-e79e372a9a90/access HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/master/companies/1d6e622a-db90-4977-8417-e79e372a9a90/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/master/companies/1d6e622a-db90-4977-8417-e79e372a9a90/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "GET /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/companies/1d6e622a-db90-4977-8417-e79e372a9a90/orders HTTP/1.1" 200 -
+ok
+test_invalid_scope_and_write_combination (test_restricted_views.RestrictedViewsTests.test_invalid_scope_and_write_combination) ... 127.0.0.1 - - [10/Dec/2026 18:26:41] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/81a076bb-d21a-4738-bb3d-b49563be1c7e/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/81a076bb-d21a-4738-bb3d-b49563be1c7e/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/master/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/access/draft HTTP/1.1" 400 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/master/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/access/draft HTTP/1.1" 400 -
+127.0.0.1 - - [10/Dec/2026 18:26:42] "POST /api/v1/master/companies/9e200326-d0f6-4616-89b8-1c04c23d4c90/access/draft HTTP/1.1" 400 -
+ok
+
+----------------------------------------------------------------------
+Ran 54 tests in 8.329s
+
+OK (skipped=25)

@@ -1,0 +1,12 @@
+# Candidate 36 — Procurement & Supplier Center
+
+Base: MADAR-UNIFIED-OS-LUXE-GLASS-CANDIDATE-35. Existing local server: `/?ui=luxe` → العمليات → الموردون والاستلام, or search for مركز المشتريات. No schema migration (SQLite 57); core version unchanged. Existing purchasing, receiving, supplier accounts and inventory mutations remain unchanged.
+
+The center shows current all-date supplier liabilities, supplier credit, unbilled receipt cost and open purchase-document counts. Unbilled receipt cost is not an accounts payable balance. Eight operational shortcuts open the matching existing purchase/receipt/directory section. Supplier and status filters operate server-side before pagination; the new optional `supplier` query parameter on purchase-documents and procurement is verified within the company, and `state` on procurement selects all/uninvoiced/invoiced/returned receipts. Returned counts represent receipt records with returned units, not the count of individual return transactions. Schedule counts reflect open documents only. Supplier 360 adds paginated read-only purchase-order and receipt/return histories alongside existing statement, order, receipt and invoice actions. New supplier, order, direct receipt and consolidated invoice quick buttons reuse the existing operational modal and forms. Owner-only supplier creation remains owner-only; procurement write restrictions now also hide direct receipt, invoice, and return forms. Purchase/receipt filtering and the operational shortcuts do not modify business data. Original sections and standard UI remain available.
+
+Verification:
+- `node --check web/app.js` passed.
+- 10 existing `test_workflows.FlowTests` tests matching supplier or purchase passed (11.366s).
+- `python tests/browser_luxe_candidate36.py` passed supplier filtering, cross-company rejection, owner desktop 1440, accountant mobile 390, true direct receipt and refreshed totals, and read-only overlay.
+- `python tests/browser_luxe_candidate07.py` passed four existing Product/Supplier 360 and legacy UI scenarios, including actual purchase, invoice, payment and receipt operations.
+- Browser tests use the existing HTTP proxy harness with real local SQLite test server. No exhaustive regression, PostgreSQL runtime certification, Android/APK or production deployment. Supplier histories are read-only; actual receiving/returning and order changes use original operational panels. All-date summaries are not period reports.

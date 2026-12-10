@@ -1,0 +1,140 @@
+"""Checkpoint 06: trusted server-side commerce rehearsal, no public route.
+
+Company, customer identity, service actor, and referral are established by the
+future authenticated gateway, never by raw public JSON. All writes reuse the
+central PostgreSQL transaction adapter and its audit/outbox and stock ledger.
+"""
+from contextlib import closing
+from madar import core, online_commerce as online, postgres_storage as pg, postgres_transactions as tx, postgres_write
+
+
+def _scope(dsn,schema):
+    tx._test_scope(dsn,schema)
+    if not schema.startswith(('madar_pilot_c06_','madar_pilot_c07_')):
+        raise RuntimeError('Online commerce requires a dedicated checkpoint 06 or 07 test schema.')
+
+
+def _product(db,company,product):
+    return pg.one(db,'''SELECT p.id AS product,p.name,o.published,o.online_price,o.collection,
+                              o.description,o.image_url,o.revision,COALESCE(s.active,1) AS active
+                       FROM online_products o JOIN products p ON p.company=o.company AND p.id=o.product
+                       LEFT JOIN product_settings s ON s.company=p.company AND s.product=p.id
+                       WHERE o.company=%s AND o.product=%s''',company,product)
+
+
+def _owner(db,company,actor):
+    postgres_write._require_member(db,company,actor,'owner')
+    if pg.one(db,'SELECT version FROM access_releases WHERE company=%s LIMIT 1',company):
+        raise core.Problem(409,'postgres_custom_permissions_unsupported')
+
+
+def publish(dsn,schema,company,actor,product,key,data):
+    _scope(dsn,schema); data=online.publication(data)
+    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        tx._lock_runtime(db,schema); _owner(db,company,actor)
+        def operation():
+            item=pg.one(db,'''SELECT p.id,COALESCE(s.active,1) AS active FROM products p
+                              LEFT JOIN product_settings s ON s.company=p.company AND s.product=p.id
+                              WHERE p.company=%s AND p.id=%s''',company,product)
+            if not item:
+                raise core.Problem(404,'product_not_found')
+            if data['published'] and not item['active']:
+                raise core.Problem(409,'product_archived')
+            previous=_product(db,company,product)
+            revision=previous['revision'] if previous else 0
+            if revision!=data['expected_revision']:
+                raise core.Problem(409,'online_publication_changed')
+            db.execute('''INSERT INTO online_products(company,product,published,online_price,collection,description,image_url,revision)
+                          VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(company,product) DO UPDATE
+                          SET published=EXCLUDED.published,online_price=EXCLUDED.online_price,collection=EXCLUDED.collection,
+                              description=EXCLUDED.description,image_url=EXCLUDED.image_url,revision=EXCLUDED.revision''',
+                       (company,product,data['published'],data['online_price'],data['collection'],data['description'],data['image_url'],revision+1))
+            core.audit(db,company,actor,'online.product.updated',product,{'product':product,'revision':revision+1},backend=pg)
+            if not previous or previous['online_price']!=data['online_price']:
+                core.audit(db,company,actor,'price.updated',product,{'product':product,'channel':'ONLINE_STORE'},backend=pg)
+            return {'product':product,'revision':revision+1,'published':data['published']}
+        return core.command(db,company,{'id':actor},key,f'/online/products/{product}',data,operation,backend=pg)
+
+
+def catalog(dsn,schema,company):
+    _scope(dsn,schema)
+    with closing(pg.connect(dsn,schema)) as db,pg.read(db):
+        products=pg.rows(db,'''SELECT p.id AS product,p.name,o.collection,o.description,o.image_url,o.online_price,o.revision
+                               FROM online_products o JOIN products p ON p.company=o.company AND p.id=o.product
+                               LEFT JOIN product_settings s ON s.company=p.company AND s.product=p.id
+                               WHERE o.company=%s AND o.published AND COALESCE(s.active,1)=1 ORDER BY p.name,p.id''',company)
+        result=[]
+        for row in products:
+            position=tx._position(db,company,row['product'])
+            result.append(online.public_item(row,position['main_stock']-position['main_reserved']))
+        return result
+
+
+def publish_offer(dsn,schema,company,actor,code,key,data):
+    _scope(dsn,schema); core.field({'code':code},'code',80); data=online.offer_publication(data)
+    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        tx._lock_runtime(db,schema); _owner(db,company,actor)
+        def operation():
+            prior=pg.one(db,'SELECT revision FROM online_offers WHERE company=%s AND code=%s',company,code)
+            revision=prior['revision'] if prior else 0
+            if revision!=data['expected_revision']:
+                raise core.Problem(409,'online_offer_changed')
+            db.execute('''INSERT INTO online_offers(company,code,published,title,quantity,fixed_total,collection,revision)
+                          VALUES (%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(company,code) DO UPDATE
+                          SET published=EXCLUDED.published,title=EXCLUDED.title,quantity=EXCLUDED.quantity,
+                              fixed_total=EXCLUDED.fixed_total,collection=EXCLUDED.collection,revision=EXCLUDED.revision''',
+                       (company,code,data['published'],data['title'],data['quantity'],data['fixed_total'],data['collection'],revision+1))
+            core.audit(db,company,actor,'online.offer.updated',code,{'offer':code,'revision':revision+1},backend=pg)
+            return {'code':code,'revision':revision+1,'published':data['published']}
+        return core.command(db,company,{'id':actor},key,f'/online/offers/{code}',data,operation,backend=pg)
+
+
+def offers(dsn,schema,company):
+    _scope(dsn,schema)
+    with closing(pg.connect(dsn,schema)) as db,pg.read(db):
+        return pg.rows(db,'SELECT code,title,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND published ORDER BY code',company)
+
+
+def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None):
+    _scope(dsn,schema); online.checkout_lines(data)
+    if source=='AFFILIATE' and schema.startswith('madar_pilot_c07_'):
+        from madar import affiliate
+        affiliate.referral_code(referral)
+    else:
+        online.attribution(source,referral)
+    # Include trusted identity and attribution in fingerprint to prevent cross-customer replay.
+    command_data={'customer':customer,'source':source,'referral':referral,'checkout':data}
+    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        tx._lock_runtime(db,schema); _owner(db,company,service_actor)
+        if not pg.one(db,'SELECT id FROM customers WHERE company=%s AND id=%s',company,customer):
+            raise core.Problem(404,'customer_not_found')
+        def operation():
+            partner=None
+            if source=='AFFILIATE':
+                from madar.postgres_affiliate import resolve
+                partner=resolve(db,company,referral)
+            flow=pg.one(db,'SELECT approval,fulfillment FROM flows WHERE company=%s ORDER BY version DESC LIMIT 1',company)
+            # Fail closed until pending-approval reservations are supported by every stock writer.
+            if not flow or flow['approval'] or not flow['fulfillment']:
+                raise core.Problem(409,'online_fulfillment_policy_unsupported')
+            lines=online.price_checkout(data,lambda p:_product(db,company,p),
+                lambda code:pg.one(db,'SELECT published,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND code=%s',company,code))
+            doc=tx._sale(db,company,service_actor,'owner',customer,{'lines':data['lines']},lifecycle=True,priced_lines=lines)
+            offer=data.get('offer',{})
+            db.execute('INSERT INTO online_orders(company,document,acquisition_source,referral,offer_code,offer_revision) VALUES (%s,%s,%s,%s,%s,%s)',
+                       (company,doc['id'],source,referral,offer.get('code'),offer.get('revision')))
+            if partner:
+                db.execute('INSERT INTO affiliate_attributions(company,document,partner,rate_bps) VALUES (%s,%s,%s,%s)',
+                           (company,doc['id'],partner['partner'],partner['rate_bps']))
+                tx._affiliate_changed(db,company,service_actor,doc['id'])
+            core.audit(db,company,service_actor,'online.order.created',doc['id'],{'document':doc['id'],'channel':'ONLINE_STORE'},backend=pg)
+            for line in lines:
+                core.audit(db,company,service_actor,'inventory.reserved',line['product'],{'product':line['product'],'document':doc['id']},backend=pg)
+            # Explicit safe response rather than staff sales payload.
+            return {'id':doc['id'],'status':doc['status'],'total':doc['total'],'channel':'ONLINE_STORE','acquisition_source':source}
+        return core.command(db,company,{'id':service_actor},key,'/online/checkout',command_data,operation,backend=pg)
+
+
+def order_channel(db,company,document):
+    """Internal projection for future staff screens; caller must enforce staff authorization."""
+    return pg.one(db,'SELECT channel,acquisition_source,referral FROM online_orders WHERE company=%s AND document=%s',company,document)

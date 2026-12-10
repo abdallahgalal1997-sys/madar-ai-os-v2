@@ -1,0 +1,2 @@
+PASS: independent network, authenticated server and queue status (14 assertions)
+PASS: monotonic deadline, authenticated encryption and durable stop/upload ordering

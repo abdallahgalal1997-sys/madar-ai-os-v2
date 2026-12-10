@@ -1,0 +1,102 @@
+[
+  {
+    "candidate": 34,
+    "exit": 0,
+    "pass_lines": [
+      "PASS live acquisition owner 1440",
+      "PASS live acquisition rep 390"
+    ]
+  },
+  {
+    "candidate": 35,
+    "exit": 0,
+    "pass_lines": [
+      "PASS sales center owner 1440",
+      "PASS sales center rep 390",
+      "PASS sales center accountant 390",
+      "PASS real delivery and updated net sales"
+    ]
+  },
+  {
+    "candidate": 36,
+    "exit": 0,
+    "pass_lines": [
+      "PASS supplier filters and cross-tenant access",
+      "PASS procurement center owner 1440",
+      "PASS procurement center accountant 390",
+      "PASS read-only overlay"
+    ]
+  },
+  {
+    "candidate": 37,
+    "exit": 0,
+    "pass_lines": [
+      "PASS product filter, tenant and rep scope",
+      "PASS inventory center owner 1440",
+      "PASS inventory center accountant 390",
+      "PASS inventory center rep 390",
+      "PASS read-only overlay"
+    ]
+  },
+  {
+    "candidate": 38,
+    "exit": 0,
+    "pass_lines": [
+      "PASS wallet history filter and scope",
+      "PASS finance center owner 1440",
+      "PASS finance center accountant 390",
+      "PASS finance center rep 390",
+      "PASS read-only overlay"
+    ]
+  },
+  {
+    "candidate": 39,
+    "exit": 0,
+    "pass_lines": [
+      "PASS period totals, weekly incentives, scope and invalid parameters",
+      "PASS center, profile, scope and actions owner 1440",
+      "PASS center, profile, scope and actions accountant 390",
+      "PASS center, profile, scope and actions rep 390"
+    ]
+  },
+  {
+    "candidate": 40,
+    "exit": 0,
+    "pass_lines": [
+      "PASS API scope, territory matching, planned visit completion, coordinate access",
+      "PASS current GPS quality, stale coordinate suppression and owner-only scope",
+      "PASS center, territory and role checks owner 1440",
+      "PASS center, territory and role checks accountant 390",
+      "PASS center, territory and role checks rep 390"
+    ]
+  },
+  {
+    "candidate": 41,
+    "exit": 0,
+    "pass_lines": [
+      "PASS browser role owner",
+      "PASS browser role accountant",
+      "PASS browser role rep"
+    ]
+  },
+  {
+    "candidate": 42,
+    "exit": 0,
+    "pass_lines": [
+      "PASS browser role owner",
+      "PASS browser role accountant",
+      "PASS browser role rep"
+    ]
+  },
+  {
+    "candidate": 43,
+    "exit": 0,
+    "pass_lines": [
+      "PASS owner 1440",
+      "PASS owner 390",
+      "PASS accountant",
+      "PASS rep",
+      "PASS master"
+    ]
+  }
+]

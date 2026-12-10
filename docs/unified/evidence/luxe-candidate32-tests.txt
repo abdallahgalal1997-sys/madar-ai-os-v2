@@ -1,0 +1,11 @@
+Existing receivables: 
+Ran 3 tests in 3.542s
+
+OK
+
+PASS directory totals, role scope, filters, direct receipt and profile owner
+PASS directory totals, role scope, filters, direct receipt and profile accountant
+PASS directory totals, role scope, filters, direct receipt and profile rep
+PASS directory replay filters and readonly owner
+PASS directory replay filters and readonly rep
+PASS directory replay filters and readonly accountant

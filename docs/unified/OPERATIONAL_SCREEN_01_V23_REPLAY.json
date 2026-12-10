@@ -1,0 +1,22 @@
+[
+  {
+    "role": "owner",
+    "width": 1440,
+    "status": "PASS"
+  },
+  {
+    "role": "owner",
+    "width": 390,
+    "status": "PASS"
+  },
+  {
+    "role": "accountant",
+    "width": 390,
+    "status": "PASS"
+  },
+  {
+    "role": "rep",
+    "width": 390,
+    "status": "PASS"
+  }
+]

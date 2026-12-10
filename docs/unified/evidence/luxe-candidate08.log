@@ -1,0 +1,13 @@
+PASS employee, targets, policy, scoped visits, growth, route list and territory assignment 1440
+PASS employee, targets, policy, scoped visits, growth, route list and territory assignment 390
+PASS rep scope and hidden owner actions
+PASS original UI retained
+Chromium browser: 4 grouped scenarios passed.
+----------------------------------------------------------------------
+Ran 5 tests in 5.657s
+
+OK
+----------------------------------------------------------------------
+Ran 4 tests in 4.830s
+
+OK

@@ -1,0 +1,7 @@
+Candidate 22 offline replay, 3 roles × 2 widths.
+search_escape PASS 6
+workspace PASS 64
+tab PASS 88
+All observed document widths within viewport; no captured JS errors for these cases. No missing fixtures observed during these navigation checks.
+Live API capture: owner 48, rep 28, accountant 47 successful GET responses. Ambiguous query عميل was skipped in profile export; no claim of complete record coverage.
+No business write regression rerun in this candidate.

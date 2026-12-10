@@ -1,0 +1,11 @@
+# Candidate 27 — Dynamic Customer Actions
+
+Baseline: Candidate 26. LUXE preview only. Existing backend, schema, Android and legacy workspace unchanged.
+
+- Shared customer context and action priority in Customer 360, customer directory preview, open follow-up cards in field workspace and rep My Day. Profile includes identity, team/rep, phone/address, balance, latest recorded financial or visit activity, and next open follow-up. Existing profile details remain under expandable sections. Unknown data stays unavailable, not zero. Time converted to Cairo for ledger timestamps.
+- Priority: due follow-up, open order, debit balance, scheduled visit follow-up (if visit action exists), new sale, account. On a dedicated follow-up card, recording its result takes priority even when future. Priorities are UI recommendations, not authorization. Personal ordering of other actions remains available.
+- Sale/quote and collection reuse existing popup/composer. Customer selection is passed directly; a conflicting collection draft is protected until explicitly resumed. Return and follow-up reuse existing customer forms. Exact task ID is preserved; missing task cannot silently select a different one.
+- Follow-up list API does not include account balance or detailed contact; the shared card loads it on user request via the authorized profile endpoint. This avoids issuing a request per customer on large lists. Directory preview has a smaller set of signals than Customer 360. Last activity is not necessarily last phone contact. Open-order link remains an order workspace navigation. GPS uses the existing rep visit workspace; full nested visit workflow is next stage.
+- Offline interactive HTML is read-only, generated from a new synthetic live-API snapshot with two open follow-ups. Not a production server. Some queries may not be captured.
+
+Validation: C24 regression 13 groups passed on C27 initial implementation; C27 final test 9 groups passed across owner/rep/accountant, including deterministic priority/fallback and exact follow-up write; read-only replay 3 groups passed. Browser runs against isolated SQLite via HTTP bridge; no physical device or PostgreSQL run. GitHub not modified. See evidence file.

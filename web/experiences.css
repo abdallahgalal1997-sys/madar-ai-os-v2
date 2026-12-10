@@ -1,0 +1,92 @@
+/* Shell presentation variants. Business panels remain single mounted DOM nodes. */
+.experience-control{display:flex;align-items:center;gap:6px;margin:0;font-size:.75rem;white-space:nowrap;color:var(--muted)}
+.experience-picker{max-width:190px;min-width:0;min-height:36px;padding:4px 8px;background:var(--surface);color:var(--ink);border:1px solid var(--control-border);font-size:.79rem;direction:ltr;border-radius:8px}
+.experience-focus{display:none;min-width:0;align-self:start}
+.experience-focus-links,.experience-focus-actions{display:grid;gap:5px;margin-top:10px}
+.experience-focus :is(.experience-focus-links,.experience-focus-actions) button{display:flex;justify-content:flex-start;align-items:center;gap:8px;text-align:start;white-space:normal;min-height:40px;width:100%;font-size:.8rem;line-height:1.4}
+.experience-eyebrow{font:600 10px/1.5 Arial,sans-serif;letter-spacing:.12em;color:var(--muted);direction:ltr;display:block;margin-bottom:8px}
+.experience-focus>strong{display:block;font-size:1.05rem;overflow-wrap:anywhere}
+.experience-focus h3{font-size:.83rem;margin:22px 0 5px;padding-top:14px;border-top:1px solid var(--line)}
+:root[data-ui=luxe] .luxe-shell .v2-nav-link[hidden]{display:none!important}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]){--glass-fill:var(--surface);--glass-edge:var(--line);--glass-shadow:none;--luxe-glass:var(--surface);--scene:var(--canvas)}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) body[data-workspace=company]{background:var(--canvas)}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) body[data-workspace=company]>header{background:var(--surface);box-shadow:none;backdrop-filter:none;border-bottom:1px solid var(--line)}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-main{max-width:none}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-brand-signature{letter-spacing:.07em;font-size:16px!important}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-brand-signature small{letter-spacing:.04em;white-space:normal;max-width:110px;line-height:1.2}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-page-head{height:auto;min-height:48px;overflow:visible;margin-bottom:12px;align-items:center}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-page-heading,:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-page-heading>div{visibility:visible}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-kicker{display:block}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .luxe-exec-toolbar{position:static;height:auto;pointer-events:auto}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) body[data-workspace=company] #workspace .luxe-shell section{border-radius:8px;box-shadow:none;backdrop-filter:none}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-sidebar.company-nav,:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-rail{background:var(--surface);border:1px solid var(--line);box-shadow:none;backdrop-filter:none;border-radius:0}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-nav-link[aria-current=page],:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .luxe-rail-link[aria-pressed=true]{background:var(--v2-active);color:var(--v2-active-ink);border-color:var(--line);box-shadow:none!important}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-search{min-width:0}
+/* Simple: flat, dense spreadsheet workspace, all authorized sections in one tab row. */
+:root[data-experience=simple] #workspace :is(th,td){padding:6px 8px;font-size:.8rem}
+:root[data-experience=simple] #workspace .luxe-shell :is(.v2-section-index,.luxe-index-target,.scroll){border-radius:3px}
+:root[data-ui=luxe][data-experience=simple] body[data-workspace=company] #workspace .luxe-shell section{border-radius:4px;padding:12px}
+:root[data-experience=simple] .luxe-shell :is(.v2-metric,.luxe-exec-metric){min-height:82px;box-shadow:none}
+:root[data-experience=simple] .luxe-shell .luxe-collapse,:root[data-experience=simple] .luxe-shell .luxe-area-title,:root[data-experience=simple] .luxe-shell .luxe-report-shortcuts{display:none}
+/* Command: process group strip + second-level routes and a separate focus desk. */
+:root[data-experience=command] .luxe-shell .luxe-collapse,:root[data-experience=command] .luxe-shell .luxe-report-shortcuts{display:none}
+:root[data-experience=command] .luxe-shell .v2-section-index{border-inline-start:4px solid var(--teal)}
+:root[data-experience=command] .luxe-shell .experience-focus{border-inline-start:3px solid var(--teal)}
+/* Productivity: one persistent navigation and an action panel, not a tabbed rail. */
+:root[data-experience=productivity] .luxe-shell .luxe-collapse,:root[data-experience=productivity] .luxe-shell .luxe-area-title,:root[data-experience=productivity] .luxe-shell .luxe-report-shortcuts{display:none}
+:root[data-experience=productivity] .luxe-shell .v2-page-title{font-size:1.7rem}
+:root[data-experience=productivity] .luxe-shell .v2-section-index{border-radius:0;border:0;border-bottom:1px solid var(--line);padding-inline:0}
+@media(min-width:741px){
+  :root[data-ui=luxe][data-experience=simple] .luxe-shell,:root[data-ui=luxe][data-experience=command] .luxe-shell{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:0;align-items:start}
+  :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-navigation,:root[data-ui=luxe][data-experience=command] .luxe-shell .luxe-navigation{position:static;grid-column:1/-1;display:flex;flex-direction:column;gap:0;padding:0;height:auto;width:100%;min-width:0}
+  :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-rail{display:none}
+  :root[data-ui=luxe][data-experience=command] .luxe-shell .luxe-rail{display:flex;flex-direction:row;height:auto;width:100%;padding:6px 12px;gap:6px;overflow:auto;min-width:0}
+  :root[data-ui=luxe][data-experience=command] .luxe-shell .luxe-rail-link{min-height:48px;min-width:112px;flex:1 0 auto;flex-direction:row;justify-content:center;font-size:.85rem;border-radius:4px!important;gap:8px}
+  :root[data-ui=luxe][data-experience=command] .luxe-shell .luxe-rail-link .v2-icon{width:20px;height:20px}
+  :root[data-ui=luxe][data-experience=simple] .luxe-shell .v2-sidebar.company-nav,:root[data-ui=luxe][data-experience=command] .luxe-shell .v2-sidebar.company-nav{position:static;height:auto;display:flex;flex-direction:row;align-items:center;overflow:auto;gap:8px;padding:6px 12px;min-width:0;border-inline:0}
+  :root[data-experience=simple] .luxe-shell .v2-sidebar-head,:root[data-experience=command] .luxe-shell .v2-sidebar-head,:root[data-experience=simple] .luxe-shell .v2-nav-label,:root[data-experience=command] .luxe-shell .v2-nav-label{display:none}
+  :root[data-experience=simple] .luxe-shell .luxe-sub-links,:root[data-experience=command] .luxe-shell .luxe-sub-links{display:flex;flex-direction:row;gap:3px;overflow:auto;min-width:0;flex:1}
+  :root[data-ui=luxe][data-experience=simple] .luxe-shell .v2-nav-link,:root[data-ui=luxe][data-experience=command] .luxe-shell .v2-nav-link{width:auto;flex:0 0 auto;white-space:nowrap;min-height:38px;padding:5px 10px;border-radius:4px}
+  :root[data-experience=command] .luxe-shell .luxe-area-title{white-space:nowrap;flex:none;margin:0 6px}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell{grid-template-columns:190px minmax(0,1fr);gap:0}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .luxe-navigation{grid-template-columns:minmax(0,1fr);padding:0;position:sticky;top:var(--v2-header);height:calc(100dvh - var(--v2-header))}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .luxe-rail{display:none}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .v2-sidebar.company-nav{padding:12px 8px}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .v2-nav-link{min-height:38px;font-size:.83rem;border-radius:5px}
+}
+@media(min-width:1200px){
+  :root[data-ui=luxe][data-experience=command] .luxe-shell{grid-template-columns:minmax(0,1fr) 220px}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell{grid-template-columns:190px minmax(0,1fr) 222px}
+  :root[data-ui=luxe][data-experience=command] .luxe-shell .experience-focus,:root[data-ui=luxe][data-experience=productivity] .luxe-shell .experience-focus{display:block;grid-row:2;grid-column:2;position:sticky;top:calc(var(--v2-header) + 14px);max-height:calc(100dvh - var(--v2-header) - 28px);overflow:auto;padding:16px 12px;background:var(--surface);border-inline-start:1px solid var(--line);margin-block:14px}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .experience-focus{grid-column:3;grid-row:1}
+}
+@media(max-width:740px){
+  .experience-control>span{display:none}.experience-picker{max-width:112px;font-size:.68rem;min-height:32px}
+  #session{flex-wrap:wrap;justify-content:flex-end}
+  :root[data-ui=luxe][data-experience]:not([data-experience=luxe]) .luxe-shell .v2-bottom{border-radius:8px;box-shadow:none;backdrop-filter:none}
+  :root[data-ui=luxe][data-experience=simple] .luxe-shell .v2-bottom{inset-inline:0;bottom:0;border-radius:0}
+  :root[data-ui=luxe][data-experience=command] .luxe-shell .v2-bottom{border-top:3px solid var(--teal)}
+  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .v2-bottom-link{border-radius:4px}
+}
+.experience-mobile-groups,.experience-mobile-actions{display:none}
+:root[data-ui=luxe][data-experience]:not([data-experience=luxe]){--luxe-panel:var(--surface);--luxe-highlight:none;--luxe-hairline:var(--line);--luxe-control:var(--surface);--luxe-active-surface:var(--v2-active);--luxe-active-text:var(--v2-active-ink)}
+@media(max-width:740px){
+  :root[data-experience=command] .experience-mobile-groups,:root[data-experience=productivity] .experience-mobile-actions:not([hidden]){display:flex;gap:6px;overflow:auto;max-width:100%;margin:0 0 12px;padding:4px 0 8px;scrollbar-width:thin}
+  :root[data-experience=command] .experience-mobile-groups button,:root[data-experience=productivity] .experience-mobile-actions button{flex:0 0 auto;display:flex;align-items:center;gap:5px;min-height:42px;padding:5px 10px;font-size:.77rem;white-space:nowrap}
+  :root[data-experience=command] .experience-mobile-groups button[aria-pressed=true]{background:var(--v2-active);color:var(--v2-active-ink);border-bottom:2px solid var(--teal)}
+  :root[data-ui=luxe] body>header{flex-wrap:wrap;gap:5px}
+  :root[data-ui=luxe] body>header #session{max-width:100%}
+  :root[data-ui=luxe] body>header .experience-picker{max-width:145px}
+}
+/* Keep direct report drill-down shortcuts available, without a tall sidebar in tab modes. */
+@media(min-width:741px){
+ :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-report-shortcuts,:root[data-ui=luxe][data-experience=command] .luxe-shell .luxe-report-shortcuts{display:flex;align-items:center;gap:4px;padding:0;margin:0;border:0;flex:none}
+ :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-report-shortcuts>p,:root[data-ui=luxe][data-experience=command] .luxe-shell .luxe-report-shortcuts>p{display:none}
+ :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-report-shortcuts button,:root[data-ui=luxe][data-experience=command] .luxe-shell .luxe-report-shortcuts button{font-size:.72rem;padding:5px;min-height:36px}
+ :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-exec-metrics{gap:0;border:1px solid var(--line);grid-template-columns:repeat(3,minmax(0,1fr))}
+ :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-exec-metric{border:0;border-inline-end:1px solid var(--line);border-radius:0;box-shadow:none;min-height:85px;padding:10px 14px;background:var(--surface)}
+ :root[data-ui=luxe][data-experience=simple] .luxe-shell .luxe-exec-metric:last-child{border-inline-end:0}
+ :root[data-ui=luxe][data-experience=productivity] .luxe-shell .luxe-report-shortcuts{display:block}
+ :root[data-ui=luxe][data-experience=productivity] .luxe-shell .luxe-exec-mid{grid-template-columns:minmax(0,1fr)}
+ :root[data-ui=luxe][data-experience=productivity] .luxe-shell .luxe-exec-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

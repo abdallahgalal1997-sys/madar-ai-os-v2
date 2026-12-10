@@ -1,0 +1,27 @@
+No baseline files removed. The 47 existing SQLite SQL files, deployment and web assets are byte-identical.
+M CHANGELOG.md
+M README.md
+A docs/ADR/0002-postgresql-command-pilot.md
+M docs/ARCHITECTURE.md
+M docs/DEVELOPMENT_STATE.md
+M docs/EXECUTION_LOG.md
+M docs/KNOWN_ISSUES.md
+M docs/NEXT_EXECUTION_PLAN.md
+A docs/POSTGRESQL_PILOT.md
+M docs/REQUIREMENTS_TRACEABILITY.md
+M docs/ROADMAP.md
+M docs/TECHNICAL_DEBT.md
+A docs/releases/0.79.0/RELEASE.md
+A docs/releases/0.79.0/baseline-tests.log
+A docs/releases/0.79.0/changed-files.txt
+A docs/releases/0.79.0/debian-package-sha256.txt
+A docs/releases/0.79.0/download.log
+A docs/releases/0.79.0/release-tests.log
+A docs/releases/0.79.0/update.log
+M madar/__init__.py
+M madar/core.py
+A madar/postgres_migrations/001_commands.sql
+A madar/postgres_storage.py
+M madar/storage.py
+A requirements-postgres.txt
+A tests/test_command_storage_contract.py

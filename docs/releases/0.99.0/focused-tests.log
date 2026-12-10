@@ -1,0 +1,15 @@
+127.0.0.1:55486 - accepting connections
+127.0.0.1:55487 - accepting connections
+test_concurrent_import_keeps_one_credit_and_matching_positions (test_postgres_custody_sales.CustodySalePostgreSQLTests.test_concurrent_import_keeps_one_credit_and_matching_positions) ... ok
+test_restore_matches_custody_reserved_and_customer_balance (test_postgres_custody_sales.CustodySalePostgreSQLTests.test_restore_matches_custody_reserved_and_customer_balance) ... ok
+test_tenant_custody_reports_are_scoped_and_cannot_write (test_postgres_custody_sales.CustodySalePostgreSQLTests.test_tenant_custody_reports_are_scoped_and_cannot_write) ... ok
+test_upgrade_016_keeps_roles_and_refuses_different_snapshot (test_postgres_custody_sales.CustodySalePostgreSQLTests.test_upgrade_016_keeps_roles_and_refuses_different_snapshot) ... ok
+test_wrong_postgres_custody_view_rolls_back_all_rows (test_postgres_custody_sales.CustodySalePostgreSQLTests.test_wrong_postgres_custody_view_rolls_back_all_rows) ... ok
+test_rejects_historical_custody_revision (test_postgres_custody_sales.CustodySaleSourceTests.test_rejects_historical_custody_revision) ... ok
+test_rejects_invalid_customer_credit_and_older_scope (test_postgres_custody_sales.CustodySaleSourceTests.test_rejects_invalid_customer_credit_and_older_scope) ... ok
+test_sales_returns_and_count_reconcile_by_location_and_customer (test_postgres_custody_sales.CustodySaleSourceTests.test_sales_returns_and_count_reconcile_by_location_and_customer) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 7.282s
+
+OK

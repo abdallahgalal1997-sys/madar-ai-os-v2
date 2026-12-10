@@ -1,0 +1,19 @@
+test_postgresql_role_cannot_read_or_change_other_company_returns (test_postgres_sales_returns.ReturnPostgreSQLTests.test_postgresql_role_cannot_read_or_change_other_company_returns) ... ok
+test_real_import_concurrency_and_replay_preserve_history (test_postgres_sales_returns.ReturnPostgreSQLTests.test_real_import_concurrency_and_replay_preserve_history) ... ok
+test_restored_004_matches_existing_http_customer_and_inventory_contract (test_postgres_sales_returns.ReturnPostgreSQLTests.test_restored_004_matches_existing_http_customer_and_inventory_contract) ... 127.0.0.1 - - [03/Dec/2026 03:03:45] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:03:45] "GET /api/v1/companies/35074195-6181-4a56-9e1e-63e48b8107a7/customers/15a48398-c8fb-4294-b01e-f8d888fb56b6/statement HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:03:45] "GET /api/v1/companies/35074195-6181-4a56-9e1e-63e48b8107a7/products/e9d9af18-7505-46d4-a285-da0adc53585f/inventory-ledger HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:03:45] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:03:45] "GET /api/v1/companies/3856b0f9-4816-4efc-8afb-14239ffd38cd/customers/599f33ff-d7e7-4747-ad7d-365097d2c682/statement HTTP/1.1" 200 -
+127.0.0.1 - - [03/Dec/2026 03:03:45] "GET /api/v1/companies/3856b0f9-4816-4efc-8afb-14239ffd38cd/products/cab4b9dc-ea67-4a98-b0fb-70cea234de05/inventory-ledger HTTP/1.1" 200 -
+ok
+test_upgrade_preserves_existing_003_rows_and_role_grants_without_merge (test_postgres_sales_returns.ReturnPostgreSQLTests.test_upgrade_preserves_existing_003_rows_and_role_grants_without_merge) ... ok
+test_verification_failure_rolls_back_every_imported_row (test_postgres_sales_returns.ReturnPostgreSQLTests.test_verification_failure_rolls_back_every_imported_row) ... ok
+test_cumulative_over_return_and_journal_mismatch_are_blocked (test_postgres_sales_returns.ReturnSourceTests.test_cumulative_over_return_and_journal_mismatch_are_blocked) ... ok
+test_pending_return_or_unauthorized_destination_is_outside_slice (test_postgres_sales_returns.ReturnSourceTests.test_pending_return_or_unauthorized_destination_is_outside_slice) ... ok
+test_source_reconciles_customer_credit_and_only_sellable_stock (test_postgres_sales_returns.ReturnSourceTests.test_source_reconciles_customer_credit_and_only_sellable_stock) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 3.170s
+
+OK

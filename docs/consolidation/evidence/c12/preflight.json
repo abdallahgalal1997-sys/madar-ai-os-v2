@@ -1,0 +1,7 @@
+{
+  "production_approved": false,
+  "environment": "disposable_staging",
+  "status": "blocked",
+  "preflight_error_type": "ValueError",
+  "preflight_error": "Explicit test environment and disposable cluster confirmation required."
+}

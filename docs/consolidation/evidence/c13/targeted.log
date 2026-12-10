@@ -1,0 +1,469 @@
+test_all_cases_required (test_v102_checkpoint13.EvidenceGateTests.test_all_cases_required) ... ok
+test_duplicate_imported_cases_execute_once (test_v102_checkpoint13.EvidenceGateTests.test_duplicate_imported_cases_execute_once) ... ok
+test_expected_failure_blocks_staging (test_v102_checkpoint13.EvidenceGateTests.test_expected_failure_blocks_staging) ... ok
+test_non_postgres_skip_blocks_staging (test_v102_checkpoint13.EvidenceGateTests.test_non_postgres_skip_blocks_staging) ... ok
+test_missing_disposable_confirmation_fails_closed (test_v102_checkpoint12.StagingGateTests.test_missing_disposable_confirmation_fails_closed) ... ok
+test_postgres_skip_is_not_accepted (test_v102_checkpoint12.StagingGateTests.test_postgres_skip_is_not_accepted) ... ok
+test_production_refused (test_v102_checkpoint12.StagingGateTests.test_production_refused) ... ok
+test_inventory_is_not_acceptance (test_v102_cutover_checkpoint.GuardTests.test_inventory_is_not_acceptance) ... ok
+test_no_sqlite_fallback (test_v102_cutover_checkpoint.GuardTests.test_no_sqlite_fallback) ... ok
+test_acquisition_invoice_receipt_return_and_independent_reports_reconcile (test_integrated_acceptance_v44.IntegratedAcceptanceV44.test_acquisition_invoice_receipt_return_and_independent_reports_reconcile) ... 127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/field-prospects HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/field-prospects/751ade2e-eee6-48ba-9957-f2f3bb45cd05/advance HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/field-prospects/751ade2e-eee6-48ba-9957-f2f3bb45cd05/advance HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/field-prospects/751ade2e-eee6-48ba-9957-f2f3bb45cd05/advance HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/field-prospects/751ade2e-eee6-48ba-9957-f2f3bb45cd05/advance HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/field-prospects/751ade2e-eee6-48ba-9957-f2f3bb45cd05/advance HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/orders/74191b78-c00c-4f01-b14e-91a9e12bcaf5/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/customers/4d0a2c52-8e8d-4c35-ad7b-cc963ab7f4c0/statement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/customers/4d0a2c52-8e8d-4c35-ad7b-cc963ab7f4c0/receipts HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/customers/4d0a2c52-8e8d-4c35-ad7b-cc963ab7f4c0/receipts HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/handovers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/handovers/25d7a4ec-4d7f-4e35-9457-a981ae142cfd/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/orders/74191b78-c00c-4f01-b14e-91a9e12bcaf5/returns HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/returns/6cf9a7b3-0a79-4631-8335-eff293c83120/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "POST /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/returns/6cf9a7b3-0a79-4631-8335-eff293c83120/receive HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/customers/4d0a2c52-8e8d-4c35-ad7b-cc963ab7f4c0/statement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/daily-closing HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/daily-closing HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/reports?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/business-intelligence?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/3e0b7544-d349-482f-8056-9558959b53e6/field-prospects HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:10] "GET /api/v1/companies/9423e30f-67c9-4e86-b87a-cea5e0dafa35/customers/4d0a2c52-8e8d-4c35-ad7b-cc963ab7f4c0/statement HTTP/1.1" 404 -
+ok
+test_owner_modes_keep_workspace_nodes_and_navigation (test_experiences_browser.ExperiencesBrowser.test_owner_modes_keep_workspace_nodes_and_navigation) ... 127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/orders/ed071d7d-9e0b-4d45-a9ae-e56ee31afffe/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:11] "POST /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/customers/6076ee3a-6f72-4ae3-8216-c6d2cbf3dd4e/receipts HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:12] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/outbox-revisions HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:12] "GET /api/v1/me HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:12] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/stock-custody-counts?page=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/stock-transfers?page=1&status=all&schedule=all&incident=all HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/receivables?status=all&search=&contact=all&activity=all&days=30&page=1&operational=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/fieldwork?week=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/followups?status=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/cash-counts?page=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/chart-of-accounts HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/posting-period HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/reports?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/financial-wallets HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/supplier-balances HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/finance-receivables HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/reports?from=2026-12-10&to=2026-12-10&page=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/item-report?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/delivery-performance?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/stock-dispatch-incident-report?from=2026-12-10&to=2026-12-10&page=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/trial-balance?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/notifications?status=all&page=1&category=all&priority=all HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/field-performance?week=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/field-performance?week=2026-12-10&period=week HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/field-center?week=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/business-intelligence?from=2026-12-04&to=2026-12-10&dimension=day&page=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/delivery-overview HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/field-prospects HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/supplier-balances HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/purchase-documents?schedule=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/procurement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/procurement?state=returned HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/procurement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/stock-transfers?status=pending HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/stock-transfers?schedule=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/stock-transfers?incident=pending HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/stock-custody-counts HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/company-control HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/reports?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/followups?status=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/business-intelligence?from=2026-12-01&to=2026-12-10&dimension=day HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/business-intelligence?from=2026-12-01&to=2026-12-10&dimension=actor HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/field-performance?week=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/followups?status=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/purchase-documents?page=1&schedule=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:13] "GET /api/v1/companies/5074b019-85e1-4f49-a07f-3bee06f15e4a/outbox-revisions HTTP/1.1" 200 -
+ok
+test_read_only_all_modes_and_styles (test_experiences_browser.ExperiencesBrowser.test_read_only_all_modes_and_styles) ... 127.0.0.1 - - [10/Dec/2026 20:02:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:14] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:14] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:14] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/orders/17493fc1-5a53-480e-aef9-5722235930ea/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/customers/08c29ea9-461f-40c4-996b-aeff65102860/receipts HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/master/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:15] "POST /api/v1/master/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:16] "GET /api/v1/me HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:16] "GET /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:16] "POST /api/v1/companies/247f05b4-9b9e-4367-8afa-32d5b4d520a2/orders HTTP/1.1" 403 -
+ok
+test_representative_mobile_drawer_and_scoping (test_experiences_browser.ExperiencesBrowser.test_representative_mobile_drawer_and_scoping) ... 127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/orders/7e38c68c-0068-4c9f-a52c-ee561313bf21/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:17] "POST /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/customers/3b9d4126-896a-4d37-b6ed-68c6f459bc69/receipts HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/me HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/stock-transfers?page=1&status=all&schedule=all&incident=all HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/receivables?status=all&search=&contact=all&activity=all&days=30&page=1&operational=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/fieldwork?week=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/followups?status=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/reports?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/finance-receivables HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/reports?from=2026-12-10&to=2026-12-10&page=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/item-report?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/notifications?status=all&page=1&category=all&priority=all HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/field-performance?week=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/field-performance?week=2026-12-10&period=week HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/field-center?week=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/business-intelligence?from=2026-12-04&to=2026-12-10&dimension=day&page=1 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/field-prospects HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/stock-transfers?status=pending HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/stock-transfers?schedule=open HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/stock-transfers?incident=pending HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/today HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:18] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/reports?from=2026-12-10&to=2026-12-10 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:19] "GET /api/v1/companies/4b84099e-f0a3-47a4-87df-2f753dbfe558/followups?status=open HTTP/1.1" 200 -
+ok
+test_affiliate_and_management_mobile (test_blanca_browser.BlancaBrowser.test_affiliate_and_management_mobile) ... ok
+test_catalog_text_is_not_html (test_blanca_browser.BlancaBrowser.test_catalog_text_is_not_html) ... ok
+test_store_cart_and_offer (test_blanca_browser.BlancaBrowser.test_store_cart_and_offer) ... ok
+test_unavailable_store_no_checkout (test_blanca_browser.BlancaBrowser.test_unavailable_store_no_checkout) ... ok
+test_policy_and_non_outbox_event (test_v102_checkpoint08.LiveStateHTTP.test_policy_and_non_outbox_event) ... 127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/companies/a8129a11-c531-44d2-bdfd-8865c7d3d2ab/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/companies/a8129a11-c531-44d2-bdfd-8865c7d3d2ab/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "GET /api/v1/companies/8481d7b1-1a0f-43f3-ae6f-d169d0f1ce87/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "GET /api/v1/companies/a8129a11-c531-44d2-bdfd-8865c7d3d2ab/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/master/companies/a8129a11-c531-44d2-bdfd-8865c7d3d2ab/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "POST /api/v1/master/companies/a8129a11-c531-44d2-bdfd-8865c7d3d2ab/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "GET /api/v1/companies/a8129a11-c531-44d2-bdfd-8865c7d3d2ab/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "GET /api/v1/companies/a8129a11-c531-44d2-bdfd-8865c7d3d2ab/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "GET /api/v1/companies/8481d7b1-1a0f-43f3-ae6f-d169d0f1ce87/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:26] "GET /api/v1/companies/8481d7b1-1a0f-43f3-ae6f-d169d0f1ce87/live-state HTTP/1.1" 200 -
+ok
+test_recovery_and_scope (test_v102_checkpoint08.LiveStateHTTP.test_recovery_and_scope) ... 127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/companies/b9649f3c-3f06-4921-a65e-1c899b64576b/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/companies/b9649f3c-3f06-4921-a65e-1c899b64576b/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/b9649f3c-3f06-4921-a65e-1c899b64576b/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/b9649f3c-3f06-4921-a65e-1c899b64576b/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "POST /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/live-state HTTP/1.1" 401 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/live-state HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/3493d005-cd1b-4c97-8618-756084d10067/live-state HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/b9649f3c-3f06-4921-a65e-1c899b64576b/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:27] "GET /api/v1/companies/b9649f3c-3f06-4921-a65e-1c899b64576b/live-state HTTP/1.1" 200 -
+ok
+test_rollback_and_session_revocation (test_v102_checkpoint08.LiveStateHTTP.test_rollback_and_session_revocation) ... 127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/companies/8e078833-beff-40eb-8aa4-d85c8c4cd5c8/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:28] "POST /api/v1/companies/8e078833-beff-40eb-8aa4-d85c8c4cd5c8/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "GET /api/v1/companies/e25484b7-9b3c-4bf2-a5a2-1afe014ef7e5/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "GET /api/v1/companies/e25484b7-9b3c-4bf2-a5a2-1afe014ef7e5/live-state HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/logout HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "GET /api/v1/companies/e25484b7-9b3c-4bf2-a5a2-1afe014ef7e5/live-state HTTP/1.1" 401 -
+ok
+test_late_commit_lower_sequence (test_v102_checkpoint08.LiveStatePostgres.test_late_commit_lower_sequence) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_permission_and_tenant (test_v102_checkpoint08.LiveStatePostgres.test_permission_and_tenant) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_notification_scope_and_permission_changes (test_v102_checkpoint11.MobileStatusTests.test_notification_scope_and_permission_changes) ... 127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:29] "POST /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/orders/5b381472-8186-4951-bcf3-246c2d56c5e5/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "GET /api/v1/mobile/status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "GET /api/v1/mobile/status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/master/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/access/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "POST /api/v1/master/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/access/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "GET /api/v1/mobile/status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "GET /api/v1/companies/c361ab9f-6b29-4315-9b9b-1c552bbeeff0/mobile/field-access HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "GET /api/v1/mobile/status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:30] "GET /api/v1/mobile/status HTTP/1.1" 200 -
+ok
+test_session_memberships_and_runtime (test_v102_checkpoint11.MobileStatusTests.test_session_memberships_and_runtime) ... 127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/companies/53b65498-c40d-4082-ae8b-0866087ae191/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/companies/53b65498-c40d-4082-ae8b-0866087ae191/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "GET /api/v1/mobile/status HTTP/1.1" 401 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "GET /api/v1/mobile/status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "GET /api/v1/companies/53b65498-c40d-4082-ae8b-0866087ae191/mobile/field-access HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "GET /api/v1/companies/6e1a8255-6eb0-413e-befc-88cf345559a2/mobile/field-access HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "GET /api/v1/companies/53b65498-c40d-4082-ae8b-0866087ae191/mobile/field-access HTTP/1.1" 401 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "GET /api/v1/mobile/status HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "POST /api/v1/logout HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:31] "GET /api/v1/mobile/status HTTP/1.1" 401 -
+ok
+test_atomic_stock_and_tenant_scope (test_commercial.CommercialTests.test_atomic_stock_and_tenant_scope) ... 127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/96003fcf-984b-41f5-93e1-600d5d6a7638/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/96003fcf-984b-41f5-93e1-600d5d6a7638/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680/products/10d95b24-45d3-48d9-bb5a-25c53bc12f97/commercial HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680/customers/df92305a-1872-4cbe-b2ca-a9fec87bca8e/commercial HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680/sales-documents/orders HTTP/1.1" 409 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "GET /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/96003fcf-984b-41f5-93e1-600d5d6a7638/products/10d95b24-45d3-48d9-bb5a-25c53bc12f97/commercial HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "POST /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:32] "GET /api/v1/companies/104ffb0b-cc7b-4074-a79b-75b9158a4680/customers/df92305a-1872-4cbe-b2ca-a9fec87bca8e/statement HTTP/1.1" 200 -
+ok
+test_limits_quote_conversion_and_price_snapshot (test_commercial.CommercialTests.test_limits_quote_conversion_and_price_snapshot) ... 127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/products/6c43c25c-6488-492d-a759-7b904b0f7ad8/commercial HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/customers/510a682f-9e8f-448d-b5f6-cef099ced124/commercial HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/sales-documents/quotations HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/commercial-policy HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/commercial-policy HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/sales-documents/quotations HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/commercial-policy HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/sales-documents/quotations HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/products/6c43c25c-6488-492d-a759-7b904b0f7ad8/commercial HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/sales-documents/quotations HTTP/1.1" 409 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/quotations/33236b3c-8e93-47fa-b814-1985f2ba98b4/convert HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "POST /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/orders/37027c54-00e2-40c1-9699-a5f95acc7604/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "GET /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7/customers/510a682f-9e8f-448d-b5f6-cef099ced124/statement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:33] "GET /api/v1/companies/e21c01ae-09dc-40c5-99c2-3da6ceda6ec7 HTTP/1.1" 200 -
+ok
+test_migration_49_to_50 (test_commercial.CommercialTests.test_migration_49_to_50) ... 127.0.0.1 - - [10/Dec/2026 20:02:34] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:34] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:34] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:34] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:34] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:34] "POST /api/v1/companies/e740b4b8-0a20-4b94-881a-4e6020f170f6/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:34] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:35] "POST /api/v1/companies/e740b4b8-0a20-4b94-881a-4e6020f170f6/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:35] "POST /api/v1/login HTTP/1.1" 200 -
+ok
+test_pack_bonus_discount_and_receipt (test_commercial.CommercialTests.test_pack_bonus_discount_and_receipt) ... 127.0.0.1 - - [10/Dec/2026 20:02:35] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:35] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:35] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:35] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:35] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/f3cd2d3c-7629-485c-97db-2bbd692f710f/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/f3cd2d3c-7629-485c-97db-2bbd692f710f/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/products/e18014c4-bf64-45c5-8922-01467330fd97/commercial HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/customers/aedd0004-019e-4657-aaf5-d6401fa91b19/commercial HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/products/e18014c4-bf64-45c5-8922-01467330fd97/reference-cost HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/products/c1247aff-b022-435a-90e5-53aa9ee7ebfb/reference-cost HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/sales-documents/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "GET /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/sales-margin HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "GET /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/reports HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "GET /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "GET /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/customers/aedd0004-019e-4657-aaf5-d6401fa91b19/statement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "GET /companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/sales-documents/a96ce77a-f06c-431e-a6ce-f0716d568887/print HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/orders/1b424607-6c19-4503-a23b-1d00cb7b75c2/returns HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/orders/1b424607-6c19-4503-a23b-1d00cb7b75c2/returns HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/returns/33be4168-6043-4066-86a8-1a9a75bf320e/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/returns/33be4168-6043-4066-86a8-1a9a75bf320e/receive HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/returns/300c49e7-3d1d-4fec-8cb8-29d0aa995d40/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "POST /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b/returns/300c49e7-3d1d-4fec-8cb8-29d0aa995d40/receive HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:36] "GET /api/v1/companies/3ce9d001-de3a-4338-ae18-8cc7127b301b HTTP/1.1" 200 -
+ok
+test_delivery_and_line_return (test_sales_documents.UnifiedSalesTests.test_delivery_and_line_return) ... 127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/master/companies/222592c9-d607-4834-9529-e53daaa314ce/workflow/draft HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/master/companies/222592c9-d607-4834-9529-e53daaa314ce/workflow/publish HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/sales-documents/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/orders/0827bb80-0b9c-4950-9d9d-c9351d1f653a/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/orders/0827bb80-0b9c-4950-9d9d-c9351d1f653a/ready HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/orders/0827bb80-0b9c-4950-9d9d-c9351d1f653a/ship HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/orders/0827bb80-0b9c-4950-9d9d-c9351d1f653a/deliver HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "GET /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/orders/0827bb80-0b9c-4950-9d9d-c9351d1f653a/returns HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/returns/918bfa5c-c917-4fe2-895a-bd9268a131fd/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "POST /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/returns/918bfa5c-c917-4fe2-895a-bd9268a131fd/receive HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "GET /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce/customers/bb3f9924-c5ed-4ace-bac4-f56c011982a0/statement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:37] "GET /api/v1/companies/222592c9-d607-4834-9529-e53daaa314ce HTTP/1.1" 200 -
+ok
+test_invoice_atomic_discount_receipt_and_print (test_sales_documents.UnifiedSalesTests.test_invoice_atomic_discount_receipt_and_print) ... 127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/f9da0c1e-3263-433f-8753-fa97b5f47226/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/f9da0c1e-3263-433f-8753-fa97b5f47226/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/sales-documents/orders HTTP/1.1" 409 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "GET /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/sales-documents/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "POST /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/sales-documents/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "GET /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/customers/14a4acd5-b3f0-424a-a178-1e72df7b6b9b/statement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "GET /api/v1/companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "GET /companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/sales-documents/4c74f88c-5fa3-4728-a547-869509b5aa9f/print HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:38] "GET /companies/1b877f8c-04e0-4b4f-9615-1cefe8a9b473/orders/bfb2349c-1034-42ee-8be5-4967bc0c2652/print HTTP/1.1" 200 -
+ok
+test_quote_group_conversion_and_approval (test_sales_documents.UnifiedSalesTests.test_quote_group_conversion_and_approval) ... 127.0.0.1 - - [10/Dec/2026 20:02:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:39] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:39] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:39] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:39] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/sales-documents/quotations HTTP/1.1" 403 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/sales-documents/quotations HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/quotations/75d47333-3ef3-4aec-ba9b-16a9c7089f20/convert HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/orders/d528223d-0a3c-4e71-9043-2ba3e584ad32/approve HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "GET /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "GET /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/customers/abc86797-545d-4cfc-aa3e-9b8fd1a3d58b/statement HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/companies/1be6e1cf-4655-43c6-aa6b-87d2f75aa237/quotations/7a6c1c24-c73d-446d-9db3-99baed7a9615/convert HTTP/1.1" 409 -
+ok
+test_scope_and_pending_receipt (test_sales_documents.UnifiedSalesTests.test_scope_and_pending_receipt) ... 127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:40] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/products HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/sales-documents/orders HTTP/1.1" 409 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/sales-documents/orders HTTP/1.1" 404 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "POST /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/sales-documents/orders HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "GET /api/v1/companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86 HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 20:02:41] "GET /companies/a7e5c6df-5a36-4351-84c0-f3fdba5f1e86/sales-documents/d0919a73-42a0-43d3-bf87-9278309c93c3/print HTTP/1.1" 404 -
+ok
+test_attribution_requires_validated_source (test_v102_checkpoint06.OnlineContracts.test_attribution_requires_validated_source) ... ok
+test_fixed_bundle_exact_total_and_eligibility (test_v102_checkpoint06.OnlineContracts.test_fixed_bundle_exact_total_and_eligibility) ... ok
+test_no_customer_or_discount_in_body (test_v102_checkpoint06.OnlineContracts.test_no_customer_or_discount_in_body) ... ok
+test_offer_publication_validation (test_v102_checkpoint06.OnlineContracts.test_offer_publication_validation) ... ok
+test_online_price_not_internal_price (test_v102_checkpoint06.OnlineContracts.test_online_price_not_internal_price) ... ok
+test_projection_whitelist (test_v102_checkpoint06.OnlineContracts.test_projection_whitelist) ... ok
+test_publication_validation (test_v102_checkpoint06.OnlineContracts.test_publication_validation) ... ok
+test_unpublished_or_archived_hidden (test_v102_checkpoint06.OnlineContracts.test_unpublished_or_archived_hidden) ... ok
+test_bundle_published_and_allocated_in_document (test_v102_checkpoint06.OnlinePostgres.test_bundle_published_and_allocated_in_document) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_catalog_and_price_changes (test_v102_checkpoint06.OnlinePostgres.test_catalog_and_price_changes) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_checkout_and_cancellation (test_v102_checkpoint06.OnlinePostgres.test_checkout_and_cancellation) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_concurrent_staff_and_store (test_v102_checkpoint06.OnlinePostgres.test_concurrent_staff_and_store) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_delivery_uses_online_price_and_existing_journal (test_v102_checkpoint06.OnlinePostgres.test_delivery_uses_online_price_and_existing_journal) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_policy_and_authorization (test_v102_checkpoint06.OnlinePostgres.test_policy_and_authorization) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_commission_requires_delivery_and_collection (test_v102_checkpoint07.AffiliateContracts.test_commission_requires_delivery_and_collection) ... ok
+test_invalid_reconciliation (test_v102_checkpoint07.AffiliateContracts.test_invalid_reconciliation) ... ok
+test_rate_policy_requires_explicit_value (test_v102_checkpoint07.AffiliateContracts.test_rate_policy_requires_explicit_value) ... ok
+test_referral_format (test_v102_checkpoint07.AffiliateContracts.test_referral_format) ... ok
+test_return_and_full_return (test_v102_checkpoint07.AffiliateContracts.test_return_and_full_return) ... ok
+test_rounding_and_refund_hold (test_v102_checkpoint07.AffiliateContracts.test_rounding_and_refund_hold) ... ok
+test_activation_and_tenant_scope (test_v102_checkpoint07.AffiliatePostgres.test_activation_and_tenant_scope) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_collection_and_return (test_v102_checkpoint07.AffiliatePostgres.test_collection_and_return) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_payout_request_hold_and_reject (test_v102_checkpoint07.AffiliatePostgres.test_payout_request_hold_and_reject) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_snapshot_and_checkout_replay (test_v102_checkpoint07.AffiliatePostgres.test_snapshot_and_checkout_replay) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+test_unallocated_customer_receipt_does_not_earn (test_v102_checkpoint07.AffiliatePostgres.test_unallocated_customer_receipt_does_not_earn) ... skipped 'isolated PostgreSQL test DSN and MADAR_ENV=test required'
+
+----------------------------------------------------------------------
+Ran 57 tests in 32.317s
+
+OK (skipped=13)

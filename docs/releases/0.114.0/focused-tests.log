@@ -1,0 +1,10 @@
+test_closed_period_reverts_receipt_and_other_company_can_collect (test_postgres_cash_receipt.CashReceiptTests.test_closed_period_reverts_receipt_and_other_company_can_collect) ... ok
+test_invalid_amount_customer_and_role_leave_snapshot_intact (test_postgres_cash_receipt.CashReceiptTests.test_invalid_amount_customer_and_role_leave_snapshot_intact) ... ok
+test_journal_and_outbox_failures_revert_inserted_receipt_and_allow_retry (test_postgres_cash_receipt.CashReceiptTests.test_journal_and_outbox_failures_revert_inserted_receipt_and_allow_retry) ... ok
+test_owner_partial_and_accountant_overpayment_match_sqlite_without_invoice_allocation (test_postgres_cash_receipt.CashReceiptTests.test_owner_partial_and_accountant_overpayment_match_sqlite_without_invoice_allocation) ... ok
+test_parallel_replay_one_receipt_and_conflicting_intent_is_rejected (test_postgres_cash_receipt.CashReceiptTests.test_parallel_replay_one_receipt_and_conflicting_intent_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 9.264s
+
+OK

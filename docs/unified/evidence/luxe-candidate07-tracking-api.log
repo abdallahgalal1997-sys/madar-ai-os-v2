@@ -1,0 +1,66 @@
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/members HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/members HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/customers HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/customers/729bad29-8d9e-4dae-a790-a54efcb09abb/tracking-sites HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "GET /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/customers/729bad29-8d9e-4dae-a790-a54efcb09abb/tracking-evidence HTTP/1.1" 403 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "GET /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/customers/729bad29-8d9e-4dae-a790-a54efcb09abb/tracking-evidence HTTP/1.1" 403 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "GET /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/customers/729bad29-8d9e-4dae-a790-a54efcb09abb/tracking-evidence HTTP/1.1" 404 -
+127.0.0.1 - - [08/Dec/2026 04:54:14] "POST /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/members HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "GET /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/customers/729bad29-8d9e-4dae-a790-a54efcb09abb/tracking-evidence HTTP/1.1" 404 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/companies/165b3b06-0273-4c39-a213-31423714bd46/customers HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/companies/165b3b06-0273-4c39-a213-31423714bd46/products HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "GET /api/v1/companies/d5d449a6-63f0-4861-8335-d0c77420f349/customers/c5329897-afbb-44b6-aa13-eee5e83c0ca9/tracking-evidence HTTP/1.1" 404 -
+.127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/members HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:15] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/members HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/customers HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/customers/164d867a-bea6-4c80-a73f-feeaeacd0c55/tracking-sites HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/master/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/location-policy HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/location/devices HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/location/sessions HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/location/sessions/f0e2cf5d-743d-4016-9e85-aeaeb4c2eb96/events HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "GET /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/customers/164d867a-bea6-4c80-a73f-feeaeacd0c55/tracking-evidence HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/location/sessions/f0e2cf5d-743d-4016-9e85-aeaeb4c2eb96/events HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "GET /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/customers/164d867a-bea6-4c80-a73f-feeaeacd0c55/tracking-evidence HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/location/sessions/f0e2cf5d-743d-4016-9e85-aeaeb4c2eb96/events HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "GET /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/customers/164d867a-bea6-4c80-a73f-feeaeacd0c55/tracking-evidence HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/location/sessions/f0e2cf5d-743d-4016-9e85-aeaeb4c2eb96/stop HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "GET /api/v1/companies/c1361f99-77ff-47b8-b4c3-ebabf7927ee3/customers/164d867a-bea6-4c80-a73f-feeaeacd0c55/tracking-evidence HTTP/1.1" 200 -
+.127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:16] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/members HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/members HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/customers HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/customers/389dc812-4f8c-4c6f-8d0d-dff842e4c7f4/tracking-sites HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "GET /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/customers/389dc812-4f8c-4c6f-8d0d-dff842e4c7f4/tracking-evidence HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/master/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/location-policy HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/location/devices HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/location/sessions HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "GET /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/customers/389dc812-4f8c-4c6f-8d0d-dff842e4c7f4/tracking-evidence HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "POST /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/location/sessions/b9ca5221-bd40-4c5e-aa28-647696b7ec97/events HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "GET /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/customers/389dc812-4f8c-4c6f-8d0d-dff842e4c7f4/tracking-evidence HTTP/1.1" 200 -
+127.0.0.1 - - [08/Dec/2026 04:54:17] "GET /api/v1/companies/5ac536aa-896a-4e28-9e6a-cb09cbdfcc6e/customers/389dc812-4f8c-4c6f-8d0d-dff842e4c7f4/tracking-evidence HTTP/1.1" 200 -
+.
+----------------------------------------------------------------------
+Ran 3 tests in 3.299s
+
+OK

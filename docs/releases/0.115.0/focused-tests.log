@@ -1,0 +1,10 @@
+test_collection_request_and_approval_match_sqlite_and_leave_other_company_intact (test_postgres_custody_write.CustodyWriteTests.test_collection_request_and_approval_match_sqlite_and_leave_other_company_intact) ... ok
+test_concurrent_requests_cannot_overbook_and_approval_replays_once (test_postgres_custody_write.CustodyWriteTests.test_concurrent_requests_cannot_overbook_and_approval_replays_once) ... ok
+test_custody_requires_assigned_customer_and_reviews_are_tenant_bound (test_postgres_custody_write.CustodyWriteTests.test_custody_requires_assigned_customer_and_reviews_are_tenant_bound) ... ok
+test_late_failure_rolls_back_approval_and_period_close_retains_pending_request (test_postgres_custody_write.CustodyWriteTests.test_late_failure_rolls_back_approval_and_period_close_retains_pending_request) ... ok
+test_overcommit_includes_pending_expenses_and_rejection_releases_only_its_request (test_postgres_custody_write.CustodyWriteTests.test_overcommit_includes_pending_expenses_and_rejection_releases_only_its_request) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 9.827s
+
+OK

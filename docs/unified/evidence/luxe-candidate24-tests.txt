@@ -1,0 +1,21 @@
+PASS order popup, nested review, draft restore, motion owner 1440
+PASS quote popup owner 1440
+PASS actual collection write and page context owner 1440
+PASS actual document write orders owner 1440
+PASS conflicting customer draft guard
+PASS order popup, nested review, draft restore, motion rep 390
+PASS quote popup rep 390
+PASS actual collection write and page context rep 390
+PASS actual document write orders rep 390
+PASS order popup, nested review, draft restore, motion accountant 390
+PASS quote popup accountant 390
+PASS actual collection write and page context accountant 390
+PASS actual document write quotations accountant 390
+PASS readonly popup replay owner 1440
+PASS readonly popup replay rep 390
+PASS readonly popup replay accountant 390
+PASS REPLAY owner 1440
+PASS REPLAY owner 390
+PASS REPLAY accountant 390
+PASS REPLAY rep 390
+PASS node syntax

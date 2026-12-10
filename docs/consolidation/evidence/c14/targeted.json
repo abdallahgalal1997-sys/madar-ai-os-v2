@@ -1,0 +1,182 @@
+{
+  "environment": "local_fixture",
+  "production_approved": false,
+  "generated_at": "2026-12-10T20:28:14.835795+00:00",
+  "modules": [
+    "test_v102_checkpoint14",
+    "test_commercial",
+    "test_sales_documents",
+    "test_v102_checkpoint13"
+  ],
+  "discovered_tests": 18,
+  "unique_tests": 18,
+  "tests_run": 18,
+  "passed": 17,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 1,
+  "cases": [
+    {
+      "test": "test_v102_checkpoint14.CurrentSnapshotPostgresTests.test_full_current_snapshot_rehearsal",
+      "status": "skipped",
+      "reason": "isolated PostgreSQL staging clusters required"
+    },
+    {
+      "test": "test_v102_checkpoint14.CurrentSnapshotTests.test_all_tables_mapped_and_sensitive_values_not_reported",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint14.CurrentSnapshotTests.test_commercial_total_preserved_in_mapping_and_detected_when_changed",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint14.CurrentSnapshotTests.test_new_table_or_column_requires_explicit_mapping",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint14.SnapshotGuardTests.test_parent_first_and_cycles_and_missing",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint14.SnapshotGuardTests.test_production_or_non_synthetic_refused_before_database_access",
+      "status": "passed"
+    },
+    {
+      "test": "test_commercial.CommercialTests.test_atomic_stock_and_tenant_scope",
+      "status": "passed"
+    },
+    {
+      "test": "test_commercial.CommercialTests.test_limits_quote_conversion_and_price_snapshot",
+      "status": "passed"
+    },
+    {
+      "test": "test_commercial.CommercialTests.test_migration_49_to_50",
+      "status": "passed"
+    },
+    {
+      "test": "test_commercial.CommercialTests.test_pack_bonus_discount_and_receipt",
+      "status": "passed"
+    },
+    {
+      "test": "test_sales_documents.UnifiedSalesTests.test_delivery_and_line_return",
+      "status": "passed"
+    },
+    {
+      "test": "test_sales_documents.UnifiedSalesTests.test_invoice_atomic_discount_receipt_and_print",
+      "status": "passed"
+    },
+    {
+      "test": "test_sales_documents.UnifiedSalesTests.test_quote_group_conversion_and_approval",
+      "status": "passed"
+    },
+    {
+      "test": "test_sales_documents.UnifiedSalesTests.test_scope_and_pending_receipt",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint13.EvidenceGateTests.test_all_cases_required",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint13.EvidenceGateTests.test_duplicate_imported_cases_execute_once",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint13.EvidenceGateTests.test_expected_failure_blocks_staging",
+      "status": "passed"
+    },
+    {
+      "test": "test_v102_checkpoint13.EvidenceGateTests.test_non_postgres_skip_blocks_staging",
+      "status": "passed"
+    }
+  ],
+  "source_test_hashes": {
+    "tests/test_acquisition_v34.py": "5c94a1f4525e3b077802105f1bf3760829f18257dd8df5c81476a0339ec1fd1a",
+    "tests/test_backup_worker.py": "d639bc197ecf7c9a7261413bb259f2adaaa0d8577509c956ba8bac55c00bb282",
+    "tests/test_blanca_browser.py": "2d0d7da1ae75650edb1177fac53406177714d62f507a6245801bc81a550c0e69",
+    "tests/test_business_intelligence.py": "51d366f4c3025110e3284959cd9b10bf75cfce684d106535d2dae5db5ac81a17",
+    "tests/test_business_intelligence_v42.py": "59a0f0accb23255194871e9375a8af7db64c918b22990b27bcc09585f4637be7",
+    "tests/test_cloud_connectivity.py": "b2ab4dc7246228cdc30a8c9e96ee72c818e70b72b4a848d9b738bd7e9bd142cb",
+    "tests/test_command_storage_contract.py": "81efeb69e2a72461ea7f6807ca11a55472e46d77b2d759f0d9bfea23fed6f036",
+    "tests/test_commercial.py": "05396f044b11c56da9486e5743b4846c613c47ec886d412638904910fdd233b6",
+    "tests/test_company_control_v43.py": "5e88c7d9bdc8f71e88d045c3e2999107d8a6ed6ab5f39b644f094a7cd426b961",
+    "tests/test_daily_closing_v41.py": "0e26149e569667119ddf21fd7998eb6cdce09bdfc66951438856601c52b5cea7",
+    "tests/test_deployment_check.py": "57eeef8a360ecd9faf970e86a4dc1d29e6be569592c01c33cf68b9fb4b39089f",
+    "tests/test_event_automation.py": "a04b14bab28b9f9a8f081203120de1ea58da0bcc055f418533cf63e488e7a70c",
+    "tests/test_experience_assets.py": "752e7ba72195fc4f5afa6190d1775108263bc514ba9a9f0bd40bd99499d5a2c4",
+    "tests/test_experiences_browser.py": "b7537490f202df1209ec62045ecacb978ce274fc73d22ffe3b4973f7337e8a6a",
+    "tests/test_finance_workspace.py": "71f946194c025d2ea6d20d41bf8edea53f5a65fc7db6fb12b3027986f0ba8688",
+    "tests/test_financial_wallets.py": "0e93aaf4dcf41cd343e2b9a04676b3fa048b7473b65ece861361afa2a41c6393",
+    "tests/test_growth.py": "64aa16f53862a6dbdea862241df6efc88cb0679034c76f4b4879b5223f2c2f0e",
+    "tests/test_hosting.py": "d243f296bb65d96ddd51f59b62551162a267d24a2322c4b5cde33078dcf8b642",
+    "tests/test_integrated_acceptance_v44.py": "9444015e46fd4b011ef6e6cfa428916b8d66837a92bf3b77e053f48240eeebe0",
+    "tests/test_integration_v2.py": "9583ba4c24dac45cbba686186718af0c0a53d825fbed4749c7709fbfd8d62789",
+    "tests/test_location.py": "a161d476044e037fa4ecbd3431e194b8bd472d84c226021c7d42d6f45f8ff17d",
+    "tests/test_luxe_tracking_evidence.py": "edee9eaf27fe7d2eb102ed2ed40274509118a27cef189ea63b17504b604f6371",
+    "tests/test_master_access.py": "ee8213c1c57562dc88aa2a43a68465b2349f53968603b5b38ef5970a58798747",
+    "tests/test_master_workspace.py": "e5927fdf51c2abb2071b3a3fc22996f5142c08d4ba0c387e071140e2e0b0e9e1",
+    "tests/test_migration_readiness.py": "2ea0f45ad540a1e49de702ba17b5645fc66e4cfeb3d9fa80690ecb77a5876e79",
+    "tests/test_operational_preflight.py": "233f242b1ae644230ec128b8847b6f6b142d41b4044666333be7cde3dceb3de8",
+    "tests/test_operational_v2.py": "411d895d1cd66f073135bf9faa87fb60f13002b859021110c81f37a1ceba3bdf",
+    "tests/test_performance.py": "05e138f0cf83e00c27d81cdd3e31a07bfcb5180986a47d9c953b3299c9639d98",
+    "tests/test_postgres_appearance_preferences.py": "b99aa7303b6db3ff00d43f31a43035d0127c64f178474235284348d8d2b02dec",
+    "tests/test_postgres_branding.py": "b6982b408d723541e4dec53e4421b6daa21315cfab68c7b1cec60e3b090c68d4",
+    "tests/test_postgres_cash_custody.py": "f9aed53c18933f0a11a23a038a2bff6ac36b4a62d22989f06bc8506328a5bdef",
+    "tests/test_postgres_cash_periods.py": "2c04c9200a6e82ef6ccf141f1743d34cec6f71e387179de5aad82ef5176fb991",
+    "tests/test_postgres_cash_receipt.py": "a7d25c1fd7caeca07be68f2859822121839cb51905ad480d831faf0d89b2ee03",
+    "tests/test_postgres_contacts.py": "088155866dad9635dfeb3a744b6994d4692527ef1e5bc44a7255d5a2da0ebfbe",
+    "tests/test_postgres_custody_return_write.py": "77318b3e0ea06260c61236ef3f86cc56616c7a1862d72516fc04e64ae30e4119",
+    "tests/test_postgres_custody_sales.py": "4cd4cb00b463360b668c3cac3530d17aec2390b3bd4eba5101bc6ebcc0fa6573",
+    "tests/test_postgres_custody_write.py": "9628e10915c5985489acd355ce5b5bbe91f4293e02c2a26ac96ae878bf3d6e2a",
+    "tests/test_postgres_customer_refunds.py": "065419dae0d8f9855d4b269f1ee67a0546eae1327877af79addf9f0bcaa3cff1",
+    "tests/test_postgres_cutover_rehearsal.py": "e112592b8e10d125f55956c624302747e98faad1c03fe31b80434e0f4349a517",
+    "tests/test_postgres_expense_write.py": "58edca5ca3bf593f8d661c41a8893544c759bd4b3546c5ff9cc83777b94002b9",
+    "tests/test_postgres_expenses.py": "57766cd7809dd68374330b7da8cc4c4bb4214a020606cfbab6df5b953e7304b8",
+    "tests/test_postgres_finance_reports.py": "4f9610760d449a5ab82acb7bbdf45ed9ff48cc9d089073e813806ed898dff95f",
+    "tests/test_postgres_followups.py": "e6e899a008ffbd7bbf0f86c45c2d8cb3de2d2faf2380c8507831a9c2cfb8388f",
+    "tests/test_postgres_http_read.py": "a57200be362ed961adaf10f905a66cceeea26afb9d36e0e91364b37b725a7e7a",
+    "tests/test_postgres_inventory_counts.py": "480f1a77d40d10b6c5238ffcff4c15ccd717ead21d1b438bd237b3b70cacfe64",
+    "tests/test_postgres_location.py": "0f7e55889438fe25fdedcb0116ed3d4bf7303e1f17aca73b52689f7a2b02bda3",
+    "tests/test_postgres_migration.py": "3a6bbd53e41354701d4399bd8f06bd6c881758b850a9e849a8a4122965056e9b",
+    "tests/test_postgres_notification_reads.py": "421146200d79db9d6e3ab46d60833fc4a52c3407d275fa6dc0a4a87df822fc40",
+    "tests/test_postgres_product_catalog.py": "15097bcac399097f21a59ad5a294f1de02bd65d72d6997a995885a7f8ac673e2",
+    "tests/test_postgres_purchase_orders.py": "3585faeb133c081c5bfdc3d25da27915e0a7039f1aab1544e45d25efeb99081c",
+    "tests/test_postgres_purchases.py": "ebd3f5713c0980f8c97c7599a5371caa93cedf30cefb348c2b2a97b35c7cef9b",
+    "tests/test_postgres_push_history.py": "eb97c86b034af87d124ab783c9a1925eed3ddd5d58588644c3bb38d662030588",
+    "tests/test_postgres_quotations.py": "c19d517c3c0d4cc87263ef3fa3b5c3e164cdb92b404baa1a011d50d984ad2b3a",
+    "tests/test_postgres_recovery.py": "f43d76ce73e617401c4a32acfcbb73264b0b6d5970a870c6f0cd42781b050947",
+    "tests/test_postgres_refund_write.py": "5f23f08a1bf54514c8cd41469c5fb1a58f3df74b307b607a79ab743415559b51",
+    "tests/test_postgres_return_write.py": "3d905e566844755feee50cd1c3a2785d5b18870633ece07d4e53dde1798522c8",
+    "tests/test_postgres_sales_migration.py": "d57e5d0bd657d30e812302d242b31e8a44b20f8e9a32cdc35692933a8f58f9b0",
+    "tests/test_postgres_sales_returns.py": "41d3962efc4a8b4580a2f9b076a9e262702b7e9fdfd9280b0532ab400c2e0d59",
+    "tests/test_postgres_stock_custody.py": "b39a4749bde0710ae391f1cd76a061266eb8bda63538afdd85a977eae2fdab6e",
+    "tests/test_postgres_stock_dispatch.py": "9c87850ee310ab9e8415bc5b090e8c3317ee22cdf16c00cabb526a41e040805b",
+    "tests/test_postgres_supplier_payments.py": "b893bc4137878fc9be353a9d6bc45cff1f9afa19f426514b264ff65953b4b30d",
+    "tests/test_postgres_supplier_refunds.py": "519691433d8ec3c1eb26d406631b4fea6eb1794e3e65d458f13d51b090cfbfe7",
+    "tests/test_postgres_supplier_returns.py": "601fc3da56c6154dc9264b421d8f4b84d5b4d8dfda7c2686e6236b07a713ebfb",
+    "tests/test_postgres_teams.py": "055100d9e9105c4de9766ff9d89770d1f443ec333ecfe854dc3b0a7f568b4d4f",
+    "tests/test_postgres_tenant.py": "190e41583052b5488f8f47a50cae75253ab480142bfa0c62f537935f057a20da",
+    "tests/test_postgres_workflow.py": "a5ed7cde34cdd3c3374010c2d94ae24169f388c3af5faea542ac5e022dd51d05",
+    "tests/test_postgres_write.py": "1110b3a57ebca7bf12c8d5c792ee0bc1f4a59e5d16ae6bde83bbacfbcd0b7942",
+    "tests/test_restricted_views.py": "3e80946c1ce491c7aa730a69429652a450dfd33ac4a8676344823fd251845483",
+    "tests/test_sales_batch.py": "4311b23ce6e1427354946cb9c26933cd7283810f16b095c552eeadaf368d542d",
+    "tests/test_sales_documents.py": "22d070237c66df45101e5cb9f3ecf2de566cb18ae4cdb6b01ffc4d0b4b2987a2",
+    "tests/test_smart_notifications.py": "2642771a529feb6a7f478332847cc1fe2f189c08affe6f017ecea5dd064deb05",
+    "tests/test_storage.py": "16143c1199d859ef4efeefd28a143620454e2bf81b754ee8e45cf37d4bec934f",
+    "tests/test_universal_config.py": "52a4db36260eff02880db2e978ece032ce41dadaa626d3dc3a9ee912bc37a943",
+    "tests/test_v102_checkpoint03.py": "6ecf71be525ef0e7c1db6696f43fbda78ef5ee1f7bcd2a82133fa703a5c2dfaa",
+    "tests/test_v102_checkpoint04.py": "5eb8dfca9c7a4efa8de13ddb083c38517b9ce855c3f666fddc486643c3736ce3",
+    "tests/test_v102_checkpoint05.py": "4fa4d886c900847305738d487a56a8743a96f3eece09c71fadf74168bb830212",
+    "tests/test_v102_checkpoint06.py": "3ec7f5fb7e60bf7c589ca3011dc708526732f5f01e37f023d212be6b72f86a4a",
+    "tests/test_v102_checkpoint07.py": "2b8e1960f81452f433e881346269d2e6384a8780390318848aa211d190a4075a",
+    "tests/test_v102_checkpoint08.py": "a8be5c392d0b91fdb354ad7dc46a0c17c05fd5133234286949c126e3218ba1a7",
+    "tests/test_v102_checkpoint10.py": "b5f9451b8bc471630d750a389afead29f38d325cd5f0403b06d7c5afbf15ead5",
+    "tests/test_v102_checkpoint11.py": "55b32c13a91d8004c708dad279b7753d3307392b226fc58ab8799f32492bb5be",
+    "tests/test_v102_checkpoint12.py": "a43b8a5be33a320b7d4f22d91276806d3753ebd3f3b34577f400868c7b57b27f",
+    "tests/test_v102_checkpoint13.py": "5d473c36e6b394e802056de8c1ff63dd87548f768f8287331bf8c3b2972ebd61",
+    "tests/test_v102_checkpoint14.py": "51d5fa689f6b1701a1683adb281ebdddbb5bac9dec6cceb05e4f8c7052292543",
+    "tests/test_v102_cutover_checkpoint.py": "9dcdf995749ad77726680f7e652834139fc2e2627820abc218595d42cf87e235",
+    "tests/test_web_push_provider.py": "9dd4f013e7af8dfe3075f4f06d7f3ead2b49c9a85576476951b1bbb08c2748f9",
+    "tests/test_workflows.py": "32d6cd91df08af1fcab98484711655fe2aad770b15496fb796d191307abb0bc2"
+  }
+}

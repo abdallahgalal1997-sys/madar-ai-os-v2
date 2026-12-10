@@ -1,0 +1,117 @@
+test_owner_modes_keep_workspace_nodes_and_navigation (test_experiences_browser.ExperiencesBrowser.test_owner_modes_keep_workspace_nodes_and_navigation) ... 127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/companies/221380f3-e17f-48e5-9f97-65103b1b9b97/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/companies/221380f3-e17f-48e5-9f97-65103b1b9b97/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/companies/221380f3-e17f-48e5-9f97-65103b1b9b97/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:47] "POST /api/v1/companies/221380f3-e17f-48e5-9f97-65103b1b9b97/products HTTP/1.1" 200 -
+ERROR
+test_representative_mobile_drawer_and_scoping (test_experiences_browser.ExperiencesBrowser.test_representative_mobile_drawer_and_scoping) ... 127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/master/companies HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/companies/426ae08e-dd67-419c-b460-6b17a727e533/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/companies/426ae08e-dd67-419c-b460-6b17a727e533/members HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/login HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/companies/426ae08e-dd67-419c-b460-6b17a727e533/customers HTTP/1.1" 200 -
+127.0.0.1 - - [10/Dec/2026 18:37:50] "POST /api/v1/companies/426ae08e-dd67-419c-b460-6b17a727e533/products HTTP/1.1" 200 -
+ERROR
+
+======================================================================
+ERROR: test_owner_modes_keep_workspace_nodes_and_navigation (test_experiences_browser.ExperiencesBrowser.test_owner_modes_keep_workspace_nodes_and_navigation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/c09/madar-ai-os/tests/test_experiences_browser.py", line 20, in test_owner_modes_keep_workspace_nodes_and_navigation
+    page,errors=self.page(self.f.owner_b)
+                ~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/mnt/data/c09/madar-ai-os/tests/test_experiences_browser.py", line 18, in page
+    page.goto(self.url+'/?ui='+mode);page.locator('.v2-shell').wait_for(timeout=20000);return page,errors
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9050, in goto
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.goto(
+        ^^^^^^^^^^^^^^^^^^^^
+            url=url, timeout=timeout, waitUntil=wait_until, referer=referer
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_page.py", line 552, in goto
+    return await self._main_frame.goto(**locals_to_params(locals()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 153, in goto
+    await self._channel.send(
+        "goto", self._navigation_timeout, locals_to_params(locals())
+    )
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.Error: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://127.0.0.1:41265/?ui=luxe
+Call log:
+  - navigating to "http://127.0.0.1:41265/?ui=luxe", waiting until "load"
+
+
+======================================================================
+ERROR: test_representative_mobile_drawer_and_scoping (test_experiences_browser.ExperiencesBrowser.test_representative_mobile_drawer_and_scoping)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/mnt/data/c09/madar-ai-os/tests/test_experiences_browser.py", line 36, in test_representative_mobile_drawer_and_scoping
+    page,errors=self.page(self.f.rep,'command',390)
+                ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/data/c09/madar-ai-os/tests/test_experiences_browser.py", line 18, in page
+    page.goto(self.url+'/?ui='+mode);page.locator('.v2-shell').wait_for(timeout=20000);return page,errors
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/sync_api/_generated.py", line 9050, in goto
+    self._sync(
+    ~~~~~~~~~~^
+        self._impl_obj.goto(
+        ^^^^^^^^^^^^^^^^^^^^
+            url=url, timeout=timeout, waitUntil=wait_until, referer=referer
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        )
+        ^
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_sync_base.py", line 115, in _sync
+    return task.result()
+           ~~~~~~~~~~~^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_page.py", line 552, in goto
+    return await self._main_frame.goto(**locals_to_params(locals()))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_frame.py", line 153, in goto
+    await self._channel.send(
+        "goto", self._navigation_timeout, locals_to_params(locals())
+    )
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 69, in send
+    return await self._connection.wrap_api_call(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "/opt/pyvenv/lib/python3.13/site-packages/playwright/_impl/_connection.py", line 559, in wrap_api_call
+    raise rewrite_error(error, f"{parsed_st['apiName']}: {error}") from None
+playwright._impl._errors.Error: Page.goto: net::ERR_BLOCKED_BY_ADMINISTRATOR at http://127.0.0.1:38735/?ui=command
+Call log:
+  - navigating to "http://127.0.0.1:38735/?ui=command", waiting until "load"
+
+
+----------------------------------------------------------------------
+Ran 2 tests in 5.083s
+
+FAILED (errors=2)

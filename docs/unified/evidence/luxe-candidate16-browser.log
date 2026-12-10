@@ -1,0 +1,22 @@
+matrix: 12
+PASS NEW OVERVIEW, DRILL, DIRECTORY, PROFILE, ORDER 1440
+PASS NEW OVERVIEW, DRILL, DIRECTORY, PROFILE, ORDER 390
+PASS NEW MY DAY
+PASS ACTIVE PLANNED VISIT, TIMER, RESUME, REAL SAVE
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE classic 1440
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE classic 390
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE cloud 1440
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE cloud 390
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE navy 1440
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE navy 390
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE graphite 1440
+PASS THEME, LAYOUT, REDUCED MOTION, PROFILE graphite 390
+notice: 3
+PASS owner inbox filters and exact order, handover, weekly plan 1440
+PASS owner inbox filters and exact order, handover, weekly plan 390
+PASS automatic followup notice opens customer tasks
+action: 4
+PASS global search, ordering, contextual receipt, actual write 1440
+PASS global search, ordering, contextual receipt, actual write 390
+PASS restrictive role, server rejection, scoped actions
+PASS legacy UI retained
