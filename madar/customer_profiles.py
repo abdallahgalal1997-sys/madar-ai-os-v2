@@ -71,29 +71,53 @@ def update_contact(db, company, user, customer, data):
     return {'revision':revision}
 
 
+def validate_import(db, company, role, data):
+    """Shared preview/commit validation; no writes and no cross-tenant lookups."""
+    core.require_role(role, 'owner')
+    if set(data) != {'items', 'rep'} or not isinstance(data['items'], list) or not 1 <= len(data['items']) <= 100:
+        raise core.Problem(400, 'invalid_customer_import')
+    rep = data['rep']
+    if rep is not None and (not isinstance(rep, str) or not core.one(db, "SELECT 1 FROM members WHERE company=? AND user_id=? AND role='rep'", company, rep)):
+        raise core.Problem(400, 'invalid_rep')
+    existing = core.rows(db, "SELECT c.name,COALESCE(d.phone,'') AS phone FROM customers c LEFT JOIN customer_contacts d ON d.company=c.company AND d.customer=c.id WHERE c.company=?", company)
+    def normalize_name(name):
+        return ' '.join(unicodedata.normalize('NFKC', name).casefold().split())
+    names = {normalize_name(r['name']) for r in existing}
+    phones = {r['phone'] for r in existing if r['phone']}
+    cleaned, errors = [], []
+    for index, item in enumerate(data['items']):
+        try:
+            if not isinstance(item, dict) or set(item) != {'name', 'phone', 'address'}:
+                raise core.Problem(400, 'invalid_customer_import')
+            name = core.field(item, 'name')
+            phone = normalize_phone(item['phone'])
+            address = item['address']
+            if not isinstance(address, str) or len(address.strip()) > 250:
+                raise core.Problem(400, 'invalid_address')
+            address = address.strip()
+            master_workspace.contact_policy(db, company, phone, address)
+            key = normalize_name(name)
+            if key in names or (phone and phone in phones):
+                raise core.Problem(409, 'customer_import_duplicate')
+            names.add(key)
+            if phone:
+                phones.add(phone)
+            cleaned.append({'name': name, 'phone': phone, 'address': address, 'rep': rep})
+        except core.Problem as error:
+            errors.append({'index': index, 'error': error.code, 'status': error.status})
+    return cleaned, errors
+
+
+def preview_import(db, company, role, data):
+    cleaned, errors = validate_import(db, company, role, data)
+    return {'count': len(data['items']), 'valid_count': len(cleaned), 'errors': errors}
+
+
 def import_batch(db, company, user, role, data):
     """Atomic, owner-only import of new customers; no implicit merges or edits."""
-    core.require_role(role,'owner')
-    if set(data)!={'items','rep'} or not isinstance(data['items'],list) or not 1<=len(data['items'])<=20:
-        raise core.Problem(400,'invalid_customer_import')
-    rep=data['rep']
-    if rep is not None and (not isinstance(rep,str) or not core.one(db,"SELECT 1 FROM members WHERE company=? AND user_id=? AND role='rep'",company,rep)):
-        raise core.Problem(400,'invalid_rep')
-    existing=core.rows(db,"SELECT c.name,COALESCE(d.phone,'') AS phone FROM customers c LEFT JOIN customer_contacts d ON d.company=c.company AND d.customer=c.id WHERE c.company=?",company)
-    normalize_name=lambda n: ' '.join(unicodedata.normalize('NFKC',n).casefold().split())
-    names={normalize_name(r['name']) for r in existing}; phones={r['phone'] for r in existing if r['phone']}
-    cleaned=[]
-    for item in data['items']:
-        if not isinstance(item,dict) or set(item)!={'name','phone','address'}:
-            raise core.Problem(400,'invalid_customer_import')
-        name=core.field(item,'name'); phone=normalize_phone(item['phone']); address=item['address']
-        if not isinstance(address,str) or len(address.strip())>250: raise core.Problem(400,'invalid_address')
-        address=address.strip(); master_workspace.contact_policy(db,company,phone,address)
-        key=normalize_name(name)
-        if key in names or (phone and phone in phones): raise core.Problem(409,'customer_import_duplicate')
-        names.add(key)
-        if phone: phones.add(phone)
-        cleaned.append({'name':name,'phone':phone,'address':address,'rep':rep})
-    ids=[core.add_customer(db,company,user,item)['id'] for item in cleaned]
-    core.audit(db,company,user['id'],'customer.batch_imported',company,{'customers':ids,'rep':rep})
-    return {'count':len(ids),'customers':ids}
+    cleaned, errors = validate_import(db, company, role, data)
+    if errors:
+        raise core.Problem(errors[0]['status'], errors[0]['error'])
+    ids = [core.add_customer(db, company, user, item)['id'] for item in cleaned]
+    core.audit(db, company, user['id'], 'customer.batch_imported', company, {'customers': ids, 'rep': data['rep']})
+    return {'count': len(ids), 'customers': ids}

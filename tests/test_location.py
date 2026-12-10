@@ -355,6 +355,6 @@ class LocationTests(TestCase):
         with closing(core.connect(restored)) as db:
             self.assertEqual(point['id'], db.execute('SELECT id FROM location_events').fetchone()[0])
             self.assertEqual(0, db.execute('SELECT COUNT(*) FROM sessions').fetchone()[0])
-        # Current schema is outside the pilot's supported schema 47/48.
-        with self.assertRaisesRegex(ValueError, 'requires a SQLite schema 47 or 48 snapshot'):
+        # The five-table pilot must never accept a snapshot with tracking history.
+        with self.assertRaisesRegex(ValueError, 'Field location data is outside'):
             postgres_migration.preflight(backup)

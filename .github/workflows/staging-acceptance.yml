@@ -54,7 +54,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y postgresql-client-16
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          python -m pip install -r requirements-postgres.txt -r requirements-push.txt playwright
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
           python -m playwright install --with-deps chromium
           echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
       - run: |

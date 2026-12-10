@@ -80,7 +80,7 @@ class OperationalPreflightTests(unittest.TestCase):
         self.assertEqual(len(core.MIGRATIONS), report['source_schema'])
         self.assertFalse(report['postgres_snapshot_schema_supported'])
         from madar import postgres_migration
-        with self.assertRaisesRegex(ValueError, 'schema 47 or 48'):
+        with self.assertRaisesRegex(ValueError, 'Populated tables outside the five-table pilot'):
             postgres_migration.preflight(self.snapshot)
         by_company = {company['company']:company for company in report['companies']}
         a,b = by_company[self.a],by_company[self.b]

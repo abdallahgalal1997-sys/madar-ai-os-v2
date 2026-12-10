@@ -13,6 +13,7 @@ from threading import Event, Thread
 from urllib.parse import urlsplit
 
 from madar import blanca_gateway, cloud_connectivity, company_control, financial_wallets, restricted_views, master_access, master_workspace, sales_batch, sales_documents, commercial, business_intelligence
+from madar import customer_workbook
 from madar import automation, field_center, performance, growth, finance_workspace, __version__, account_ledger, appearance, branding, cash_counts, catalog, chart_accounts, core, customer_profiles, customer_statements, dispatch_overdue, expenses, fieldwork, followups, inventory_counts, inventory_ledger, inventory_valuation, item_reports, location, notifications, operations, posting_periods, print_documents, procurement, purchase_documents, purchase_orders, push_tests, quotations, receivables, reconciliation, reports, sales_margin, sales_returns, stock_custody, stock_reconciliation, stock_dispatch_incidents, storage, supplier_accounts, supplier_returns, teams, today, tracking_report, tracking_route, treasury, trial_balance, visit_intelligence, visit_location, web_push
 
 WEB = Path(__file__).resolve().parents[1] / 'web'
@@ -127,6 +128,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get('Content-Length', '0'))
             limit = branding.MAX_BODY_BYTES if re.fullmatch(r'/api/v1/master/companies/[a-f0-9-]+/branding', path) else 16384
+            if re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/customers/import/workbook', path):
+                limit = customer_workbook.MAX_REQUEST_BYTES
+            elif re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/customers/import(?:/preview)?', path):
+                limit = 256 * 1024
             if not 1 <= size <= limit:
                 raise ValueError()
             data = json.loads(self.rfile.read(size))
@@ -190,7 +195,8 @@ class Handler(BaseHTTPRequestHandler):
                     with storage.read(db):
                         self.read_request(db, path, target.query)
                     return
-                with core.write(db):
+                preview = re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/customers/import/(?:workbook|preview)', path)
+                with (storage.read(db) if preview else core.write(db)):
                     result = self.write_api(db, core.identity(db, self.session()), path, data)
                 self.json(200, result)
         except core.Problem as exc:
@@ -695,12 +701,7 @@ class Handler(BaseHTTPRequestHandler):
             raise core.Problem(404, 'not_found')
         company, action = match.groups()
         role = core.role_for(db, company, user)
-        master_access.guard(db,company,user,role,action,write=True)
-        # A sale/delivery may also post an independent receipt. The sales grant
-        # must not implicitly grant collection permission (including replay).
-        if 'receipt_amount' in data and (action == '/sales-documents/orders' or
-                re.fullmatch(r'/orders/[a-f0-9-]+/deliver', action)):
-            master_access.guard(db,company,user,role,'/customers/receipt/receipts',write=True)
+        master_access.guard_command(db,company,user,role,action,data)
         if action == '/location/devices':
             return location.enroll(db, company, user, role, data)
         device = re.fullmatch(r'/location/devices/([a-f0-9-]{36})/revoke', action)
@@ -764,6 +765,11 @@ class Handler(BaseHTTPRequestHandler):
         stock_schedule = re.fullmatch(r'/stock-transfers/([a-f0-9-]+)/schedule', action)
         stock_dispatch = re.fullmatch(r'/stock-transfers/([a-f0-9-]+)/(receive|recover)', action)
         stock_review = re.fullmatch(r'/stock-transfers/([a-f0-9-]+)/(approve|reject)', action)
+        if action == '/customers/import/workbook':
+            core.require_role(role, 'owner')
+            return customer_workbook.inspect(data)
+        if action == '/customers/import/preview':
+            return customer_profiles.preview_import(db, company, role, data)
         if action == '/customers/import':
             operation = lambda: customer_profiles.import_batch(db,company,user,role,data)
         elif action == '/stock-transfer-settings':
@@ -895,10 +901,13 @@ class Handler(BaseHTTPRequestHandler):
         elif inventory_count:
             core.require_role(role, 'owner', 'accountant')
             operation = lambda: inventory_counts.record(db, company, user, inventory_count[1], data)
-        elif action in ('/financial-wallets', '/financial-wallets/transfers', '/financial-wallets/receipts', '/financial-wallets/handovers'):
-            handler = {'/financial-wallets':financial_wallets.create, '/financial-wallets/transfers':financial_wallets.transfer, '/financial-wallets/receipts':financial_wallets.receive, '/financial-wallets/handovers':financial_wallets.approve_handover}[action]
-            if action.endswith('/receipts'):
-                master_access.guard(db,company,user,role,'/customers/receipt/receipts',write=True)
+        elif action in ('/financial-wallets', '/financial-wallets/transfers', '/financial-wallets/receipts',
+                        '/financial-wallets/handovers', '/financial-wallets/refunds'):
+            handler = {'/financial-wallets':financial_wallets.create,
+                       '/financial-wallets/transfers':financial_wallets.transfer,
+                       '/financial-wallets/receipts':financial_wallets.receive,
+                       '/financial-wallets/handovers':financial_wallets.approve_handover,
+                       '/financial-wallets/refunds':financial_wallets.refund}[action]
             operation = lambda: handler(db,company,user,role,data)
         elif action == '/cash-counts':
             core.require_role(role, 'owner', 'accountant')

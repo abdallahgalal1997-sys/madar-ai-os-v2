@@ -91,3 +91,24 @@ def guard(db,company,user,role,action,write=False):
     if m and not e['modules'][m]: raise core.Problem(403,'module_disabled')
     if write and e['read'] is not None: raise core.Problem(403,'profile_write_denied')
     if write and e['write'] is not None and write_group(action) not in e['write']: raise core.Problem(403,'profile_write_denied')
+
+
+def required_write_groups(action, data):
+    """All groups required by a command, including transactional side effects."""
+    groups = {write_group(action)}
+    if action in ('/financial-wallets/receipts', '/financial-wallets/refunds') or (
+        'receipt_amount' in data and (action == '/sales-documents/orders' or
+        re.fullmatch(r'/orders/[a-f0-9-]+/deliver', action))
+    ):
+        groups.add('collections')
+    return groups
+
+
+def guard_command(db, company, user, role, action, data):
+    e = effective(db, company, user, role)
+    m = module_for(action)
+    if m and not e['modules'][m]:
+        raise core.Problem(403, 'module_disabled')
+    if e['read'] is not None or (e['write'] is not None and
+            not required_write_groups(action, data).issubset(e['write'])):
+        raise core.Problem(403, 'profile_write_denied')

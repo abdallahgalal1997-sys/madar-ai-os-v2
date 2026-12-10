@@ -1120,9 +1120,18 @@ function financialWalletsPanel(path,data,refresh) {
     const kinds={cash:'خزينة',bank:'حساب بنكي',wallet:'محفظة إلكترونية'};
     const actions=[];
     const post=(route,body)=>refresh(route,body,'تم الحفظ',true);
+    const walletRefundForm=wallet=>form([
+      label('العميل',select('customer',data.customers.map(c=>[c.id,c.name]))),
+      ...(wallet?[]:[label('حساب الصرف',select('wallet',choices))]),
+      label('المبلغ بالجنيه',amount('amount')),
+      label('سبب الرد',input('reason','text',{maxLength:250}))
+    ],'رد رصيد للعميل',fields=>post('/financial-wallets/refunds',{
+      ...fields,wallet:wallet||fields.wallet,amount:cents(fields.amount)
+    }));
     if(canFinance&&data.role==='owner')actions.push(panel('إضافة حساب مالي',form([label('اسم الحساب',input('name','text',{maxLength:80})),label('النوع',select('kind',Object.entries(kinds)))],'إضافة حساب',f=>post('/financial-wallets',f))));
     if(canFinance&&choices.length>1)actions.push(panel('تحويل بين الحسابات',form([label('من',select('source',choices)),label('إلى',select('destination',choices,choices[1][0])),label('المبلغ بالجنيه',amount('amount')),label('السبب',input('reason','text',{maxLength:250}))],'تأكيد التحويل',f=>post('/financial-wallets/transfers',{...f,amount:cents(f.amount)}))));
     if(canFinance&&canCollect&&data.customers.length)actions.push(panel('تحصيل إلى حساب محدد',form([label('العميل',select('customer',data.customers.map(c=>[c.id,c.name]))),label('حساب الاستلام',select('wallet',choices)),label('المبلغ بالجنيه',amount('amount'))],'تسجيل التحصيل',f=>post('/financial-wallets/receipts',{...f,amount:cents(f.amount)}))));
+    if(canFinance&&canCollect&&data.customers.length)actions.push(panel('رد رصيد من حساب محدد',walletRefundForm()));
     const pending=data.treasury.handovers.filter(h=>h.status==='pending');
     if(canFinance&&pending.length)actions.push(panel('اعتماد تسليم عهدة إلى حساب',form([label('التسليم',select('handover',pending.map(h=>[h.id,h.email+' · '+fmt(h.amount)]))),label('حساب الاستلام',select('wallet',choices))],'اعتماد الاستلام',f=>post('/financial-wallets/handovers',f))));
     function openWallet(w,initial='overview'){
@@ -1135,6 +1144,7 @@ function financialWalletsPanel(path,data,refresh) {
         }]];
       if(canFinance&&other.length)views.push(['transfer','تحويل صادر','arrow',area=>area.append(form([label('إلى حساب',select('destination',other)),label('المبلغ بالجنيه',amount('amount')),label('سبب التحويل',input('reason','text',{maxLength:250}))],'تأكيد التحويل',f=>post('/financial-wallets/transfers',{source:w.id,...f,amount:cents(f.amount)})))]);
       if(canFinance&&canCollect&&data.customers.length)views.push(['receipt','تحصيل عميل','bag',area=>area.append(form([label('العميل',select('customer',data.customers.map(c=>[c.id,c.name]))),label('المبلغ بالجنيه',amount('amount'))],'تسجيل التحصيل',f=>post('/financial-wallets/receipts',{wallet:w.id,...f,amount:cents(f.amount)})))]);
+      if(canFinance&&canCollect&&data.customers.length)views.push(['refund','رد رصيد للعميل','wallet',area=>area.append(walletRefundForm(w.id))]);
       if(canFinance&&pending.length)views.push(['handover','استلام عهدة','check',area=>area.append(form([label('التسليم',select('handover',pending.map(h=>[h.id,h.email+' · '+fmt(h.amount)])))],'اعتماد الاستلام',f=>post('/financial-wallets/handovers',{wallet:w.id,...f})))]);
       entity.open(w,[['الرصيد الحالي',fmt(w.balance)],['النوع',kinds[w.kind]]],views,initial);
     }
@@ -2701,12 +2711,85 @@ function receivablesPanel(path, role, accounts, refresh, members, config, access
   const create=role==='owner'?el('details',{className:'crm-create'},el('summary',{},uiIcon('plus'),'إضافة عميل'),form([label('اسم العميل',input('name')),label('رقم الهاتف',input('phone','tel',{required:required.includes('phone'),maxLength:40})),label('العنوان',input('address','text',{required:required.includes('address'),maxLength:250})),label('المندوب',select('rep',[['','بدون تعيين'],...members.filter(m=>m.role==='rep').map(m=>[m.id,m.email])]))],'حفظ العميل',fields=>refresh('/customers',fields,'تم تسجيل العميل.'))):'';
   const importBox=role==='owner'?(()=>{
     const text=el('textarea',{rows:4,placeholder:'اسم العميل\tالهاتف\tالعنوان',maxLength:8000});
+    const file=input('workbook','file',{accept:'.xlsx',required:false});
+    const workbookOptions=el('div',{className:'toolbar'});
     const rep=select('import_rep',[['','بدون تعيين'],...members.filter(m=>m.role==='rep').map(m=>[m.id,m.email])]);
-    const preview=el('div',{}),msg=el('small',{className:'stock-hint'});let items=[];
-    const submit=el('button',{type:'button',disabled:true,onclick:async()=>{submit.disabled=true;try{await refresh('/customers/import',{items,rep:rep.value||null},'تم استيراد العملاء.',true);}catch(e){msg.textContent=errorMessage(e);submit.disabled=false;}}},'اعتماد الاستيراد');
-    const invalidate=()=>{items=[];preview.replaceChildren();submit.disabled=true;msg.textContent=''};text.oninput=invalidate;
-    const prepare=el('button',{type:'button',className:'secondary',onclick:()=>{invalidate();const rows=text.value.replace(/\r/g,'').split('\n').filter(x=>x.trim());const data=rows.map(x=>x.split('\t').map(c=>c.trim()));if(!data.length||data.length>20||data.some(x=>x.length!==3||!x[0])){msg.textContent=errors.invalid_customer_import;return;}items=data.map(([name,phone,address])=>({name,phone,address}));preview.replaceChildren(stockResponsiveTable(['الاسم','الهاتف','العنوان'],items.map(x=>[x.name,x.phone||'—',x.address||'—']),'معاينة العملاء'));msg.textContent=items.length+' عميل — سيتم رفض الدفعة بالكامل عند وجود بيانات غير صالحة أو مكررة.';submit.disabled=false;}},'معاينة قبل الحفظ');
-    return el('details',{className:'crm-create'},el('summary',{},'استيراد عملاء من Excel'),el('p',{className:'stock-hint'},'انسخ حتى 20 صفًا من Excel دون رؤوس الأعمدة: الاسم، الهاتف، العنوان. اختر مندوبًا واحدًا للدفعة.'),label('البيانات المنسوخة',text),label('المندوب',rep),el('div',{className:'toolbar'},prepare,submit),msg,preview);
+    const preview=el('div',{}),msg=el('small',{className:'stock-hint',role:'status'});
+    let items=[],parsed=null,columnInputs=[],change=0;
+    const submit=el('button',{type:'button',disabled:true,onclick:async()=>{
+      const revision=change;
+      submit.disabled=true;
+      try{await refresh('/customers/import',{items,rep:rep.value||null},'تم استيراد العملاء.',true);}
+      catch(e){if(revision===change){msg.textContent=errorMessage(e);submit.disabled=false;}}
+    }},'اعتماد الاستيراد');
+    const invalidate=()=>{change++;items=[];preview.replaceChildren();submit.disabled=true;msg.textContent='';};
+    const loadWorkbook=async(sheet,keepSheet=false)=>{
+      invalidate();
+      if(!keepSheet) workbookOptions.replaceChildren();
+      parsed=null;
+      const revision=change;
+      const chosen=file.files[0];
+      if(!chosen)return;
+      if(chosen.size>512*1024){msg.textContent='الحد الأقصى لملف Excel هو 512 كيلوبايت.';return;}
+      const reader=new FileReader();
+      try{
+        const base64=await new Promise((resolve,reject)=>{
+          reader.onload=()=>resolve(String(reader.result).split(',',2)[1]);
+          reader.onerror=()=>reject(reader.error);
+          reader.readAsDataURL(chosen);
+        });
+        const data=await api(path+'/customers/import/workbook',{file:base64,sheet});
+        if(revision!==change)return;
+        parsed=data;
+        const worksheets=select('import_sheet',data.sheets.map((name,index)=>[String(index),name]),String(sheet));
+        worksheets.onchange=()=>loadWorkbook(Number(worksheets.value),true);
+        const headers=data.headers.map((name,index)=>[String(index),name||('عمود '+(index+1))]);
+        columnInputs=['name','phone','address'].map((field,index)=>{
+          const values=index?[['','بدون عمود'],...headers]:headers;
+          const control=select('column_'+field,values,values[0][0]);
+          control.onchange=invalidate;
+          return control;
+        });
+        workbookOptions.replaceChildren(label('ورقة العمل',worksheets),...['الاسم','الهاتف','العنوان'].map((name,index)=>label(name,columnInputs[index])));
+        msg.textContent='اختار الأعمدة المطابقة ثم اعرض المعاينة.';
+      }catch(e){if(revision===change)msg.textContent=errorMessage(e);}
+    };
+    text.oninput=invalidate;
+    rep.onchange=invalidate;
+    file.onchange=()=>loadWorkbook(0);
+    const prepare=el('button',{type:'button',className:'secondary',onclick:async()=>{
+      invalidate();
+      const revision=change;
+      let candidates, rowNumbers;
+      if(file.files[0]){
+        if(!parsed){msg.textContent='اقرأ ملف Excel قبل المعاينة.';return;}
+        const columns=columnInputs.map(control=>control.value);
+        const mapped=columns.filter(value=>value!=='');
+        if(new Set(mapped).size!==mapped.length){msg.textContent='اختار عمودًا مختلفًا لكل حقل.';return;}
+        candidates=parsed.rows.map(row=>Object.fromEntries(['name','phone','address'].map((field,index)=>
+          [field,columns[index]===''?'':row.cells[Number(columns[index])]])));
+        rowNumbers=parsed.rows.map(row=>row.row);
+      }else{
+        const rows=text.value.replace(/\r/g,'').split('\n').filter(x=>x.trim());
+        const data=rows.map(x=>x.split('\t').map(c=>c.trim()));
+        if(!data.length||data.length>20||data.some(x=>x.length!==3||!x[0])){msg.textContent=errors.invalid_customer_import;return;}
+        candidates=data.map(([name,phone,address])=>({name,phone,address}));
+        rowNumbers=candidates.map((_,index)=>index+1);
+      }
+      try{
+        const report=await api(path+'/customers/import/preview',{items:candidates,rep:rep.value||null});
+        if(revision!==change)return;
+        const issues=new Map(report.errors.map(({index,error})=>[index,errors[error]||errors.invalid_customer_import]));
+        preview.replaceChildren(stockResponsiveTable(['الصف','الاسم','الهاتف','العنوان','التحقق'],candidates.map((row,index)=>
+          [rowNumbers[index],row.name||'—',row.phone||'—',row.address||'—',issues.get(index)||'صالح']),'معاينة العملاء'));
+        msg.textContent=report.valid_count+' من '+report.count+' صالح للاستيراد.';
+        if(!report.errors.length){items=candidates;submit.disabled=false;}
+      }catch(e){if(revision===change)msg.textContent=errorMessage(e);}
+    }},'معاينة قبل الحفظ');
+    return el('details',{className:'crm-create'},el('summary',{},'استيراد عملاء من Excel'),
+      label('ملف Excel',file),workbookOptions,
+      el('p',{className:'stock-hint'},'يمكنك لصق 20 صفًا دون رؤوس الأعمدة بترتيب الاسم والهاتف والعنوان.'),
+      label('البيانات المنسوخة',text),label('المندوب',rep),el('div',{className:'toolbar'},prepare,submit),msg,preview);
   })():'';
   function render(data){
     const summary=data.summary;

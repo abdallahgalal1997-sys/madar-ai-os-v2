@@ -15,7 +15,8 @@ from pathlib import Path
 from madar import operations, storage
 
 
-SUPPORTED_SQLITE_VERSIONS = (47, 48, 57)
+SUPPORTED_SQLITE_VERSIONS = (47, 48)
+SCOPED_SQLITE_VERSIONS = (*SUPPORTED_SQLITE_VERSIONS, 57)
 FIELD_LOCATION_TABLES = (
     'location_policies', 'location_devices', 'tracking_sessions', 'location_events', 'customer_tracking_sites',
 )
@@ -72,6 +73,8 @@ def open_snapshot(path, tables=TABLES, *, supported_versions=SUPPORTED_SQLITE_VE
         version = operations.verify_connection(db)
         if version not in supported_versions:
             if supported_versions == SUPPORTED_SQLITE_VERSIONS:
+                raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')
+            if supported_versions == SCOPED_SQLITE_VERSIONS:
                 raise ValueError('This pilot requires a SQLite schema 47, 48 or 57 snapshot.')
             raise ValueError('Unsupported SQLite schema for this read-only audit.')
         for table in tables:
@@ -172,7 +175,7 @@ def manifest(db, *, postgres=False, tables=TABLES):
 
 
 def preflight(source):
-    with open_snapshot(source) as db:
+    with open_snapshot(source,supported_versions=SCOPED_SQLITE_VERSIONS) as db:
         require_basic_scope(db)
         return {'status':'dry_run','source_schema':storage.schema_version(db),**manifest(db)}
 
@@ -251,7 +254,7 @@ def import_tables(original, dsn, schema, *, tables, target_version, verify=None,
 
 
 def import_snapshot(source, dsn, schema):
-    with open_snapshot(source) as original:
+    with open_snapshot(source,supported_versions=SCOPED_SQLITE_VERSIONS) as original:
         require_basic_scope(original)
         return import_tables(original,dsn,schema,tables=TABLES,target_version=POSTGRES_VERSION)
 

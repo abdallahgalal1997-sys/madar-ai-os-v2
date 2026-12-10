@@ -63,6 +63,29 @@ def receive(db,company,user,role,data):
     return result | {'wallet':wallet}
 
 
+def refund(db, company, user, role, data):
+    """Fund the existing customer refund from a selected wallet atomically."""
+    core.require_role(role, 'owner', 'accountant')
+    if set(data) != {'customer', 'wallet', 'amount', 'reason'}:
+        raise core.Problem(400, 'invalid_wallet_fields')
+    customer = core.field(data, 'customer')
+    wallet = core.field(data, 'wallet')
+    amount, reason = treasury.refund_details({'amount': data['amount'], 'reason': data['reason']})
+    core.permitted_customer(db, company, user, role, customer)
+    current = {w['id']: w['balance'] for w in balances(db, company)}
+    if wallet not in current:
+        raise core.Problem(404, 'wallet_not_found')
+    if amount > current[wallet]:
+        raise core.Problem(409, 'wallet_insufficient_balance')
+    allocation = None
+    if wallet != MAIN:
+        allocation = allocate(db, company, user, wallet, MAIN, amount, 'تمويل رد رصيد عميل')['id']
+    result = treasury.refund_customer(db, company, user, customer, {'amount': amount, 'reason': reason})
+    core.audit(db, company, user['id'], 'wallet.customer_refund', result['id'],
+               {'customer': customer, 'wallet': wallet, 'amount': amount, 'allocation': allocation})
+    return result | {'wallet': wallet}
+
+
 def guard_cash_credit(db,company,amount):
     # Keep the legacy CASH account, but don't allow its default bucket to spend
     # money allocated to another wallet. No behaviour change before allocation.

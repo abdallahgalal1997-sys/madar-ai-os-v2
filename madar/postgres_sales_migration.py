@@ -841,7 +841,7 @@ def preflight(source, *, fresh_sessions=False, include_returns=False, include_re
     version = _selected_version(include_returns,include_refunds,include_custody,include_expenses,include_purchases,
                                 include_supplier_payments,include_supplier_returns,include_supplier_refunds,include_purchase_orders,include_inventory_counts,include_cash_periods,include_stock_custody,include_stock_dispatch,include_custody_sales,include_finance_reports,include_product_catalog,include_company_branding,include_workflow,include_sales_teams,include_customer_contacts,include_followups,include_visit_location,include_quotations,include_notification_reads,include_appearance_preferences,include_push_history)
     tables = tables_for_version(version)
-    with migration.open_snapshot(source,tables) as before:
+    with migration.open_snapshot(source,tables,supported_versions=migration.SCOPED_SQLITE_VERSIONS) as before:
         migration.require_no_unmapped_location(before)
         expected = source_metrics(before,fresh_sessions=fresh_sessions,include_returns=include_returns,include_refunds=include_refunds,
                                   include_custody=include_custody,include_expenses=include_expenses,include_purchases=include_purchases,include_supplier_payments=include_supplier_payments,include_supplier_returns=include_supplier_returns,include_supplier_refunds=include_supplier_refunds,
@@ -856,7 +856,7 @@ def apply_snapshot(source, dsn, schema, *, fresh_sessions=False, include_returns
     version = _selected_version(include_returns,include_refunds,include_custody,include_expenses,include_purchases,
                                 include_supplier_payments,include_supplier_returns,include_supplier_refunds,include_purchase_orders,include_inventory_counts,include_cash_periods,include_stock_custody,include_stock_dispatch,include_custody_sales,include_finance_reports,include_product_catalog,include_company_branding,include_workflow,include_sales_teams,include_customer_contacts,include_followups,include_visit_location,include_quotations,include_notification_reads,include_appearance_preferences,include_push_history)
     tables = tables_for_version(version)
-    with migration.open_snapshot(source,tables) as before:
+    with migration.open_snapshot(source,tables,supported_versions=migration.SCOPED_SQLITE_VERSIONS) as before:
         migration.require_no_unmapped_location(before)
         expected = source_metrics(before,fresh_sessions=fresh_sessions,include_returns=include_returns,include_refunds=include_refunds,
                                   include_custody=include_custody,include_expenses=include_expenses,include_purchases=include_purchases,include_supplier_payments=include_supplier_payments,include_supplier_returns=include_supplier_returns,include_supplier_refunds=include_supplier_refunds,

@@ -8,8 +8,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends tzdata \
     && install -d -m 0700 -o madar -g madar /var/lib/madar /var/lib/madar-backups \
     && install -m 0600 -o madar -g madar /dev/null /var/lib/madar/.initialized \
     && install -m 0600 -o madar -g madar /dev/null /var/lib/madar-backups/.initialized
-COPY requirements-push.txt ./requirements-push.txt
-RUN python -m pip install --no-cache-dir -r requirements-push.txt
+COPY requirements-push.txt requirements-excel.txt ./
+RUN python -m pip install --no-cache-dir -r requirements-push.txt -r requirements-excel.txt
 COPY madar/ ./madar/
 COPY web/ ./web/
 USER 10001:10001
