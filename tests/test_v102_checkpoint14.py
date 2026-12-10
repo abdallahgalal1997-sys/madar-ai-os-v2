@@ -26,8 +26,16 @@ class Fixture:
         self.assertEqual(22700,order['total'])
         self.company = company.split('/')[-1]
         with closing(storage.connect(f.database)) as db, storage.write(db):
+            actor = db.execute("SELECT user_id FROM members WHERE company=? AND role='owner'",(self.company,)).fetchone()[0]
             db.execute('INSERT INTO financial_wallets VALUES (?,?,?,?)',(self.company,'wallet-1','synthetic-wallet-name','wallet'))
             db.execute('INSERT INTO field_target_defaults VALUES (?,?,?)',(self.company,'2026-12-07',40))
+            db.execute("INSERT INTO location_policies VALUES (?,1,'{}')",(self.company,))
+            db.execute("INSERT INTO location_devices VALUES (?,'device-1',?,'synthetic-credential-hash',NULL)",
+                       (self.company,actor))
+            db.execute("INSERT INTO tracking_sessions VALUES (?,'session-1',?,'device-1',1,100,200,NULL)",
+                       (self.company,actor))
+            db.execute("""INSERT INTO location_events(company,id,session,captured_at,received_at,kind)
+                          VALUES (?,'event-1','session-1',150,151,'gps_disabled')""",(self.company,))
         self.path = Path(f.temp.name)/'cutover57.sqlite3'
         operations.snapshot(f.database,self.path)
 
@@ -46,6 +54,9 @@ class CurrentSnapshotTests(Fixture,unittest.TestCase):
         for name in ('commercial_products','quotations','sales_documents','sales_document_lines','financial_wallets','field_target_defaults'):
             self.assertGreater(report['tables'][name]['rows'],0,name)
         self.assertNotIn('synthetic-wallet-name',str(report))
+        self.assertNotIn('synthetic-credential-hash',str(report))
+        self.assertEqual(1,report['tables']['location_devices']['rows'])
+        self.assertEqual(1,report['tables']['location_events']['rows'])
         self.assertNotIn('sessions',report['tables'])
         self.assertEqual(before,hashlib.sha256(self.path.read_bytes()).hexdigest())
         self.assertIn('endpoint',report['credential_columns_omitted']['web_push_subscriptions'])
@@ -117,5 +128,9 @@ class CurrentSnapshotPostgresTests(Fixture,unittest.TestCase):
             self.assertEqual([],workspace(db,self.company,rep='another-representative'))
             self.assertEqual([],workspace(db,'another-company',rep=None))
             self.assertEqual(0,pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
+            self.assertEqual({'credential_hash':'archived:device-1','revoked_at':0},
+                             pg.one(db,'SELECT credential_hash,revoked_at FROM location_devices'))
+            self.assertEqual(151,pg.one(db,'SELECT ended_at FROM tracking_sessions')['ended_at'])
+            self.assertEqual(150,pg.one(db,'SELECT captured_at FROM location_events')['captured_at'])
             self.assertEqual(94,len(result['import']['tables']))
 

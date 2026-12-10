@@ -20,8 +20,17 @@ LEGACY = tuple(replace(t, columns=(*t.columns, 'commercial_total'),
                if t.name == 'quotations' else t for t in sales.tables_for_version(29))
 EXTRA = (
     T('location_policies', ('company','version','settings'), ('company','version'), integers=('version',)),
-    T('location_devices', ('company','id','rep','credential_hash','revoked_at'), ('company','id'), integers=('revoked_at',), nullable=('revoked_at',)),
-    T('tracking_sessions', ('company','id','rep','device','policy_version','started_at','expires_at','ended_at'), ('company','id'), integers=('policy_version','started_at','expires_at','ended_at'), nullable=('ended_at',)),
+    T('location_devices', ('company','id','rep','credential_hash','revoked_at'), ('company','id'),
+      integers=('revoked_at',),
+      source_projection=('company','id','rep',"'archived:' || id",'COALESCE(revoked_at,0)')),
+    T('tracking_sessions', ('company','id','rep','device','policy_version','started_at','expires_at','ended_at'),
+      ('company','id'), integers=('policy_version','started_at','expires_at','ended_at'),
+      source_projection=('company','id','rep','device','policy_version','started_at','expires_at',
+                         """COALESCE(ended_at, MAX(started_at, MIN(expires_at, COALESCE(
+                             (SELECT MAX(MIN(e.captured_at,tracking_sessions.expires_at-1))+1
+                              FROM location_events e
+                              WHERE e.company=tracking_sessions.company AND e.session=tracking_sessions.id),
+                             started_at))))""")),
     T('location_events', ('company','id','session','captured_at','received_at','elapsed_ms','kind','latitude','longitude','accuracy','mock'), ('company','id'), integers=('captured_at','received_at','elapsed_ms','mock'), reals=('latitude','longitude','accuracy'), nullable=('elapsed_ms','latitude','longitude','accuracy','mock')),
     T('customer_tracking_sites', ('company','customer','id','version','label','latitude','longitude','active','actor','changed_at','reason'), ('company','customer','id','version'), integers=('version','active','changed_at'), reals=('latitude','longitude')),
     T('commercial_products', ('company','product','pack_size','wholesale_price','retail_price','revision'), ('company','product'), integers=('pack_size','wholesale_price','retail_price','revision'), nullable=('wholesale_price','retail_price')),
@@ -68,7 +77,8 @@ def report_open(db):
             'fresh_login_required':True,'excluded_sessions':db.execute('SELECT count(*) FROM sessions').fetchone()[0],
             'credential_columns_omitted':{t.name:[c for c in t.source_columns if c not in t.sqlite_columns]
                                           for t in TABLES if t.source_columns},
-            'location_device_credentials':'synthetic rehearsal only; production rotation policy unresolved',
+            'location_device_credentials':'archived markers only; re-register devices and open new tracking sessions',
+            'location_tracking_sessions':'existing end times preserved; open sessions closed from their last retained event',
             **result}
 
 
