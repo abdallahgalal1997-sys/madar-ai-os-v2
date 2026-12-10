@@ -15,7 +15,7 @@ from pathlib import Path
 from madar import operations, storage
 
 
-SUPPORTED_SQLITE_VERSIONS = (47, 48)
+SUPPORTED_SQLITE_VERSIONS = (47, 48, 57)
 FIELD_LOCATION_TABLES = (
     'location_policies', 'location_devices', 'tracking_sessions', 'location_events', 'customer_tracking_sites',
 )
@@ -68,14 +68,23 @@ def open_snapshot(path, tables=TABLES, *, supported_versions=SUPPORTED_SQLITE_VE
     with closing(storage.open_readonly(path)) as db, storage.read(db):
         if storage.one(db, 'PRAGMA journal_mode')[0] != 'delete':
             raise ValueError('Create the source snapshot with madar.operations backup.')
-        if operations.verify_connection(db) not in supported_versions:
+        version = operations.verify_connection(db)
+        if version not in supported_versions:
             if supported_versions == SUPPORTED_SQLITE_VERSIONS:
-                raise ValueError('This pilot requires a SQLite schema 47 or 48 snapshot.')
+                raise ValueError('This pilot requires a SQLite schema 47, 48 or 57 snapshot.')
             raise ValueError('Unsupported SQLite schema for this read-only audit.')
         for table in tables:
             columns = list(db.execute(f'PRAGMA table_info({table.name})'))
+            actual_columns = tuple(row[1] for row in columns)
+            expected_columns = table.source_columns or table.sqlite_columns
+            if (version == 57 and table.name == 'quotations'
+                    and 'commercial_total' not in expected_columns
+                    and actual_columns == (*expected_columns, 'commercial_total')):
+                if storage.one(db, 'SELECT 1 FROM quotations WHERE commercial_total IS NOT NULL LIMIT 1'):
+                    raise ValueError('Commercial quotation totals require the current snapshot migration.')
+                actual_columns = actual_columns[:-1]
             keys = sorted((row[5],row[1]) for row in columns if row[5])
-            if (tuple(row[1] for row in columns) != (table.source_columns or table.sqlite_columns)
+            if (actual_columns != expected_columns
                     or tuple(name for _, name in keys) != table.key):
                 raise ValueError(f'Unexpected columns or primary key in {table.name}.')
         yield db
@@ -163,7 +172,7 @@ def manifest(db, *, postgres=False, tables=TABLES):
 
 def preflight(source):
     with open_snapshot(source) as db:
-        require_no_unmapped_location(db)
+        require_basic_scope(db)
         return {'status':'dry_run','source_schema':storage.schema_version(db),**manifest(db)}
 
 
@@ -171,6 +180,19 @@ def require_no_unmapped_location(db):
     if storage.schema_version(db) >= 48 and any(
             storage.one(db, 'SELECT 1 FROM ' + table + ' LIMIT 1') for table in FIELD_LOCATION_TABLES):
         raise ValueError('Field location data is outside the PostgreSQL import pilot scope.')
+
+
+def require_basic_scope(db):
+    require_no_unmapped_location(db)
+    if storage.schema_version(db) == 57:
+        covered = {table.name for table in TABLES}
+        for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
+            name = row[0]
+            if name in covered or name.startswith('sqlite_'):
+                continue
+            identifier = '"' + name.replace('"', '""') + '"'
+            if storage.one(db, f'SELECT 1 FROM {identifier} LIMIT 1'):
+                raise ValueError('Populated tables outside the five-table pilot require the current snapshot migration.')
 
 
 def import_tables(original, dsn, schema, *, tables, target_version, verify=None, max_target_version=None,
@@ -227,6 +249,7 @@ def import_tables(original, dsn, schema, *, tables, target_version, verify=None,
 
 def import_snapshot(source, dsn, schema):
     with open_snapshot(source) as original:
+        require_basic_scope(original)
         return import_tables(original,dsn,schema,tables=TABLES,target_version=POSTGRES_VERSION)
 
 

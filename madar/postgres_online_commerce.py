@@ -66,7 +66,9 @@ def catalog(dsn,schema,company):
         result=[]
         for row in products:
             position=tx._position(db,company,row['product'])
-            result.append(online.public_item(row,position['main_stock']-position['main_reserved']))
+            # PostgreSQL SUM(bigint) returns numeric, but stock quantities are whole units.
+            available = int(position['main_stock'] - position['main_reserved'])
+            result.append(online.public_item(row, available))
         return result
 
 

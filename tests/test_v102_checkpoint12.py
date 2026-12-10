@@ -78,8 +78,25 @@ class LatestSchemaPostgresRecovery(unittest.TestCase):
                     'policies': '''SELECT tablename, policyname, permissive, roles, cmd, qual, with_check
                         FROM pg_policies WHERE schemaname=%s ORDER BY 1,2''',
                     'indexes': '''SELECT tablename,indexname,indexdef FROM pg_indexes WHERE schemaname=%s ORDER BY 1,2''',
-                    'acl': '''SELECT c.relname,c.relacl::text,c.relforcerowsecurity FROM pg_class c
-                        JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname=%s ORDER BY 1''',
+                    'relation_security': '''SELECT c.relname, c.relforcerowsecurity
+                        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                        WHERE n.nspname=%s ORDER BY 1''',
+                    # pg_dump can omit an explicit ACL that is identical to the default.
+                    # Compare effective grants, including grantors and grant options.
+                    'acl': '''SELECT c.relname, pg_get_userbyid(g.grantor) AS grantor,
+                        CASE WHEN g.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(g.grantee) END AS grantee,
+                        g.privilege_type, g.is_grantable
+                        FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+                        CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl,
+                            acldefault((CASE WHEN c.relkind='S' THEN 's' ELSE 'r' END)::"char", c.relowner))) g
+                        WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','S','f') ORDER BY 1,2,3,4,5''',
+                    'column_acl': '''SELECT c.relname,a.attname,pg_get_userbyid(g.grantor) AS grantor,
+                        CASE WHEN g.grantee=0 THEN 'PUBLIC' ELSE pg_get_userbyid(g.grantee) END AS grantee,
+                        g.privilege_type,g.is_grantable
+                        FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+                        JOIN pg_namespace n ON n.oid=c.relnamespace
+                        CROSS JOIN LATERAL aclexplode(a.attacl) g
+                        WHERE n.nspname=%s AND a.attnum>0 AND NOT a.attisdropped ORDER BY 1,2,3,4,5,6''',
                     'sequences': '''SELECT sequencename,increment_by,last_value FROM pg_sequences WHERE schemaname=%s ORDER BY 1''',
                 }.items():
                     metadata[key] = pg.rows(db, query, schema)

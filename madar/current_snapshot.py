@@ -11,7 +11,7 @@ import os
 import re
 from graphlib import TopologicalSorter, CycleError
 
-from madar import core, postgres_migration as migration, postgres_sales_migration as sales, storage
+from madar import core, postgres_migration as migration, postgres_quotations, postgres_sales_migration as sales, storage
 
 T = migration.Table
 # Preserve the legacy mappings and their rowid/credential transformations.
@@ -59,8 +59,7 @@ def check_coverage(db):
 
 def report_open(db):
     check_coverage(db)
-    if db.execute("SELECT 1 FROM quotations q LEFT JOIN orders o ON o.company=q.company AND o.id=q.order_id WHERE q.status='converted' AND (o.id IS NULL OR o.customer<>q.customer OR o.product<>q.product OR o.qty<>q.qty OR o.total<>coalesce(q.commercial_total,q.qty*q.unit_price)) LIMIT 1").fetchone():
-        raise ValueError('Commercial quotation does not reconcile to its converted order.')
+    postgres_quotations.validate(db, commercial_totals=True)
     result = migration.manifest(db, tables=TABLES)
     # Only metadata and fingerprints are reported, never source row payloads.
     return {'status':'mapped_not_imported','production_approved':False,
@@ -111,6 +110,7 @@ def rehearse(source, dsn, schema, *, synthetic=False):
         def verify(target):
             if pg.one(target,'SELECT count(*) AS n FROM sessions')['n']:
                 raise ValueError('Target sessions must be empty.')
+            postgres_quotations.validate(target, postgres=True, commercial_totals=True)
             return {'mapped_fingerprints_equal':True,'sessions_empty':True}
         result = migration.import_tables(db,dsn,schema,tables=TABLES,target_version=TARGET_VERSION,
                                          verify=verify,allow_mapped_location=True,

@@ -19,13 +19,16 @@ ORDER_MISMATCH = """
 JOIN_ORDER = 'LEFT JOIN orders o ON o.company=q.company AND o.id=q.order_id'
 
 
-def validate(db, *, postgres=False):
-    total = 'q.qty::numeric*q.unit_price' if postgres else 'q.qty*q.unit_price'
+def validate(db, *, postgres=False, commercial_totals=False):
+    base_total = 'q.qty::numeric*q.unit_price' if postgres else 'q.qty*q.unit_price'
+    total = f'COALESCE(q.commercial_total,{base_total})' if commercial_totals else base_total
     mismatch = ORDER_MISMATCH.format(total=total)
     if db.execute(f"""
         SELECT 1 FROM quotations q {JOIN_ORDER}
         WHERE q.status='converted' AND ({mismatch}) LIMIT 1
     """).fetchone():
+        if commercial_totals:
+            raise ValueError('Commercial quotation does not reconcile to its converted order.')
         raise ValueError('A converted quotation differs from its linked order.')
 
 
@@ -46,10 +49,19 @@ def metrics(db, company, *, postgres=False):
 
 
 def read_quotes(db, company, rep, *, customer=None, quote_id=None, limit=None):
-    total = 'q.qty::numeric*q.unit_price'
+    # Migration 033 adds commercial totals. Preserve the response contract on
+    # version-locked legacy pilots while requiring actual column access on 033+.
+    has_commercial_total = db.execute("""
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid=pg_catalog.to_regclass('quotations')
+          AND attname='commercial_total' AND NOT attisdropped
+    """).fetchone()
+    commercial_total = 'q.commercial_total' if has_commercial_total else 'NULL::bigint'
+    total = f'COALESCE({commercial_total},q.qty::numeric*q.unit_price)'
     mismatch = ORDER_MISMATCH.format(total=total)
     rows = list(db.execute(f"""
         SELECT q.id,q.number,q.customer,q.product,q.qty,q.unit_price,{total} AS total,
+               {commercial_total} AS commercial_total,
                q.issued_date,q.valid_until,q.status,q.order_id,c.name AS customer_name,p.name AS product_name,c.rep,
                (q.status='converted' AND ({mismatch})) AS broken_link
         FROM quotations q

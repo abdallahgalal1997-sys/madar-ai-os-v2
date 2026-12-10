@@ -1,17 +1,22 @@
-# MADAR FINAL — authoritative scope
-Read MASTER-FEATURE-REGISTRY.csv and MASTER-FEATURE-REGISTRY.md first. These supersede older scope instructions in archived V1.2 docs. Eight immutable source archives are under sources/. Do not upload secrets or live data; scan before importing into Git. Candidate 44 is the candidate baseline; verify it against the active repository and baseline tests before any merge.
+# MADAR AI OS — V11.1 execution contract
+
+Follow `docs/MASTER-PROTOCOL-V11.1.md` and the owner's complete V11.1 directive.
+C14 is the active source baseline. Candidate 44 is historical. Start by running the
+existing staging acceptance with two independent disposable PostgreSQL clusters.
+Before changes, read the baseline documents and evidence named in the protocol.
+Use the existing master registry, execution trace and live matrix as the shared state.
 
 ## Owner locks
-- Luxe Glass default; Simple Enterprise alternative. Same API, business rules, data, permissions and workflow; design is separate from feature activation.
+- Luxe Glass default; Simple Enterprise, Operations Command and Productivity Workspace are the other approved experiences. Same API, business rules, data, permissions and workflow; design is separate from feature activation.
 - EXCLUDED: Campaign Management and Daily Close. Do not restore or expose these modules. Keep My Day/task list, independent custody settlement, handover, cash counts, financial reconciliation, posting periods and revenue intelligence. Remove any mandatory dependence on day-close only after independent replacements have been tested. Never erase historical records.
 - Preserve every other useful capability and all source knowledge. Configurable modules per tenant, server-enforced dependency graph, RBAC and audit. No dummy buttons, no duplicated engines, no blind TypeScript to Python copy.
 
 ## Execution contract
 1. Verify archive hashes against SOURCE-MANIFEST.csv; read prior evidence in historical/. Work on isolated branch, backup first, no production migrations or deploy without authorization.
 2. Treat each registry ID as a traceable requirement. Add columns baseline implementation, target implementation, test ID, owner policy, migration, status, evidence. Link all legacy actions, historical transfer records and runtime symbols to a registry ID or explicitly mark helper/duplicate/test/historical/excluded. Never equate symbol count with feature count. Add overlooked capabilities to registry.
-3. For every VERIFY_RECOVER row, check existing C44 equivalent; port missing behavior only. For VERIFY_REUSE, verify source and use existing implementation. VERIFY_REFERENCE/ADAPT are references not deployable modules. Resolve conflicts by configurable policies, not separate forks. Test old and new behavior with fixtures. Review POS independence from campaigns, don't label retail POS without evidence.
+3. For every VERIFY_RECOVER row, check the current implementation first; port missing behavior only. For VERIFY_REUSE, verify source and use existing implementation. VERIFY_REFERENCE/ADAPT are references not deployable modules. Resolve conflicts by configurable policies, not separate forks. Test old and new behavior with fixtures. Review POS independence from campaigns, don't label retail POS without evidence.
 4. Fix PostgreSQL runtime/schema parity and migration/backup/restore before production; do not discard production data. Run full regression; explain failures. Separate critical core tests from optional modules but do not claim full scope completion until all accepted rows pass.
-5. Test sales/quotes/discount+bonus/stock/returns/collections/handover/supplier/accounting independently of Daily Close; scope permissions, tenant isolation, idempotency and concurrency. Test both UI modes, mobile/desktop RTL, light/dark, Android offline/GPS and push on real devices. Do not silently restore excluded features through Workflow Studio.
+5. Test sales/quotes/discount+bonus/stock/returns/collections/handover/supplier/accounting independently of Daily Close; scope permissions, tenant isolation, idempotency and concurrency. Test all four UI experiences, mobile/desktop RTL and LTR, light/dark, Android offline/GPS and push on real devices. Do not silently restore excluded features through Workflow Studio.
 6. Release only with source SHA, build reproducibility, migration/rollback, per-ID test evidence and known blockers. If context/credits end, persist STATUS.md and exact next task. Never claim done from source inspection alone.
 
 ## V10.2 addendum

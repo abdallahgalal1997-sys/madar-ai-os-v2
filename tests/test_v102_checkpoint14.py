@@ -98,6 +98,7 @@ class CurrentSnapshotPostgresTests(Fixture,unittest.TestCase):
         preflight()
         from psycopg import sql
         from madar import postgres_storage as pg
+        from madar.postgres_quotations import workspace
         self.seed()
         dsn=os.environ['MADAR_TEST_POSTGRES_DSN'];schema='madar_pilot_c14_'+uuid4().hex
         def cleanup():
@@ -110,6 +111,11 @@ class CurrentSnapshotPostgresTests(Fixture,unittest.TestCase):
         self.assertEqual('already_imported',snapshot.rehearse(self.path,dsn,schema,synthetic=True)['status'])
         with closing(pg.connect(dsn,schema)) as db,pg.read(db):
             self.assertEqual(22700,pg.one(db,'SELECT commercial_total FROM quotations')['commercial_total'])
+            quote, = workspace(db,self.company,rep=None)
+            self.assertEqual((22700,22700,'converted'),
+                             (quote['total'],quote['commercial_total'],quote['status']))
+            self.assertEqual([],workspace(db,self.company,rep='another-representative'))
+            self.assertEqual([],workspace(db,'another-company',rep=None))
             self.assertEqual(0,pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
             self.assertEqual(94,len(result['import']['tables']))
 
