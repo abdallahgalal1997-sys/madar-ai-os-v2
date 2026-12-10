@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
-from madar import core, customer_profiles, postgres_contacts, postgres_branding, postgres_finance_reports, postgres_followups, postgres_location, postgres_notification_reads, postgres_product_catalog, postgres_quotations, postgres_storage as postgres, postgres_teams, postgres_tenant as tenant, postgres_workflow, reports
+from madar import commercial, core, customer_profiles, postgres_contacts, postgres_branding, postgres_finance_reports, postgres_followups, postgres_location, postgres_notification_reads, postgres_product_catalog, postgres_quotations, postgres_storage as postgres, postgres_teams, postgres_tenant as tenant, postgres_workflow, reports
 
 
 def _company_id(value):
@@ -199,6 +199,13 @@ class SalesReadPilot:
             if not enabled:
                 return reference
             actual = postgres_product_catalog.projection(db,company,rep=user['id'] if role == 'rep' else None)
+            if not postgres.one(db, "SELECT to_regclass('commercial_products') IS NOT NULL AS enabled")['enabled']:
+                defaults = commercial.DEFAULT_PRODUCT_SETTINGS
+                for product in actual['products']:
+                    product.update(pack_size=defaults['pack_size'],
+                                   wholesale_price=defaults['wholesale_price'],
+                                   retail_price=defaults['retail_price'],
+                                   commercial_revision=defaults['revision'])
             _match(actual,reference)
             return actual
 

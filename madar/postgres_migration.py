@@ -185,7 +185,9 @@ def require_no_unmapped_location(db):
 def require_basic_scope(db):
     require_no_unmapped_location(db)
     if storage.schema_version(db) == 57:
-        covered = {table.name for table in TABLES}
+        # The global chart is seeded by migrations. Company-specific account
+        # names and journal rows are still rejected as unmapped.
+        covered = {'operating_accounts', *(table.name for table in TABLES)}
         for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"):
             name = row[0]
             if name in covered or name.startswith('sqlite_'):

@@ -15,9 +15,12 @@ def configure(db,company,user,role,data):
     core.audit(db,company,user['id'],'commercial.policy',company,data)
     return policy(db,company)
 
+DEFAULT_PRODUCT_SETTINGS = {'pack_size':1,'wholesale_price':None,'retail_price':None,'revision':0}
+
+
 def product_settings(db,company,product):
     row=core.one(db,'SELECT pack_size,wholesale_price,retail_price,revision FROM commercial_products WHERE company=? AND product=?',company,product)
-    return dict(row) if row else {'pack_size':1,'wholesale_price':None,'retail_price':None,'revision':0}
+    return dict(row) if row else DEFAULT_PRODUCT_SETTINGS.copy()
 
 def configure_product(db,company,user,role,product,data):
     core.require_role(role,'owner')
