@@ -276,7 +276,10 @@ def _record_return_request(db, company, actor, sale, data, *, commercial=False):
     committed = postgres.one(db,"""SELECT COALESCE(SUM(qty),0) AS qty,COALESCE(SUM(amount),0) AS amount FROM sales_returns
                                     WHERE company=%s AND order_id=%s AND status<>'rejected'""",
                              company,sale['id'])
-    amount = sales_returns.proportional_amount(sale['total'],sale['qty'],qty,committed['qty'],committed['amount'],commercial=commercial)
+    # SUM(bigint) is numeric in PostgreSQL. Keep quantity and minor units as
+    # integers for shared rounding and the idempotency response.
+    amount = sales_returns.proportional_amount(
+        sale['total'],sale['qty'],qty,int(committed['qty']),int(committed['amount']),commercial=commercial)
     reference = core.identifier()
     db.execute("""INSERT INTO sales_returns(company,id,order_id,actor,qty,amount,status,created,source_sequence)
                   SELECT %s,%s,%s,%s,%s,%s,'pending',date_trunc('second',clock_timestamp()),
