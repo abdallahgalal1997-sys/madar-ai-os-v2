@@ -1,7 +1,7 @@
 id,scenario,status,evidence_or_gap
-1,Store order appears in MADAR,PARTIAL_LOCAL,C10 HTTP over real disposable PostgreSQL: checkout order visible in owner commerce management. Production gateway and live MADAR events unverified.
+1,Store order appears in MADAR,PARTIAL_LOCAL,C10 HTTP over real disposable PostgreSQL: checkout order appears in owner commerce management on the next focused poll with unsaved product edits preserved. Production gateway and live MADAR events unverified.
 2,Android order appears in web,BLOCKED,Native order write path and production API not complete
-3,Online price change appears in storefront,PARTIAL_LOCAL,PostgreSQL catalog HTTP and online pricing fixtures passed in staging. Publication-to-production storefront latency unverified.
+3,Online price change appears in storefront,PARTIAL_LOCAL,Published staging price appeared in direct Chromium in about 10 seconds. Production storefront latency unverified.
 4,Inventory changes after sale,PARTIAL_LOCAL,C13 commercial and integrated SQLite sale/stock tests pass; live PostgreSQL unverified
 5,Concurrent orders cannot oversell,PARTIAL_LOCAL,C05 concurrent reservations passed in PostgreSQL staging. Public production checkout concurrency unverified.
 6,Field task delivers real phone notification,BLOCKED,Native FCM and physical device evidence absent
@@ -11,6 +11,6 @@ id,scenario,status,evidence_or_gap
 10,Return updates stock accounts commission,PARTIAL_LOCAL,C13 SQLite return and affiliate return calculator tests pass separately; combined PostgreSQL unverified
 11,Permission change reaches all clients,PARTIAL_LOCAL,C13 web and mobile HTTP permission and session tests pass; all live clients unverified
 12,Switch theme without changing operations,PARTIAL_LOCAL,"Direct Chromium on local app: four experiences, five viewports, light/dark and one unsaved draft preservation path. Full production UI/language/role acceptance pending."
-13,Server restart preserves data,BLOCKED,Native independent PostgreSQL restore succeeded on current snapshot and commerce fixture. PostgreSQL-only server restart and production durability remain unverified.
+13,Server restart preserves data,BLOCKED,Native restore and staging PostgreSQL service restart verified with checkout replay and equivalent ledger. PostgreSQL-only application restart and production durability remain unverified.
 14,Reconnect and recover missed events,PARTIAL_LOCAL,C13 local owner state recovery and HTTP tests pass; cross-client replay unverified
 15,Tenant isolation across all clients,PARTIAL_LOCAL,C13 SQLite HTTP tenant isolation and restricted UI tests pass; all live client and PostgreSQL isolation unverified
