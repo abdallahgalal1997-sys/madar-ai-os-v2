@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 from uuid import uuid4
 
-from madar import core, current_snapshot as snapshot, operations, storage, postgres_migration as migration
+from madar import automation, core, current_snapshot as snapshot, financial_wallets, master_access, master_workspace, operations, storage, postgres_migration as migration
 import test_commercial
 
 
@@ -25,10 +25,37 @@ class Fixture:
         order = f.request(company+'/quotations/'+quote['lines'][0]['id']+'/convert',owner,{},uuid4())[0]
         self.assertEqual(22700,order['total'])
         self.company = company.split('/')[-1]
+        self.product = r['product']
+        self.customer = r['customer']
         with closing(storage.connect(f.database)) as db, storage.write(db):
             actor = db.execute("SELECT user_id FROM members WHERE company=? AND role='owner'",(self.company,)).fetchone()[0]
-            db.execute('INSERT INTO financial_wallets VALUES (?,?,?,?)',(self.company,'wallet-1','synthetic-wallet-name','wallet'))
+            owner_user = {'id':actor,'master':0}
+            master_user = core.one(db,'SELECT id,master FROM users WHERE master=1')
+            wallet = financial_wallets.create(db,self.company,owner_user,'owner',
+                                             {'name':'synthetic-wallet-name','kind':'wallet'})['id']
+            rule = {'event':'receipt.posted','assigned_only':False,'due_days':1,
+                    'reason':'collection','note':'Synthetic receipt follow-up'}
+            automation.create(db,self.company,master_user,rule)
+            financial_wallets.receive(db,self.company,owner_user,'owner',
+                                      {'customer':self.customer,'wallet':wallet,'amount':1700})
+            self.assertEqual(1,automation.run(db,self.company,master_user,{'confirm':True})['created'])
+            for studio in (master_workspace, master_access):
+                config = studio.defaults()
+                draft = studio.save(db,self.company,master_user,
+                                    {'expected_version':0,'expected_draft':None,'config':config})['draft']
+                studio.publish(db,self.company,master_user,{'draft_id':draft['id']})
+                studio.save(db,self.company,master_user,
+                            {'expected_version':1,'expected_draft':None,'config':config})
             db.execute('INSERT INTO field_target_defaults VALUES (?,?,?)',(self.company,'2026-12-07',40))
+            db.execute('INSERT INTO field_target_overrides VALUES (?,?,?,?)',(self.company,actor,'2026-12-07',55))
+            db.execute("INSERT INTO field_performance_policies VALUES (?,?,'2026-12-07',50000,12000,12,200,100)",
+                       (self.company,actor))
+            db.execute("INSERT INTO field_territories VALUES (?,'territory-1','Synthetic territory',?)",(self.company,actor))
+            db.execute("""INSERT INTO field_prospects(company,id,rep,name,region,phone,note,status,customer,
+                                                      latitude,longitude,accuracy,location_at)
+                          VALUES (?,'lead-1',?,'Synthetic lead','Synthetic territory','','','converted',?,
+                                  30.25,31.125,8,150)""",(self.company,actor,self.customer))
+            db.execute("INSERT INTO commercial_policies VALUES (?,500,1000)",(self.company,))
             db.execute("INSERT INTO location_policies VALUES (?,1,'{}')",(self.company,))
             db.execute("INSERT INTO location_devices VALUES (?,'device-1',?,'synthetic-credential-hash',NULL)",
                        (self.company,actor))
@@ -36,6 +63,9 @@ class Fixture:
                        (self.company,actor))
             db.execute("""INSERT INTO location_events(company,id,session,captured_at,received_at,kind)
                           VALUES (?,'event-1','session-1',150,151,'gps_disabled')""",(self.company,))
+            db.execute("""INSERT INTO customer_tracking_sites
+                          VALUES (?,?,'site-1',1,'Synthetic site',30.25,31.125,1,?,150,'synthetic')""",
+                       (self.company,self.customer,actor))
         self.path = Path(f.temp.name)/'cutover57.sqlite3'
         operations.snapshot(f.database,self.path)
 
@@ -57,6 +87,8 @@ class CurrentSnapshotTests(Fixture,unittest.TestCase):
         self.assertNotIn('synthetic-credential-hash',str(report))
         self.assertEqual(1,report['tables']['location_devices']['rows'])
         self.assertEqual(1,report['tables']['location_events']['rows'])
+        for table in snapshot.EXTRA:
+            self.assertGreater(report['tables'][table.name]['rows'],0,table.name)
         self.assertNotIn('sessions',report['tables'])
         self.assertEqual(before,hashlib.sha256(self.path.read_bytes()).hexdigest())
         self.assertIn('endpoint',report['credential_columns_omitted']['web_push_subscriptions'])
@@ -108,7 +140,7 @@ class CurrentSnapshotPostgresTests(Fixture,unittest.TestCase):
         from tools.run_staging_acceptance import preflight
         preflight()
         from psycopg import sql
-        from madar import postgres_storage as pg
+        from madar import postgres_recovery, postgres_storage as pg
         from madar.postgres_quotations import workspace
         self.seed()
         dsn=os.environ['MADAR_TEST_POSTGRES_DSN'];schema='madar_pilot_c14_'+uuid4().hex
@@ -120,6 +152,12 @@ class CurrentSnapshotPostgresTests(Fixture,unittest.TestCase):
         result=snapshot.rehearse(self.path,dsn,schema,synthetic=True)
         self.assertEqual('imported',result['status'])
         self.assertEqual('already_imported',snapshot.rehearse(self.path,dsn,schema,synthetic=True)['status'])
+        restore_dsn = os.environ['MADAR_TEST_POSTGRES_RESTORE_DSN']
+        def clean_restore():
+            with closing(pg.connect(restore_dsn,schema)) as db,pg.write(db):
+                db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))
+        self.addCleanup(clean_restore)
+
         with closing(pg.connect(dsn,schema)) as db,pg.read(db):
             self.assertEqual(22700,pg.one(db,'SELECT commercial_total FROM quotations')['commercial_total'])
             quote, = workspace(db,self.company,rep=None)
@@ -133,4 +171,21 @@ class CurrentSnapshotPostgresTests(Fixture,unittest.TestCase):
             self.assertEqual(151,pg.one(db,'SELECT ended_at FROM tracking_sessions')['ended_at'])
             self.assertEqual(150,pg.one(db,'SELECT captured_at FROM location_events')['captured_at'])
             self.assertEqual(94,len(result['import']['tables']))
+            self.assertEqual(21000,int(pg.one(db,"""SELECT SUM(debit-credit) AS balance FROM sales_account_entries
+                                                    WHERE company=%s AND customer=%s""",
+                                             self.company,self.customer)['balance']))
+            self.assertEqual(33,pg.one(db,'SELECT stock FROM products WHERE company=%s AND id=%s',
+                                       self.company,self.product)['stock'])
+            self.assertEqual(1700,pg.one(db,'SELECT amount FROM financial_allocations WHERE company=%s',
+                                         self.company)['amount'])
+            manifest = migration.manifest(db,postgres=True,tables=snapshot.TABLES)
+        with tempfile.TemporaryDirectory() as directory:
+            archive = Path(directory)/'schema57.dump'
+            with closing(pg.connect(dsn,schema)) as db:
+                postgres_recovery._native(db,'pg_dump','--format=custom','--schema='+schema,'--file='+str(archive))
+            with closing(pg.connect(restore_dsn,schema)) as db:
+                postgres_recovery._native(db,'pg_restore','--exit-on-error','--single-transaction',str(archive))
+                with pg.read(db):
+                    self.assertEqual(manifest,migration.manifest(db,postgres=True,tables=snapshot.TABLES))
+                    self.assertEqual(0,pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
 
