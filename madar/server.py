@@ -147,6 +147,9 @@ class Handler(BaseHTTPRequestHandler):
         if method == 'GET' and path == '/healthz':
             self.json(200, {'status':'ok'})
             return
+        if self.server.postgres_runtime is not None:
+            self.postgres_request(method, path, target.query)
+            return
         if method == 'GET' and path == '/push-readyz':
             try:
                 with closing(operations.open_readonly(self.server.database)) as db:
@@ -209,6 +212,35 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             logging.exception('Request failed')
             self.json(500, {'error': 'internal_error'})
+
+    def postgres_request(self, method, path, query):
+        runtime = self.server.postgres_runtime
+        try:
+            if method == 'GET' and path == '/readyz':
+                ready = runtime.ready()
+                self.json(200 if ready else 503, {'status':'ready' if ready else 'unavailable'})
+                return
+            if query:
+                raise core.Problem(400, 'unexpected_query')
+            if method == 'GET':
+                self.json(200, runtime.read(self.session(), path))
+                return
+            data = self.body(path)
+            if path == '/api/v1/login':
+                token = runtime.login(data)
+                self.json(200, {'ok':True}, self.session_cookie(token, 28800))
+            elif path == '/api/v1/logout':
+                runtime.logout(self.session())
+                self.json(200, {'ok':True}, self.session_cookie('', 0))
+            else:
+                self.json(200, runtime.write(self.session(), path, self.headers.get('Idempotency-Key'), data))
+        except core.Problem as exc:
+            self.json(exc.status, {'error':exc.code})
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except (runtime.database_error, ValueError, RuntimeError):
+            logging.warning('Isolated PostgreSQL HTTP operation unavailable')
+            self.json(503, {'error':'postgres_staging_unavailable'})
 
     def blanca_request(self, method, path, query):
         gateway = self.server.blanca_pilot
@@ -1009,6 +1041,8 @@ def configured_origin(value, bind):
 
 class MadarServer(ThreadingHTTPServer):
     def serve_forever(self, poll_interval=0.5):
+        if self.postgres_runtime is not None:
+            return super().serve_forever(poll_interval)
         stop = Event()
         worker = Thread(target=dispatch_overdue.run, args=(self.database, stop),
                         name='madar-dispatch-overdue', daemon=True)
@@ -1020,8 +1054,23 @@ class MadarServer(ThreadingHTTPServer):
             worker.join()
 
 
-def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgres_read_config=None, blanca_pilot=None):
-    cloud_connectivity.require_runtime(os.environ.get('MADAR_ENV', 'development'), pilot=postgres_read_config is not None)
+def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgres_read_config=None,
+                blanca_pilot=None, postgres_staging_schema=None):
+    environment = os.environ.get('MADAR_ENV', 'development')
+    cloud_connectivity.require_runtime(environment, engine=os.environ.get('MADAR_DATABASE_ENGINE', 'sqlite'),
+                                       pilot=postgres_read_config is not None)
+    postgres_runtime = None
+    if postgres_staging_schema is not None:
+        if (environment != 'test' or bind != '127.0.0.1' or public_origin is not None
+                or postgres_read_config is not None or blanca_pilot is not None):
+            raise ValueError('PostgreSQL HTTP staging requires a test-only loopback server without other pilots.')
+        try:
+            from madar.postgres_http import StagingRuntime
+        except ModuleNotFoundError as error:
+            if error.name != 'psycopg':
+                raise
+            raise ValueError('Install the optional PostgreSQL driver for HTTP staging.') from None
+        postgres_runtime = StagingRuntime(postgres_staging_schema)
     if blanca_pilot is not None and (os.environ.get('MADAR_ENV')!='test' or bind!='127.0.0.1' or public_origin is not None):
         raise ValueError('BLANCA pilot is test-only and loopback-only.')
     pilot = None
@@ -1036,9 +1085,11 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
             raise ValueError('Install the optional PostgreSQL driver for the read pilot.') from None
         pilot = SalesReadPilot.load(postgres_read_config)
     origin = configured_origin(public_origin, bind)
-    core.initialize(database)
+    if postgres_runtime is None:
+        core.initialize(database)
     server = MadarServer((bind, port), Handler)
-    server.database = database
+    server.database = database if postgres_runtime is None else None
+    server.postgres_runtime = postgres_runtime
     server.postgres_read_pilot = pilot
     server.blanca_pilot = blanca_pilot
     server.origin = origin or f'http://{bind}:{server.server_port}'
@@ -1055,10 +1106,15 @@ def main():
     parser.add_argument('--create-master', metavar='EMAIL')
     parser.add_argument('--postgres-read-pilot-config', metavar='PRIVATE_JSON',
                         help='Enable the isolated PostgreSQL read pilot on loopback only.')
+    parser.add_argument('--postgres-staging-schema', metavar='SCHEMA',
+                        help='Run the PostgreSQL-only HTTP rehearsal on a disposable C14 schema.')
     args = parser.parse_args()
     if args.create_master:
+        if args.postgres_staging_schema is not None:
+            parser.error('--create-master is unavailable in PostgreSQL HTTP staging.')
         try:
-            cloud_connectivity.require_runtime(os.environ.get('MADAR_ENV', 'development'))
+            cloud_connectivity.require_runtime(os.environ.get('MADAR_ENV', 'development'),
+                                               engine=os.environ.get('MADAR_DATABASE_ENGINE', 'sqlite'))
         except ValueError as error:
             parser.exit(1, str(error) + '\n')
         core.initialize(args.database)
@@ -1072,7 +1128,8 @@ def main():
         return
     try:
         server = make_server(args.database, args.port, bind=args.bind, public_origin=args.public_origin,
-                             postgres_read_config=args.postgres_read_pilot_config)
+                             postgres_read_config=args.postgres_read_pilot_config,
+                             postgres_staging_schema=args.postgres_staging_schema)
     except ValueError as error:
         parser.exit(1, str(error) + '\n')
     with server:

@@ -27,12 +27,12 @@ LOCK_TABLES = (
 def _test_scope(dsn, schema):
     if (os.environ.get('MADAR_ENV') != 'test' or not dsn or
             dsn != os.environ.get('MADAR_TEST_POSTGRES_DSN') or
-            not isinstance(schema, str) or not schema.startswith(('madar_pilot_c04_', 'madar_pilot_c05_', 'madar_pilot_c06_', 'madar_pilot_c07_'))):
-        raise RuntimeError('Checkpoint 04–07 requires an explicitly isolated test database and schema.')
+            not isinstance(schema, str) or not schema.startswith(('madar_pilot_c04_', 'madar_pilot_c05_', 'madar_pilot_c06_', 'madar_pilot_c07_', 'madar_pilot_c14_'))):
+        raise RuntimeError('PostgreSQL transactions require an explicitly isolated test database and schema.')
 
 
 def _lock_runtime(db, schema):
-    version = 35 if schema.startswith('madar_pilot_c07_') else 34 if schema.startswith('madar_pilot_c06_') else 33
+    version = 35 if schema.startswith(('madar_pilot_c07_', 'madar_pilot_c14_')) else 34 if schema.startswith('madar_pilot_c06_') else 33
     if [r['version'] for r in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] != list(range(1,version+1)):
         raise RuntimeError(f'Isolated transaction runtime requires migration {version:03d}.')
     tables = LOCK_TABLES + (('online_offers','online_orders','online_products') if version >= 34 else ())
@@ -41,16 +41,27 @@ def _lock_runtime(db, schema):
     db.execute('LOCK TABLE '+','.join(tables)+' IN SHARE ROW EXCLUSIVE MODE')
 
 
-def _run(dsn, schema, company, actor, key, route, data, operation, *, customer_lookup=None, roles=('owner', 'accountant', 'rep')):
+def effective_access(db, company, actor, role):
+    release = pg.one(db, '''SELECT version,config FROM access_releases
+                            WHERE company=%s ORDER BY version DESC LIMIT 1''',company)
+    if release:
+        release['config'] = json.loads(release['config'])
+    else:
+        release = {'version':0,'config':master_access.defaults()}
+    return master_access.effective_release(release,actor,role)
+
+
+def _run(dsn, schema, company, actor, key, route, data, operation, *, customer_lookup=None,
+         roles=('owner', 'accountant', 'rep'), session_token=None):
     _test_scope(dsn, schema)
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
+        if session_token is not None:
+            # Serialize commands with session revocation and resolve the actor server-side.
+            pg.one(db, 'SELECT 1 FROM sessions WHERE token_hash=%s FOR SHARE', core.digest(session_token))
+            actor = core.identity(db, session_token, backend=pg)['id']
         _lock_runtime(db, schema)
         role = postgres_write._require_member(db, company, actor, *roles)
-        release = pg.one(db, '''SELECT version,config FROM access_releases
-                                WHERE company=%s ORDER BY version DESC LIMIT 1''',company)
-        if release:
-            release['config'] = json.loads(release['config'])
-            master_access.require_command(master_access.effective_release(release,actor,role),route,data)
+        master_access.require_command(effective_access(db,company,actor,role),route,data)
         customer = customer_lookup(db, company) if customer_lookup else core.field(data,'customer')
         record = pg.one(db,'SELECT rep FROM customers WHERE company=%s AND id=%s',company,customer)
         if record is None or (role=='rep' and record['rep']!=actor):
@@ -71,6 +82,12 @@ def receive_customer(dsn, schema, company, actor, key, data):
     if not isinstance(data,dict) or set(data)!={'customer','amount'}:
         raise core.Problem(400,'invalid_receipt_fields')
     return _run(dsn,schema,company,actor,key,'/customers/receipts',data,_receipt)
+
+
+def receive_for_session(dsn, schema, company, customer, key, data, token):
+    core.receipt_amount(data)
+    return _run(dsn,schema,company,None,key,f'/customers/{customer}/receipts',data,_receipt,
+                customer_lookup=lambda db,c:customer,session_token=token)
 
 
 def _receipt(db,company,actor,role,customer,data):
@@ -175,14 +192,15 @@ def _start(db,company,actor,order,fulfillment):
     return 'preparing'
 
 
-def create_order_document(dsn,schema,company,actor,key,data):
-    """Internal staff order; not a public checkout or production HTTP route."""
+def create_order_document(dsn,schema,company,actor,key,data,*,session_token=None):
+    """Internal staff order on an isolated PostgreSQL schema."""
     if not isinstance(data,dict) or set(data)-{'customer','lines','document_discount','receipt_amount','stock_source','expected_delivery_on'}:
         raise core.Problem(400,'invalid_sales_batch')
     if data.get('stock_source','main')!='main':
         raise core.Problem(409,'postgres_write_scope')
     return _run(dsn,schema,company,actor,key,'/sales-documents/orders',data,
-                lambda db,c,a,r,u,d:_sale(db,c,a,r,u,d,lifecycle=True))
+                lambda db,c,a,r,u,d:_sale(db,c,a,r,u,d,lifecycle=True),
+                session_token=session_token)
 
 
 def _document_customer(db,company,document):
