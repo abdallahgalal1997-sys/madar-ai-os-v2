@@ -102,7 +102,7 @@ def required_write_groups(action, data):
     groups = {write_group(action)}
     if action in ('/financial-wallets/receipts', '/financial-wallets/refunds') or (
         'receipt_amount' in data and (action == '/sales-documents/orders' or
-        re.fullmatch(r'/orders/[a-f0-9-]+/deliver', action))
+        re.fullmatch(r'/(?:orders|sales-documents)/[a-f0-9-]+/deliver', action))
     ):
         groups.add('collections')
     return groups

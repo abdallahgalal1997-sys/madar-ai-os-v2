@@ -220,11 +220,11 @@ class Handler(BaseHTTPRequestHandler):
                 ready = runtime.ready()
                 self.json(200 if ready else 503, {'status':'ready' if ready else 'unavailable'})
                 return
+            if method == 'GET':
+                self.json(200, runtime.read(self.session(), path, query))
+                return
             if query:
                 raise core.Problem(400, 'unexpected_query')
-            if method == 'GET':
-                self.json(200, runtime.read(self.session(), path))
-                return
             data = self.body(path)
             if path == '/api/v1/login':
                 token = runtime.login(data)

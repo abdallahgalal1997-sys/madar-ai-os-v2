@@ -68,6 +68,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         rep_records = fixture.records(fixture.approval,fixture.owner_b,self.rep_id)
         other_records = fixture.records(fixture.approval,fixture.owner_b)
         self.rep_customer = rep_records['customer']
+        self.rep_product = rep_records['product']
         self.office_customer = other_records['customer']
         for record in (rep_records,other_records):
             fixture.request(fixture.approval+'/quotations',fixture.owner_b,
@@ -76,6 +77,10 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.legacy_receipt_key = uuid4()
         self.legacy_receipt = fixture.request(self.receipt_path, fixture.owner_a,
                                               {'amount':100},self.legacy_receipt_key)[0]
+        workflow = '/master'+fixture.approval+'/workflow'
+        draft = fixture.request(workflow+'/draft', fixture.master,
+                                {'approval':True,'fulfillment':True,'expected_version':1})[0]
+        fixture.request(workflow+'/publish', fixture.master, {'draft_id':draft['draft']['id']})
         self.sqlite_cookie = fixture.owner_a
         self.transfer_path = Path(fixture.temp.name)/'staff-flow.sqlite3'
         cutover.operations.snapshot(fixture.database,self.transfer_path)
@@ -146,7 +151,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                          [r['id'] for r in self.request(self.company_b+'/customers',rep)[0]])
         self.assertEqual([self.rep_customer],
                          [r['customer'] for r in self.request(self.company_b+'/quotations',rep)[0]])
-        self.request(self.company_a+'/customers/'+self.customer+'/statement?from=2026-12-01',owner,status=400)
+        self.request(self.company_a+'/customers/'+self.customer+'/statement?from=invalid',owner,status=400)
         self.request(self.company_a+'/products',owner,status=404)
         self.request('/logout',owner,data={})
         self.request('/me',owner,status=401)
@@ -185,6 +190,72 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                                            self.company,self.product)['stock'])
         self.request('/logout',owner,data={})
         self.request(receipt_path,owner,data={'amount':2000},key=receipt_key,status=401)
+
+    def test_order_pipeline_and_cairo_statement_period(self):
+        owner = self.login('approval')
+        rep = self.login('rep')
+        accountant = self.login('accountant')
+        outsider = self.login('direct')
+        company = self.company_b.split('/')[-1]
+        doc,_ = self.request(self.company_b+'/sales-documents/orders',rep,key=uuid4(),
+                             data={'customer':self.rep_customer,
+                                   'lines':[{'product':self.rep_product,'qty':2,'expected_unit_price':4750}]})
+        self.assertEqual('waiting',doc['status'])
+        line = doc['lines'][0]['id']
+        path = self.company_b+'/orders/'+line
+        self.request(path+'/approve',rep,data={},key=uuid4(),status=403)
+        self.request(path+'/approve',outsider,data={},key=uuid4(),status=404)
+        self.request(path+'/ship',owner,data={},key=uuid4(),status=409)
+        for action, session, expected in (('approve',accountant,'preparing'),
+                                          ('ready',owner,'ready'),('ship',owner,'shipped')):
+            result,_ = self.request(path+'/'+action,session,data={},key=uuid4())
+            self.assertEqual(expected,result['status'])
+        payload = {'recipient':'Synthetic receiver','receipt_amount':1000}
+        key = uuid4()
+        config = master_access.defaults()
+        config['profiles']['limited'] = {'name':'Sales only','base':'rep','write':['sales']}
+        config['assignments'][self.rep_id] = 'limited'
+
+        def publish(version):
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                              SELECT company,%s,%s,user_id FROM members WHERE company=%s AND role='owner'""",
+                           (version,json.dumps(config),company))
+
+        publish(1)
+        self.request(path+'/deliver',rep,data=payload,key=key,status=403)
+        config['profiles']['limited']['write'].append('collections')
+        publish(2)
+        delivered,_ = self.request(path+'/deliver',rep,data=payload,key=key)
+        self.assertEqual('invoiced',delivered['status'])
+        self.assertEqual(delivered,self.request(path+'/deliver',rep,data=payload,key=key)[0])
+        self.request(path+'/cancel',owner,data={},key=uuid4(),status=409)
+        receipt = delivered['receipt']['id']
+        # Anchor the synthetic postings either side of midnight in Cairo.
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute('UPDATE journal SET posted_at=%s WHERE company=%s AND ref=%s',
+                       ('2026-12-10T21:59:59Z',company,line))
+            db.execute('UPDATE journal SET posted_at=%s WHERE company=%s AND ref=%s',
+                       ('2026-12-10T22:00:00Z',company,receipt))
+            stock = self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                company,self.rep_product)
+            self.assertEqual({'stock':6,'reserved':0},stock)
+        statement_path = self.company_b+'/customers/'+self.rep_customer+'/statement'
+        report,_ = self.request(statement_path+'?from=2026-12-11&to=2026-12-11',rep)
+        self.assertEqual({'from':'2026-12-11','to':'2026-12-11','opening':9500,'undated':0},report['period'])
+        self.assertEqual([receipt],[row['ref'] for row in report['entries']])
+        self.assertEqual(8500,report['balance'])
+        self.request(statement_path+'?from=2026-12-12&to=2026-12-11',rep,status=400)
+        waiting,_ = self.request(self.company_b+'/sales-documents/orders',rep,key=uuid4(),
+                                 data={'customer':self.rep_customer,
+                                       'lines':[{'product':self.rep_product,'qty':1,'expected_unit_price':4750}]})
+        cancellable = self.company_b+'/orders/'+waiting['lines'][0]['id']
+        self.request(cancellable+'/approve',owner,data={},key=uuid4())
+        self.assertEqual('cancelled',self.request(cancellable+'/cancel',owner,data={},key=uuid4())[0]['status'])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            self.assertEqual({'stock':6,'reserved':0},
+                             self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                         company,self.rep_product))
 
     def test_published_access_changes_apply_before_replay(self):
         rep = self.login('rep')

@@ -1,16 +1,19 @@
 from madar import core, reports
 
 
+def period(query):
+    try:
+        fields = reports.query_fields(query, ('from', 'to'))
+        return reports.cairo_period(fields)
+    except (ValueError, OverflowError):
+        raise core.Problem(400, 'invalid_statement_period') from None
+
+
 def read(db, company, user, role, customer_id, query=''):
     if not query:
         return core.customer_statement(db, company, user, role, customer_id)
     customer = core.permitted_customer(db, company, user, role, customer_id)
-    try:
-        fields = reports.query_fields(query, ('from', 'to'))
-        first, last, start, end = reports.cairo_period(fields)
-    except (ValueError, OverflowError):
-        raise core.Problem(400, 'invalid_statement_period') from None
-
+    first, last, start, end = period(query)
     params = dict(company=company,customer=customer_id,start=start,end=end)
     opening = db.execute("""SELECT COALESCE(SUM(CASE WHEN posted_at<:start THEN debit-credit END),0) AS balance,
                                    COUNT(CASE WHEN posted_at IS NULL THEN 1 END) AS undated

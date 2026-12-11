@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
-from madar import commercial, core, customer_profiles, postgres_contacts, postgres_branding, postgres_finance_reports, postgres_followups, postgres_location, postgres_notification_reads, postgres_product_catalog, postgres_quotations, postgres_storage as postgres, postgres_teams, postgres_tenant as tenant, postgres_workflow, reports
+from madar import commercial, core, customer_profiles, postgres_contacts, postgres_branding, postgres_finance_reports, postgres_followups, postgres_location, postgres_notification_reads, postgres_product_catalog, postgres_quotations, postgres_statements, postgres_storage as postgres, postgres_teams, postgres_tenant as tenant, postgres_workflow, reports
 
 
 def _company_id(value):
@@ -132,44 +132,14 @@ class SalesReadPilot:
                                            company, customer)
             _match(actual_customer, reference['customer'])
             period = reference.get('period')
-            if period is None:
-                rows = postgres.rows(db, """
-                    SELECT ref,kind,debit,credit,posted_at,
-                           SUM(debit-credit) OVER (ORDER BY source_sequence ROWS UNBOUNDED PRECEDING) AS balance
-                      FROM sales_account_entries
-                     WHERE company=%s AND customer=%s ORDER BY source_sequence
-                """, company, customer)
-                opening = 0
-            else:
-                _, _, start, end = reports.cairo_period({'from': period['from'], 'to': period['to']})
-                summary = postgres.one(db, """
-                    SELECT COALESCE(SUM(debit-credit) FILTER (WHERE posted_at<%s::timestamptz),0) AS opening,
-                           COUNT(*) FILTER (WHERE posted_at IS NULL) AS undated
-                      FROM sales_account_entries WHERE company=%s AND customer=%s
-                """, start, company, customer)
-                opening = None if summary['undated'] else int(summary['opening'])
-                _match((opening, summary['undated']), (period['opening'], period['undated']))
-                rows = postgres.rows(db, """
-                    SELECT ref,kind,debit,credit,posted_at,
-                           %s::numeric + SUM(debit-credit) OVER (
-                               ORDER BY posted_at,source_sequence ROWS UNBOUNDED PRECEDING) AS balance
-                      FROM sales_account_entries
-                     WHERE company=%s AND customer=%s
-                       AND posted_at >= %s::timestamptz AND posted_at < %s::timestamptz
-                     ORDER BY posted_at,source_sequence
-                """, opening, company, customer, start, end)
-            entries = []
-            _match(len(rows), len(reference['entries']))
-            for entry, prior in zip(rows, reference['entries'], strict=True):
+            bounds = None if period is None else reports.cairo_period({'from':period['from'],'to':period['to']})
+            actual = postgres_statements.statement(db, company, actual_customer, bounds)
+            _match(len(actual['entries']), len(reference['entries']))
+            for entry, prior in zip(actual['entries'], reference['entries'], strict=True):
                 _match(entry['posted_at'], _utc(prior['posted_at']))
                 entry['posted_at'] = prior['posted_at']
-                if entry['balance'] is not None:
-                    entry['balance'] = int(entry['balance'])
-                _match(entry, prior)
-                entries.append(entry)
-            balance = entries[-1]['balance'] if entries else opening
-            _match(balance, reference['balance'])
-            return {**reference, 'customer': actual_customer, 'entries': entries, 'balance': balance}
+            _match(actual, reference)
+            return actual
 
     def finance(self, company, user, role, report, reference):
         if company not in self.companies:

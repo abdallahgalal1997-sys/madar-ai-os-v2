@@ -224,14 +224,35 @@ def _delivery_fields(data):
     return recipient,note
 
 
-def advance_order_document(dsn,schema,company,actor,document,key,action,data):
-    roles={'approve':('owner','accountant'),'cancel':('owner',),
-           **{k:v[1] for k,v in core.FULFILLMENT.items()}}
-    if action not in roles or not isinstance(data,dict) or (action!='deliver' and data):
+ORDER_ACTION_ROLES = {'approve':('owner','accountant'),'cancel':('owner',),
+                      **{action:roles for action,(_,roles) in core.FULFILLMENT.items()}}
+
+
+def _order_action_roles(action, data):
+    if action not in ORDER_ACTION_ROLES or not isinstance(data,dict) or (action!='deliver' and data):
         raise core.Problem(400,'invalid_sales_action')
+    return ORDER_ACTION_ROLES[action]
+
+
+def advance_order_document(dsn,schema,company,actor,document,key,action,data):
+    roles = _order_action_roles(action, data)
     return _run(dsn,schema,company,actor,key,f'/sales-documents/{document}/{action}',data,
                 lambda db,c,a,r,u,d:_advance(db,c,a,r,u,document,action,d),
-                customer_lookup=lambda db,c:_document_customer(db,c,document),roles=roles[action])
+                customer_lookup=lambda db,c:_document_customer(db,c,document),roles=roles)
+
+
+def advance_order_line_for_session(dsn, schema, company, order, key, action, data, token):
+    roles = _order_action_roles(action, data)
+
+    def advance(db, company, actor, role, customer, data):
+        line = pg.one(db, 'SELECT document FROM sales_document_lines WHERE company=%s AND order_id=%s',
+                      company, order)
+        if line is None:
+            raise core.Problem(409, 'postgres_write_scope')
+        return _advance(db, company, actor, role, customer, line['document'], action, data)
+
+    return _run(dsn,schema,company,None,key,f'/orders/{order}/{action}',data,advance,
+                customer_lookup=lambda db,c:_order_customer(db,c,order),roles=roles,session_token=token)
 
 
 def _advance(db,company,actor,role,customer,document,action,data):
