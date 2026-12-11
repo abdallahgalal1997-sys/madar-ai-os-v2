@@ -168,8 +168,6 @@ def advance_quote_line(dsn, schema, company, actor, quote, key, action, data):
 def run_quote_line(run, company, actor, quote, key, action, data, *, scoped=False):
     if action not in ('convert', 'void') or not isinstance(data, dict) or set(data)-({'stock_source','expected_delivery_on'} if action == 'convert' else set()):
         raise core.Problem(400, 'invalid_quotation_fields')
-    if data.get('stock_source', 'main') != 'main':
-        raise core.Problem(409, 'postgres_write_scope')
 
     def lookup(db, company):
         row = pg.one(db, """
@@ -224,6 +222,13 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
     flow=pg.one(db,'SELECT version,approval,fulfillment FROM flows WHERE company=%s ORDER BY version DESC LIMIT 1',company)
     if flow is None or (not lifecycle and (flow['approval'] or flow['fulfillment'])):
         raise core.Problem(409,'postgres_write_scope')
+    source = data.get('stock_source','main')
+    rep = None
+    if source != 'main':
+        if (not isinstance(source,str) or (role=='rep' and source!=actor) or not pg.one(
+                db,"SELECT 1 FROM members WHERE company=%s AND user_id=%s AND role='rep'",company,source)):
+            raise core.Problem(404,'stock_location_not_found')
+        rep = source
     lines=priced_lines if priced_lines is not None else postgres_commercial._calculate_locked(db,company,actor,customer,data.get('lines'),data.get('document_discount',0))
     expected=core.delivery_date(data.get('expected_delivery_on'))
     if expected is not None and not flow['fulfillment']:
@@ -236,16 +241,16 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
     results=[]
     for pos,line in enumerate(lines,1):
         child=core.identifier(); product=line['product']; qty=line['qty']
-        db.execute('''INSERT INTO orders(company,id,customer,product,actor,version,qty,total,status,expected_delivery_on,delivery_schedule_revision,source_sequence)
-                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'waiting',%s,0,
+        db.execute('''INSERT INTO orders(company,id,customer,product,actor,version,qty,total,status,stock_rep,expected_delivery_on,delivery_schedule_revision,source_sequence)
+                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'waiting',%s,%s,0,
                               COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM orders)))''',
-                   (company,child,customer,product,actor,flow['version'],qty,line['total'],expected,
+                   (company,child,customer,product,actor,flow['version'],qty,line['total'],rep,expected,
                     _sale_sequence(db,company,'orders',scoped)))
         db.execute('''INSERT INTO order_sales_teams(company,order_id,team)
                       SELECT c.company,%s,t.team FROM customers c JOIN sales_team_members t ON t.company=c.company AND t.rep=c.rep
                       WHERE c.company=%s AND c.id=%s''',(child,company,customer))
         core.audit(db,company,actor,'order.created',child,{'order':child},backend=pg)
-        order={'id':child,'product':product,'qty':qty,'total':line['total']}
+        order={'id':child,'product':product,'qty':qty,'total':line['total'],'stock_rep':rep}
         state='waiting'
         if not flow['approval']:
             state=_start(db,company,actor,order,flow['fulfillment'],scoped=scoped)
@@ -291,14 +296,40 @@ CUSTODY_MATCH = """
 """
 
 
-def _return_position(db,company,product,*,scoped):
-    _position(db,company,product,scoped=scoped)
+def _reconciled_position(db,company,product,*,scoped):
+    position = _position(db,company,product,scoped=scoped)
     if scoped:
         match = pg.one(db,'SELECT staff_return_custody_matches(%s,%s) AS matches',company,product)
     else:
         match = pg.one(db,CUSTODY_MATCH.format(schema='',company='%s',product='%s'),company,product)
     if not match['matches']:
         raise core.Problem(409,'postgres_stock_reconciliation_required')
+    return position
+
+
+def _sale_location_balance(db,company,order,*,scoped):
+    product, rep = order['product'], order.get('stock_rep')
+    position = _reconciled_position(db,company,product,scoped=scoped)
+    if rep is None:
+        return {'stock':position['main_stock'],'reserved':position['main_reserved']}
+    return pg.one(db,'''SELECT stock,reserved FROM stock_custody
+                        WHERE company=%s AND product=%s AND rep=%s''',company,product,rep) or {'stock':0,'reserved':0}
+
+
+def _change_sale_stock(db,company,order,stock_delta,reserved_delta):
+    product, rep = order['product'], order.get('stock_rep')
+    if rep is not None:
+        changed = db.execute('''UPDATE stock_custody SET stock=stock+%s,reserved=reserved+%s
+                                WHERE company=%s AND product=%s AND rep=%s
+                                  AND reserved+%s>=0 AND stock+%s>=reserved+%s''',
+                             (stock_delta,reserved_delta,company,product,rep,reserved_delta,stock_delta,reserved_delta))
+        if changed.rowcount!=1:
+            raise core.Problem(409,'stock_short')
+    changed = db.execute('''UPDATE products SET stock=stock+%s,reserved=reserved+%s
+                            WHERE company=%s AND id=%s AND reserved+%s>=0 AND stock+%s>=reserved+%s''',
+                         (stock_delta,reserved_delta,company,product,reserved_delta,stock_delta,reserved_delta))
+    if changed.rowcount!=1:
+        raise core.Problem(409,'stock_short')
 
 
 def _stage(db,company,actor,order,stage):
@@ -308,15 +339,12 @@ def _stage(db,company,actor,order,stage):
 
 def _invoice(db,company,actor,order,*,reserved=False,scoped=False):
     qty=order['qty']; product=order['product']; child=order['id']
-    position=_position(db,company,product,scoped=scoped)
-    available=position['main_reserved'] if reserved else position['main_stock']-position['main_reserved']
+    position=_sale_location_balance(db,company,order,scoped=scoped)
+    available=position['reserved'] if reserved else position['stock']-position['reserved']
     if available<qty:
         raise core.Problem(409,'stock_short')
     release=qty if reserved else 0
-    if db.execute('''UPDATE products SET stock=stock-%s,reserved=reserved-%s
-                      WHERE company=%s AND id=%s AND reserved>=%s AND stock-reserved>=%s''',
-                  (qty,release,company,product,release,qty-release)).rowcount!=1:
-        raise core.Problem(409,'stock_short')
+    _change_sale_stock(db,company,order,-qty,-release)
     db.execute('''INSERT INTO moves(company,order_id,qty,source_sequence)
                   VALUES (%s,%s,%s,COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM moves)))''',
                (company,child,-qty,_sale_sequence(db,company,'moves',scoped)))
@@ -326,6 +354,7 @@ def _invoice(db,company,actor,order,*,reserved=False,scoped=False):
                   SELECT company,%s,unit_cost FROM product_reference_costs WHERE company=%s AND product=%s AND unit_cost IS NOT NULL''',
                (child,company,product))
     db.execute("UPDATE orders SET status='invoiced' WHERE company=%s AND id=%s",(company,child))
+    _reconciled_position(db,company,product,scoped=scoped)
     core.audit(db,company,actor,'invoice.posted',child,{'order':child},backend=pg)
 
 
@@ -333,21 +362,18 @@ def _start(db,company,actor,order,fulfillment,*,scoped=False):
     if not fulfillment:
         _invoice(db,company,actor,order,scoped=scoped)
         return 'invoiced'
-    qty=order['qty']; product=order['product']; position=_position(db,company,product,scoped=scoped)
-    if position['main_stock']-position['main_reserved']<qty:
+    qty=order['qty']; product=order['product']; position=_sale_location_balance(db,company,order,scoped=scoped)
+    if position['stock']-position['reserved']<qty:
         raise core.Problem(409,'stock_short')
-    if db.execute('''UPDATE products SET reserved=reserved+%s WHERE company=%s AND id=%s AND stock-reserved>=%s''',
-                  (qty,company,product,qty)).rowcount!=1:
-        raise core.Problem(409,'stock_short')
+    _change_sale_stock(db,company,order,0,qty)
     _stage(db,company,actor,order,'preparing')
+    _reconciled_position(db,company,product,scoped=scoped)
     return 'preparing'
 
 
 def validate_order_document(data):
     if not isinstance(data,dict) or set(data)-{'customer','lines','document_discount','receipt_amount','stock_source','expected_delivery_on'}:
         raise core.Problem(400,'invalid_sales_batch')
-    if data.get('stock_source','main')!='main':
-        raise core.Problem(409,'postgres_write_scope')
 
 
 def create_order_document(dsn,schema,company,actor,key,data):
@@ -419,7 +445,7 @@ def _advance(db,company,actor,role,customer,document,action,data,*,scoped=False)
         raise core.Problem(409,'invalid_sales_batch')
     states=[]
     for order in orders:
-        if order['customer']!=customer or order['stock_rep'] is not None:
+        if order['customer']!=customer:
             raise core.Problem(409,'postgres_write_scope')
         if action=='approve':
             if order['status']!='waiting' or order['stage'] is not None or not order['approval']:
@@ -430,10 +456,12 @@ def _advance(db,company,actor,role,customer,document,action,data,*,scoped=False)
             if order['status']!='waiting' or order['stage'] not in (None,'preparing','ready'):
                 raise core.Problem(409,'invalid_stage')
             if order['stage'] is not None:
-                position=_position(db,company,order['product'],scoped=scoped); qty=order['qty']
-                if position['main_reserved']<qty or db.execute('UPDATE products SET reserved=reserved-%s WHERE company=%s AND id=%s AND reserved>=%s',(qty,company,order['product'],qty)).rowcount!=1:
+                position=_sale_location_balance(db,company,order,scoped=scoped); qty=order['qty']
+                if position['reserved']<qty:
                     raise core.Problem(409,'postgres_stock_reconciliation_required')
+                _change_sale_stock(db,company,order,0,-qty)
             _stage(db,company,actor,order,'cancelled'); state='cancelled'
+            _reconciled_position(db,company,order['product'],scoped=scoped)
         else:
             before,_=core.FULFILLMENT[action]
             if order['status']!='waiting' or order['stage']!=before or not order['fulfillment']:
@@ -496,12 +524,12 @@ def run_return_transition(run,company,actor,reference,key,action,data,*,scoped=F
                             WHERE r.company=%s AND r.id=%s''',c,reference)
         custody = record['stock_rep'] is not None
         if action=='receive':
-            _return_position(db,c,record['product'],scoped=scoped)
+            _reconciled_position(db,c,record['product'],scoped=scoped)
         sequence = _sale_sequence(db,c,'journal',scoped) if action=='receive' else None
         result=postgres_write._record_return_transition(db,c,a,reference,record,action,d,custody=custody,
                                                         journal_sequence=sequence)
         if action=='receive':
-            _return_position(db,c,record['product'],scoped=scoped)
+            _reconciled_position(db,c,record['product'],scoped=scoped)
             line=pg.one(db,'SELECT document FROM sales_document_lines WHERE company=%s AND order_id=%s',c,record['order_id'])
             if line:
                 _affiliate_changed(db,c,a,line['document'],scoped=scoped)

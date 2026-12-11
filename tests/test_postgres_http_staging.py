@@ -1265,3 +1265,108 @@ class PostgresCustodyReturnTests(unittest.TestCase):
             db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
             self.assertEqual(0,db.execute('UPDATE stock_custody SET stock=stock+1 WHERE company=%s',
                                           (self.company,)).rowcount)
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1','opt-in native Chromium test')
+    def test_custody_sale_create_reserve_cancel_deliver_and_return(self):
+        from playwright.sync_api import expect, sync_playwright
+        from psycopg import sql
+
+        case = self.case
+        rep, owner, other, outside = (case.login(name) for name in
+                                      ('rep','approval','custody-other','direct'))
+        path = case.company_b+'/sales-documents/orders'
+        body = {'customer':case.rep_customer,'stock_source':case.rep_id,
+                'lines':[{'product':case.rep_product,'qty':2,'expected_unit_price':4750}]}
+        self.assertEqual((4,2,[{'rep':case.rep_id,'stock':2,'reserved':0}]),self.stock())
+        case.request(path,rep,key=uuid4(),data={**body,'stock_source':case.other_rep},status=404)
+        case.request(path,other,key=uuid4(),data=body,status=404)
+        case.request(path,outside,key=uuid4(),data=body,status=404)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                                  args=['--no-sandbox','--no-proxy-server'])
+            page = browser.new_page()
+            errors = []
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{case.server.server_port}/')
+            page.locator('input[name=email]').fill('rep@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            composer = page.locator('.sales-composer').filter(has=page.get_by_role('heading',name='طلب جديد',exact=True))
+            composer.locator('select[name=stock_source]').select_option(case.rep_id)
+            composer.locator('.sale-product').filter(has_text='متاح 2').get_by_role(
+                'button',name='+ إضافة',exact=True).click()
+            composer.locator('input[name=qty]').fill('2')
+            composer.get_by_role('button',name='مراجعة وحفظ',exact=True).click()
+            with page.expect_response(lambda r:r.url.endswith(path) and r.request.method=='POST') as event:
+                composer.get_by_role('button',name='تأكيد الحفظ',exact=True).click()
+            self.assertTrue(event.value.ok,event.value.text())
+            first = event.value.json()
+            self.assertEqual(case.rep_product,first['lines'][0]['product'])
+            self.assertEqual('waiting',first['status'])
+            self.assertEqual([],errors)
+            browser.close()
+        second = case.request(path,rep,key=uuid4(),data=body)[0]
+        paths = [case.company_b+'/orders/'+item['lines'][0]['id'] for item in (first,second)]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = [pool.submit(case.request,p+'/approve',owner,key=uuid4(),data={},status=(200,409)) for p in paths]
+            replies = [f.result()[0] for f in attempts]
+        self.assertEqual(['preparing','stock_short'],sorted(r.get('status',r.get('error')) for r in replies))
+        self.assertEqual((4,2,[{'rep':case.rep_id,'stock':2,'reserved':2}]),self.stock())
+        winner = next(i for i,r in enumerate(replies) if r.get('status')=='preparing')
+        case.request(paths[winner]+'/cancel',owner,key=uuid4(),data={})
+        self.assertEqual((4,2,[{'rep':case.rep_id,'stock':2,'reserved':0}]),self.stock())
+        delivery = paths[1-winner]
+        for action in ('approve','ready','ship'):
+            case.request(delivery+'/'+action,owner,key=uuid4(),data={})
+        writer = sql.Identifier(self.writers[self.company]['user'])
+        outbox = sql.Identifier(case.schema,'outbox')
+        key = uuid4()
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,writer))
+        case.request(delivery+'/deliver',rep,key=key,data={'receipt_amount':1000},status=503)
+        self.assertEqual((4,2,[{'rep':case.rep_id,'stock':2,'reserved':2}]),self.stock())
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,writer))
+        posted = case.request(delivery+'/deliver',rep,key=key,data={'receipt_amount':1000})[0]
+        self.assertEqual(posted,case.request(delivery+'/deliver',rep,key=key,data={'receipt_amount':1000})[0])
+        self.assertEqual('invoiced',posted['status'])
+        self.assertEqual((2,2,[{'rep':case.rep_id,'stock':0,'reserved':0}]),self.stock())
+        returned = case.request(delivery+'/returns',rep,key=uuid4(),data={'qty':2})[0]
+        endpoint = case.company_b+'/returns/'+returned['id']
+        case.request(endpoint+'/approve',owner,key=uuid4(),data={})
+        case.request(endpoint+'/receive',owner,key=uuid4(),data={'sellable_qty':1})
+        self.assertEqual((3,2,[{'rep':case.rep_id,'stock':1,'reserved':0}]),self.stock())
+        self.assertEqual(18000,case.request(case.company_b+'/customers/'+case.rep_customer+'/statement',owner)[0]['balance'])
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+            self.assertEqual({'debit':'REP_CUSTODY','credit':'AR','amount':1000},
+                             case.pg.one(db,'SELECT debit,credit,amount FROM journal WHERE company=%s AND ref=%s',
+                                         self.company,posted['receipt']['id']))
+
+    def test_custody_direct_and_quote_conversion_keep_location_and_amount(self):
+        case = self.case
+        rep, owner = case.login('rep'),case.login('approval')
+        # Publish a synthetic direct-sales flow in the disposable fixture. The
+        # application configuration writer is a separate runtime parity gap.
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute("""INSERT INTO flows(company,version,approval,actor,created,fulfillment)
+                          SELECT company,MAX(version)+1,0,MIN(actor),CURRENT_TIMESTAMP,0
+                          FROM flows WHERE company=%s GROUP BY company""",(self.company,))
+        body = {'customer':case.rep_customer,'stock_source':case.rep_id,
+                'lines':[{'product':case.rep_product,'qty':1,'expected_unit_price':4750}]}
+        path = case.company_b+'/sales-documents/orders'
+        first = case.request(path,rep,key=uuid4(),data={**body,'receipt_amount':500})[0]
+        self.assertEqual(('invoiced',4750),(first['status'],first['total']))
+        quote = case.request(case.company_b+'/sales-documents/quotations',rep,key=uuid4(),
+                             data={k:v for k,v in body.items() if k!='stock_source'})[0]
+        quote_path = case.company_b+'/quotations/'+quote['lines'][0]['id']+'/convert'
+        key = uuid4()
+        second = case.request(quote_path,rep,key=key,data={'stock_source':case.rep_id})[0]
+        self.assertEqual(('invoiced',4750),(second['status'],second['total']))
+        self.assertEqual(second,case.request(quote_path,rep,key=key,data={'stock_source':case.rep_id})[0])
+        self.assertEqual((2,2,[{'rep':case.rep_id,'stock':0,'reserved':0}]),self.stock())
+        case.request(path,rep,key=uuid4(),data=body,status=409)
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+            self.assertEqual([{'stock_rep':case.rep_id,'total':4750}]*2,case.pg.rows(db,
+                'SELECT stock_rep,total FROM orders WHERE company=%s AND id IN (%s,%s)',
+                self.company,first['lines'][0]['id'],second['lines'][0]['id']))
+        self.assertEqual(28000,case.request(case.company_b+'/customers/'+case.rep_customer+'/statement',owner)[0]['balance'])

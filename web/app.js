@@ -5798,6 +5798,8 @@ function postgresStagingCompany(path, data, refresh, version) {
   document.body.dataset.workspace = 'company';
   const canSales = luxeActionAllowed(data.access_config, 'sales');
   const canCollect = luxeActionAllowed(data.access_config, 'collections');
+  const locations = [['main','المخزن الرئيسي'],
+    ...data.return_locations.map(rep => [rep.id,data.role === 'rep' ? 'عهدتي' : 'عهدة '+rep.email])];
   const labels = {
     waiting:'بانتظار الاعتماد', preparing:'قيد التجهيز', ready:'جاهز للشحن',
     shipped:'تم الشحن', delivered:'تم التسليم', invoiced:'تم إصدار الفاتورة',
@@ -5823,7 +5825,8 @@ function postgresStagingCompany(path, data, refresh, version) {
     const canVoid = canSales && ['issued','expired'].includes(quote.status);
     return [String(quote.number), quote.customer_name, money.format(quote.total/100), quoteStates[quote.status],
       el('div',{className:'toolbar'},print,
-        ...(canConvert ? [form([],'تحويل إلى طلب',() => refresh(endpoint+'/convert',{},'تم تحويل عرض السعر إلى طلب.',true))] : []),
+        ...(canConvert ? [form([label('مصدر البضاعة',select('stock_source',locations))],'تحويل إلى طلب',
+          fields => refresh(endpoint+'/convert',fields,'تم تحويل عرض السعر إلى طلب.',true))] : []),
         ...(canVoid ? [form([],'إلغاء العرض',() => refresh(endpoint+'/void',{},'تم إلغاء عرض السعر.',true))] : []))];
   }));
   const customer = select('customer', data.customers.map(item => [item.id,item.name]));
@@ -5849,12 +5852,11 @@ function postgresStagingCompany(path, data, refresh, version) {
   customer.onchange = () => { request++; report.replaceChildren(); };
   workspace.replaceChildren(
     el('h1',{},data.branding.public_name),
-    el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزن الرئيسي والتحصيل وكشف الحساب'),
-    ...(canSales && data.flow ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'orders')] : []),
+    el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
+    ...(canSales && data.flow ? [salesComposer(path,data,locations,refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
-    returnsPanel(path,data.sales_returns,data.role,[['main','المخزن الرئيسي'],
-      ...data.return_locations.map(rep => [rep.id,data.role === 'rep' ? 'عهدتي' : 'عهدة '+rep.email])],refresh,canSales),
-    ...(canSales ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'quotations')] : []),
+    returnsPanel(path,data.sales_returns,data.role,locations,refresh,canSales),
+    ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)

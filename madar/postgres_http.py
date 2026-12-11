@@ -247,6 +247,10 @@ class StagingRuntime:
                     SELECT 'main' AS rep,id AS product,stock::bigint,reserved::bigint
                     FROM sales_main_stock_check WHERE company=%s
                 """, company)
+            stock.extend(pg.rows(db, """
+                SELECT rep,product,stock,reserved FROM stock_custody
+                WHERE company=%s AND (%s::text IS NULL OR rep=%s)
+            """, company, rep, rep))
         return {
             'mode': 'postgres_staging',
             'company': {'id': company, 'name': identity['name']},
@@ -286,7 +290,7 @@ class StagingRuntime:
                    SUM(o.total)::bigint AS total,
                    (array_agg(o.id ORDER BY l.position))[1] AS first_line,
                    MIN(COALESCE(o.stage,o.status)) AS state,
-                   BOOL_AND(o.stock_rep IS NULL AND o.status='waiting') AS open_main,
+                   BOOL_AND(o.status='waiting') AS open_order,
                    COUNT(DISTINCT (o.status,o.stage))=1 AS uniform,
                    BOOL_AND(f.approval=1) AS approval,
                    BOOL_AND(f.fulfillment=1) AS fulfillment,
@@ -310,10 +314,10 @@ class StagingRuntime:
         can_write = access['write'] is None or 'sales' in access['write']
         for record in records:
             state = record['state'] if record.pop('uniform') else 'mixed'
-            open_main = record.pop('open_main')
+            open_order = record.pop('open_order')
             approval, fulfillment = record.pop('approval'), record.pop('fulfillment')
             actions = []
-            if can_write and open_main:
+            if can_write and open_order:
                 if state == 'waiting' and approval:
                     actions.append('approve')
                 if fulfillment:

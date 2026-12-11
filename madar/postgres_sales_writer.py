@@ -43,7 +43,7 @@ INSERT = {
     'quotations': ('company','id','number','customer','product','actor','qty','unit_price',
                    'issued_date','valid_until','status','commercial_total'),
     'orders': ('company','id','customer','product','actor','version','qty','total','status',
-               'expected_delivery_on','delivery_schedule_revision','source_sequence'),
+               'stock_rep','expected_delivery_on','delivery_schedule_revision','source_sequence'),
     'sales_documents': ('company','id','kind','number','customer','actor','source_quote'),
     'sales_document_lines': ('company','document','position','order_id','quote_id','list_price',
                              'discount_per_unit','sale_unit','pack_size','paid_qty','bonus_qty',
@@ -54,7 +54,7 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
-    'stock_custody': ('stock',),
+    'stock_custody': ('stock','reserved'),
     'sales_returns': ('status','sellable_qty','stock_rep','received_at'),
     'quotations': ('status','order_id'),
     'products': ('stock','reserved'),
@@ -122,7 +122,7 @@ DOCUMENT_EVENTS = """'sales_document.created','sales_document.approve','sales_do
 SALE_EVENTS = {
     'journal': """(kind='invoice' AND debit='AR' AND credit='SALES' AND EXISTS (
         SELECT 1 FROM {schema}.orders o WHERE o.company=journal.company
-          AND o.id=journal.ref AND o.total=journal.amount AND o.stock_rep IS NULL))
+          AND o.id=journal.ref AND o.total=journal.amount))
         OR (kind='sale_return' AND debit='SALES_RETURNS' AND credit='AR' AND EXISTS (
             SELECT 1 FROM {schema}.sales_returns r JOIN {schema}.orders o
               ON o.company=r.company AND o.id=r.order_id
@@ -237,6 +237,18 @@ def _extend(db, schema, login, oid):
     """).format(sql.Identifier('staff_sale_create_'+str(oid)),sql.Identifier(schema,'sales_documents'),
                 login,schema=namespace))
     # The migrated policies already bind both relations to the company.
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {}
+        WITH CHECK (EXISTS (
+            SELECT 1 FROM {schema}.members m JOIN {schema}.customers c ON c.company=m.company
+            WHERE m.company=orders.company AND m.user_id=orders.actor AND c.id=orders.customer
+              AND (m.role IN ('owner','accountant') OR (m.role='rep' AND c.rep=m.user_id
+                  AND (orders.stock_rep IS NULL OR orders.stock_rep=m.user_id))))
+            AND (stock_rep IS NULL OR EXISTS (
+                SELECT 1 FROM {schema}.members m WHERE m.company=orders.company
+                  AND m.user_id=orders.stock_rep AND m.role='rep')))
+    """).format(sql.Identifier('staff_order_insert_'+str(oid)),sql.Identifier(schema,'orders'),
+                login,schema=namespace))
     for relation, rule in RETURN_CHECKS.items():
         db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK ({})').format(
             sql.Identifier('staff_return_insert_'+str(oid)),sql.Identifier(schema,relation),login,
