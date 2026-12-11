@@ -1074,11 +1074,13 @@ class MadarServer(ThreadingHTTPServer):
 
 
 def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgres_read_config=None,
-                blanca_pilot=None, postgres_staging_schema=None):
+                blanca_pilot=None, postgres_staging_schema=None, postgres_staging_account_read_config=None):
     environment = os.environ.get('MADAR_ENV', 'development')
     cloud_connectivity.require_runtime(environment, engine=os.environ.get('MADAR_DATABASE_ENGINE', 'sqlite'),
                                        pilot=postgres_read_config is not None)
     postgres_runtime = None
+    if postgres_staging_account_read_config is not None and postgres_staging_schema is None:
+        raise ValueError('The PostgreSQL account reader requires PostgreSQL HTTP staging.')
     if postgres_staging_schema is not None:
         if (environment != 'test' or bind != '127.0.0.1' or public_origin is not None
                 or postgres_read_config is not None or blanca_pilot is not None):
@@ -1089,7 +1091,7 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
             if error.name != 'psycopg':
                 raise
             raise ValueError('Install the optional PostgreSQL driver for HTTP staging.') from None
-        postgres_runtime = StagingRuntime(postgres_staging_schema)
+        postgres_runtime = StagingRuntime(postgres_staging_schema, postgres_staging_account_read_config)
     if blanca_pilot is not None and (os.environ.get('MADAR_ENV')!='test' or bind!='127.0.0.1' or public_origin is not None):
         raise ValueError('BLANCA pilot is test-only and loopback-only.')
     pilot = None
@@ -1127,9 +1129,11 @@ def main():
                         help='Enable the isolated PostgreSQL read pilot on loopback only.')
     parser.add_argument('--postgres-staging-schema', metavar='SCHEMA',
                         help='Run the PostgreSQL-only HTTP rehearsal on a disposable C14 schema.')
+    parser.add_argument('--postgres-staging-account-read-config', metavar='PRIVATE_JSON',
+                        help='Use dedicated company-bound logins for customer account, statement and print reads.')
     args = parser.parse_args()
     if args.create_master:
-        if args.postgres_staging_schema is not None:
+        if args.postgres_staging_schema is not None or args.postgres_staging_account_read_config is not None:
             parser.error('--create-master is unavailable in PostgreSQL HTTP staging.')
         try:
             cloud_connectivity.require_runtime(os.environ.get('MADAR_ENV', 'development'),
@@ -1148,7 +1152,8 @@ def main():
     try:
         server = make_server(args.database, args.port, bind=args.bind, public_origin=args.public_origin,
                              postgres_read_config=args.postgres_read_pilot_config,
-                             postgres_staging_schema=args.postgres_staging_schema)
+                             postgres_staging_schema=args.postgres_staging_schema,
+                             postgres_staging_account_read_config=args.postgres_staging_account_read_config)
     except ValueError as error:
         parser.exit(1, str(error) + '\n')
     with server:

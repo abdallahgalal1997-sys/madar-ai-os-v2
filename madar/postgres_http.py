@@ -2,10 +2,11 @@
 import json
 import os
 import re
-from contextlib import closing
+from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
+from madar.postgres_account_reader import AccountReader
 
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(account|statement|receipts))?')
@@ -17,7 +18,7 @@ QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
 class StagingRuntime:
     database_error = pg.DatabaseError
 
-    def __init__(self, schema):
+    def __init__(self, schema, account_read_config=None):
         if not isinstance(schema, str) or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
             raise ValueError('Use a dedicated C14 PostgreSQL staging schema.')
         from tools.run_staging_acceptance import preflight
@@ -30,6 +31,7 @@ class StagingRuntime:
             raise ValueError('PostgreSQL staging database is unavailable.') from None
         if not ready:
             raise ValueError('PostgreSQL staging schema 035 is unavailable.')
+        self.account_reader = AccountReader(self.dsn, schema, account_read_config) if account_read_config is not None else None
 
     def connect(self):
         return pg.connect(self.dsn, self.schema)
@@ -67,12 +69,13 @@ class StagingRuntime:
                 return self.customers(db, company, rep)
             customer_path = CUSTOMER_ROUTE.fullmatch(action)
             if customer_path and customer_path[2] != 'receipts':
-                customer = self.customer(db, company, customer_path[1], rep)
-                if customer_path[2] == 'statement':
-                    return self.statement(db, company, customer, query)
-                if customer_path[2] == 'account':
-                    return self.customer_account(db, company, customer)
-                return customer
+                with self.account_read(db, company, actor, role) as data_db:
+                    customer = self.customer(data_db, company, customer_path[1], rep)
+                    if customer_path[2] == 'statement':
+                        return self.statement(data_db, company, customer, query)
+                    if customer_path[2] == 'account':
+                        return self.customer_account(data_db, company, customer)
+                    return customer
             quote_path = QUOTE_ROUTE.fullmatch(action)
             if quote_path:
                 if not quote_path[1]:
@@ -99,6 +102,20 @@ class StagingRuntime:
             if image is None:
                 raise core.Problem(404, 'logo_not_found')
             return image, mime
+
+    @contextmanager
+    def account_read(self, db, company, actor, role):
+        if self.account_reader is None:
+            yield db
+            return
+        try:
+            with self.account_reader.transaction(company) as data_db:
+                member = postgres_write._require_member(data_db, company, actor, 'owner', 'accountant', 'rep')
+                if member != role:
+                    raise core.Problem(403, 'forbidden')
+                yield data_db
+        except PermissionError:
+            raise core.Problem(503, 'postgres_staging_unavailable') from None
 
     @staticmethod
     def customer(db, company, customer_id, rep):
@@ -142,8 +159,9 @@ class StagingRuntime:
         with closing(self.connect()) as db, pg.read(db):
             user = core.identity(db, token, backend=pg)
             role, _ = self.company_access(db, company, user)
-            customer = self.customer(db, company, customer_id, user['id'] if role == 'rep' else None)
-            account = self.statement(db, company, customer, query)
+            with self.account_read(db, company, user['id'], role) as data_db:
+                customer = self.customer(data_db, company, customer_id, user['id'] if role == 'rep' else None)
+                account = self.statement(data_db, company, customer, query)
             return self.branded_print(db, company, 'كشف حساب عميل', print_documents.statement_content(account))
 
     def quote_print(self, token, company, document):

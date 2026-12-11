@@ -26,6 +26,7 @@ class PostgresHTTPGuardTests(unittest.TestCase):
             ('test', {'public_origin':'https://example.invalid'}),
             ('test', {'postgres_read_config':'unused'}),
             ('test', {'blanca_pilot':object()}),
+            ('production', {'postgres_staging_account_read_config':'unused'}),
         ]
         for environment, options in cases:
             with self.subTest(environment=environment, options=options), patch.dict(
@@ -104,8 +105,9 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start()
         self.addCleanup(self.stop)
 
-    def start(self):
-        self.server = make_server(self.database, 0, postgres_staging_schema=self.schema)
+    def start(self, account_read_config=None):
+        self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
+                                  postgres_staging_account_read_config=account_read_config)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 
@@ -228,6 +230,60 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.assertIn('رصيد العميل الحالي',html)
         self.request(other_company+'/print?from=invalid',owner,status=400,api=False)
         self.request(other_company+'/account?from=2026-12-11',owner,status=400)
+
+    def test_company_bound_database_reader_serves_account_and_never_falls_back(self):
+        from psycopg import errors, sql
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_account_reader, postgres_tenant
+
+        role = 'madar_ci_account_reader_'+uuid4().hex
+        password = uuid4().hex
+        principal = sql.Identifier(role)
+
+        def drop_reader():
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute(sql.SQL('DROP OWNED BY {}').format(principal))
+                db.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(principal))
+
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(principal,sql.Literal(password)))
+        self.addCleanup(drop_reader)
+        postgres_account_reader.bind(self.dsn,self.schema,role,self.company)
+        reader_dsn = make_conninfo(self.dsn,user=role,password=password)
+        company_b = self.company_b.rsplit('/',1)[-1]
+        with closing(self.pg.connect(reader_dsn,self.schema)) as db:
+            with postgres_tenant.tenant_transaction(db,self.schema,self.company):
+                self.assertEqual([],self.pg.rows(db,'SELECT id FROM customers WHERE company=%s',company_b))
+                self.assertEqual([],self.pg.rows(db,'SELECT ref FROM sales_account_entries WHERE company=%s',company_b))
+                self.assertIsNone(self.pg.one(db,'SELECT phone FROM customer_contacts WHERE company=%s AND customer=%s',
+                                              self.company,self.customer))
+            with self.assertRaises(errors.InsufficientPrivilege),self.pg.write(db):
+                db.execute("UPDATE customers SET name='unauthorized' WHERE id=%s",(self.customer,))
+            with self.assertRaises(errors.InsufficientPrivilege),self.pg.read(db):
+                db.execute("SELECT password FROM users")
+        config = self.database.parent/'account-readers.json'
+        config.touch(mode=0o600)
+        record = {'user':role,'password':password}
+        config.write_text(json.dumps({company_b:record}))
+        with self.assertRaisesRegex(ValueError,'Invalid or unavailable'):
+            postgres_account_reader.AccountReader(self.dsn,self.schema,config)
+        config.write_text(json.dumps({self.company:record}))
+
+        self.stop()
+        self.start(config)
+        owner, other_owner = self.login('direct'), self.login('approval')
+        path = self.company_a+'/customers/'+self.customer
+        account,_ = self.request(path+'/account',owner)
+        self.assertEqual('Synthetic office account',account['contact']['address'])
+        self.assertEqual(20900,self.request(path+'/statement',owner)[0]['balance'])
+        self.assertIn('209.00 ج.م.',self.request(path+'/print',owner,api=False)[0])
+        self.request(self.company_b+'/customers/'+self.rep_customer+'/account',other_owner,status=503)
+
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('REVOKE SELECT ({}) ON {} FROM {}').format(
+                sql.SQL(', ').join(map(sql.Identifier,postgres_account_reader.PROJECTIONS['customer_contacts'])),
+                sql.Identifier(self.schema,'customer_contacts'),principal))
+        self.request(path+'/account',owner,status=503)
 
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
     def test_browser_sales_approval_delivery_and_customer_statement(self):

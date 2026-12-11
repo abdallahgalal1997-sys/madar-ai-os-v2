@@ -17,6 +17,17 @@ READ_TABLES = (
 )
 
 
+def eligible_role(db, schema, principal):
+    return postgres.one(db, """
+        SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname=%s AND r.rolcanlogin
+        AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication)
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member=r.oid)
+        AND NOT has_schema_privilege(r.oid,%s,'CREATE')
+        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n
+                        ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relowner=r.oid)
+    """,principal,schema,schema)
+
+
 def bind_role(dsn, schema, principal, company):
     with closing(postgres.connect(dsn,schema)) as db, postgres.write(db):
         return bind_role_in_transaction(db, schema, principal, company)
@@ -27,14 +38,7 @@ def bind_role_in_transaction(db, schema, principal, company):
         raise RuntimeError('Binding requires an active database transaction.')
     postgres.lock_schema_migrations(db, schema)
     version = postgres.sales_rls_version(db)
-    role = postgres.one(db, """
-        SELECT r.oid FROM pg_catalog.pg_roles r WHERE r.rolname=%s AND r.rolcanlogin
-        AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication)
-        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member=r.oid)
-        AND NOT has_schema_privilege(r.oid,%s,'CREATE')
-        AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n
-                        ON n.oid=c.relnamespace WHERE n.nspname=%s AND c.relowner=r.oid)
-    """,principal,schema,schema)
+    role = eligible_role(db, schema, principal)
     if role is None:
         raise ValueError('Use a dedicated, unprivileged PostgreSQL login without memberships or ownership.')
     if postgres.one(db,'SELECT id FROM companies WHERE id=%s',company) is None:
