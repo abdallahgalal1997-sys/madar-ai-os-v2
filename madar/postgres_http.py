@@ -4,11 +4,11 @@ import os
 import re
 from contextlib import closing
 
-from madar import appearance, core, customer_statements, master_workspace, paper, postgres_branding, postgres_quotations, postgres_statements, postgres_storage as pg
-from madar import postgres_transactions as transactions, postgres_write, sales_documents
+from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
+from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
 
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
-CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(statement|receipts))?')
+CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(account|statement|receipts))?')
 ORDER_ACTION = re.compile(r'/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel)')
 QUOTE_ROUTE = re.compile(r'/quotations(?:/([a-f0-9-]+))?')
 QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
@@ -67,19 +67,11 @@ class StagingRuntime:
                 return self.customers(db, company, rep)
             customer_path = CUSTOMER_ROUTE.fullmatch(action)
             if customer_path and customer_path[2] != 'receipts':
-                customer = pg.one(db, '''
-                    SELECT id,name,rep FROM customers
-                    WHERE company=%s AND id=%s AND (%s::text IS NULL OR rep=%s)
-                ''', company, customer_path[1], rep, rep)
-                if customer is None:
-                    raise core.Problem(404, 'customer_not_found')
+                customer = self.customer(db, company, customer_path[1], rep)
                 if customer_path[2] == 'statement':
-                    bounds = customer_statements.period(query) if query else None
-                    statement = postgres_statements.statement(db, company, customer, bounds)
-                    for entry in statement['entries']:
-                        if entry['posted_at'] is not None:
-                            entry['posted_at'] = entry['posted_at'].isoformat()
-                    return statement
+                    return self.statement(db, company, customer, query)
+                if customer_path[2] == 'account':
+                    return self.customer_account(db, company, customer)
                 return customer
             quote_path = QUOTE_ROUTE.fullmatch(action)
             if quote_path:
@@ -108,20 +100,59 @@ class StagingRuntime:
                 raise core.Problem(404, 'logo_not_found')
             return image, mime
 
+    @staticmethod
+    def customer(db, company, customer_id, rep):
+        customer = pg.one(db, """
+            SELECT id,name,rep FROM customers
+            WHERE company=%s AND id=%s AND (%s::text IS NULL OR rep=%s)
+        """, company, customer_id, rep, rep)
+        if customer is None:
+            raise core.Problem(404, 'customer_not_found')
+        return customer
+
+    @staticmethod
+    def statement(db, company, customer, query=''):
+        bounds = customer_statements.period(query) if query else None
+        account = postgres_statements.statement(db, company, customer, bounds)
+        for entry in account['entries']:
+            if entry['posted_at'] is not None:
+                entry['posted_at'] = entry['posted_at'].isoformat()
+        return account
+
+    def customer_account(self, db, company, customer):
+        contact = postgres_contacts.profile_contact(db, company, customer['id'], customer['rep'])
+        orders = pg.rows(db, """
+            SELECT o.id,o.qty,o.total,o.status,o.stage,p.name AS product
+            FROM orders o JOIN products p ON p.company=o.company AND p.id=o.product
+            WHERE o.company=%s AND o.customer=%s ORDER BY o.source_sequence DESC LIMIT %s
+        """, company, customer['id'], customer_profiles.FEED_LIMIT)
+        return {'account': self.statement(db, company, customer), 'contact': contact, 'orders': orders}
+
+    @staticmethod
+    def branded_print(db, company, title, content):
+        release = pg.one(db, """
+            SELECT config FROM workspace_releases WHERE company=%s ORDER BY version DESC LIMIT 1
+        """, company)
+        config = json.loads(release['config']) if release else {}
+        settings = config.get('_settings', master_workspace.settings_defaults())
+        title = master_workspace.format_document_title(settings, title)
+        return paper.branded_document(postgres_branding.settings(db, company), title, *content).encode()
+
+    def statement_print(self, token, company, customer_id, query):
+        with closing(self.connect()) as db, pg.read(db):
+            user = core.identity(db, token, backend=pg)
+            role, _ = self.company_access(db, company, user)
+            customer = self.customer(db, company, customer_id, user['id'] if role == 'rep' else None)
+            account = self.statement(db, company, customer, query)
+            return self.branded_print(db, company, 'كشف حساب عميل', print_documents.statement_content(account))
+
     def quote_print(self, token, company, document):
         with closing(self.connect()) as db, pg.read(db):
             user = core.identity(db, token, backend=pg)
             role, _ = self.company_access(db, company, user)
             quote = postgres_quotations.read_document(db, company, document, user['id'] if role == 'rep' else None)
-            release = pg.one(db, """
-                SELECT config FROM workspace_releases WHERE company=%s ORDER BY version DESC LIMIT 1
-            """, company)
-            config = json.loads(release['config']) if release else {}
-            settings = config.get('_settings', master_workspace.settings_defaults())
-            title = master_workspace.format_document_title(settings, 'عرض سعر موحد M-'+str(quote['number']))
-            details, body, summary = sales_documents.document_content(quote, quote['lines'][0]['valid_until'])
-            return paper.branded_document(postgres_branding.settings(db, company), title,
-                                          details, body, summary).encode()
+            content = sales_documents.document_content(quote, quote['lines'][0]['valid_until'])
+            return self.branded_print(db, company, 'عرض سعر موحد M-'+str(quote['number']), content)
 
     @staticmethod
     def customers(db, company, rep):

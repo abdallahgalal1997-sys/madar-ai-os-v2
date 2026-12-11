@@ -79,6 +79,11 @@ def sale_return(db, company, user, role, return_id, *, check_branding=None):
 
 def statement(db, company, user, role, customer_id, *, query='', check_branding=None):
     account = customer_statements.read(db, company, user, role, customer_id, query)
+    details, body, summary = statement_content(account)
+    return paper.document(db, company, 'كشف حساب عميل', details, body, summary, check_branding=check_branding)
+
+
+def statement_content(account):
     entries = account['entries']
     period = account.get('period')
 
@@ -104,4 +109,4 @@ def statement(db, company, user, role, customer_id, *, query='', check_branding=
             details.append(('حركات دون تاريخ ترحيل',period['undated']))
     else:
         summary.append(('رصيد العميل الحالي',paper.balance(account['balance'])))
-    return paper.document(db, company, 'كشف حساب عميل', details, body, summary, check_branding=check_branding)
+    return details, body, summary

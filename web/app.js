@@ -970,7 +970,7 @@ function accountsPanel(path, customers, role, cash, refresh, shortcuts, access) 
   return {section:dialog,open};
 }
 
-function customerStatementPanel(endpoint, full, operational=null, printable=true) {
+function customerStatementPanel(endpoint, full, operational=null) {
   const labels = {invoice:'فاتورة بيع',receipt:'تحصيل',sale_return:'مرتجع بيع',customer_refund:'رد نقدي للعميل'};
   const saved = customerStatementPeriods.get(endpoint);
   const from = input('from','date',{value:saved?.from || ''});
@@ -983,8 +983,8 @@ function customerStatementPanel(endpoint, full, operational=null, printable=true
   function render(data) {
     const period = data.period;
     const suffix = period ? '?' + new URLSearchParams({from:period.from,to:period.to}) : '';
-    const print = printable ? el('a',{href:endpoint+'/print'+suffix,target:'_blank',rel:'noopener',className:'quote-link'},
-      'طباعة كشف الحساب') : '';
+    const print = el('a',{href:endpoint+'/print'+suffix,target:'_blank',rel:'noopener',className:'quote-link'},
+      'طباعة كشف الحساب');
     const opening = period ? el('p',{className:'account-balance'},'رصيد أول الفترة ',
       el('strong',{},formatBalance(period.opening))) : '';
     const undated = period?.undated ? el('p',{},'فيه حركات من غير تاريخ ترحيل. أرصدة الفترة مش متاحة.') : '';
@@ -5819,9 +5819,17 @@ function postgresStagingCompany(path, data, refresh, version) {
   const accountForm = form([label('العميل',customer)], 'عرض كشف الحساب', async ({customer:id}) => {
     const ticket = ++request;
     const endpoint = path+'/customers/'+id;
-    const statement = await api(endpoint+'/statement');
+    const {account,contact,orders} = await api(endpoint+'/account');
     if (ticket !== request || version !== viewVersion || customer.value !== id) return;
-    report.replaceChildren(el('h3',{},statement.customer.name),customerStatementPanel(endpoint,statement,null,false));
+    const customerDetails = el('dl',{className:'customer-contact'},
+      el('dt',{},'الهاتف'),el('dd',{},el('bdi',{},contact.phone || '—')),
+      el('dt',{},'العنوان'),el('dd',{},contact.address || '—'));
+    const recentOrders = table(['الصنف','الكمية','الإجمالي','الحالة'], orders.map(order => [
+      order.product,String(order.qty),money.format(order.total/100),
+      labels[order.stage || order.status] || order.stage || order.status
+    ]));
+    report.replaceChildren(el('h3',{},account.customer.name),customerDetails,
+      el('details',{},el('summary',{},'آخر طلبات العميل'),recentOrders),customerStatementPanel(endpoint,account));
     status();
   });
   customer.onchange = () => { request++; report.replaceChildren(); };

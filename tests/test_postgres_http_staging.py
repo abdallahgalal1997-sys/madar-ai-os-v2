@@ -73,6 +73,12 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         for record in (rep_records,other_records):
             fixture.request(fixture.approval+'/quotations',fixture.owner_b,
                             {'customer':record['customer'],'product':record['product'],'qty':1},uuid4())
+        for company, owner, customer, address in (
+                (self.company_a, fixture.owner_a, self.customer, 'Synthetic office account'),
+                (self.company_b, fixture.owner_b, self.rep_customer, 'Synthetic assigned account'),
+                (self.company_b, fixture.owner_b, self.office_customer, 'Synthetic unassigned account')):
+            fixture.request(company+'/customers/'+customer+'/profile', owner,
+                            {'phone':'+201234567890', 'address':address, 'revision':0}, uuid4())
         self.receipt_path = self.company_a+'/customers/'+self.customer+'/receipts'
         self.legacy_receipt_key = uuid4()
         self.legacy_receipt = fixture.request(self.receipt_path, fixture.owner_a,
@@ -123,7 +129,9 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             connection.request('GET' if data is None else 'POST', ('/api/v1' if api else '')+path,
                                json.dumps(data) if data is not None else None, headers)
             response = connection.getresponse()
-            result = json.loads(response.read())
+            body = response.read().decode()
+            result = json.loads(body) if response.headers.get_content_type() == 'application/json' else body
+            self.assertEqual('no-store', response.getheader('Cache-Control'))
         self.assertEqual(status,response.status,result)
         return result,response.getheader('Set-Cookie','').split(';',1)[0]
 
@@ -191,6 +199,36 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.assertEqual('profile_read_denied',error['error'])
         self.request('/blanca', owner, status=404, api=False)
 
+    def test_account_and_statement_print_enforce_tenant_and_rep_scope(self):
+        owner = self.login('direct')
+        rep = self.login('rep')
+        own = self.company_b+'/customers/'+self.rep_customer
+        unassigned = self.company_b+'/customers/'+self.office_customer
+        other_company = self.company_a+'/customers/'+self.customer
+        same_customer_id_wrong_company = self.company_b+'/customers/'+self.customer
+        for path in (unassigned, other_company, same_customer_id_wrong_company):
+            self.request(path+'/account',rep,status=404)
+            self.request(path+'/print',rep,status=404,api=False)
+        self.request(own+'/account',status=401)
+        self.request(own+'/print',status=401,api=False)
+        account,_ = self.request(own+'/account',rep)
+        self.assertEqual('Synthetic assigned account',account['contact']['address'])
+        self.assertEqual([],account['orders'])
+        scoped,_ = self.request(own+'/print',rep,api=False)
+        self.assertIn('كشف حساب عميل',scoped)
+        self.assertNotIn('Synthetic unassigned account',scoped)
+
+        account,_ = self.request(other_company+'/account',owner)
+        self.assertEqual('Synthetic office account',account['contact']['address'])
+        self.assertEqual([22700],[line['total'] for line in account['orders']])
+        self.assertEqual(20900,account['account']['balance'])
+        self.assertEqual(account['account'],self.request(other_company+'/statement',owner)[0])
+        html,_ = self.request(other_company+'/print',owner,api=False)
+        self.assertIn('209.00 ج.م.',html)
+        self.assertIn('رصيد العميل الحالي',html)
+        self.request(other_company+'/print?from=invalid',owner,status=400,api=False)
+        self.request(other_company+'/account?from=2026-12-11',owner,status=400)
+
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
     def test_browser_sales_approval_delivery_and_customer_statement(self):
         from playwright.sync_api import expect, sync_playwright
@@ -225,12 +263,21 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 account = page.locator('section').filter(
                     has=page.get_by_role('heading',name='كشف حساب العميل',exact=True))
                 account.locator('select').select_option(customer)
-                with page.expect_response(lambda r: r.url.endswith(company+'/customers/'+customer+'/statement')) as response:
+                with page.expect_response(lambda r: r.url.endswith(company+'/customers/'+customer+'/account')) as response:
                     account.get_by_role('button',name='عرض كشف الحساب',exact=True).click()
                 self.assertTrue(response.value.ok, response.value.text())
-                self.assertEqual(balance,response.value.json()['balance'])
+                self.assertEqual(balance,response.value.json()['account']['balance'])
                 expect(account.locator('.account-balance')).to_be_visible()
-                self.assertEqual(0,account.get_by_role('link',name='طباعة كشف الحساب').count())
+                expect(account.get_by_text('Synthetic office account' if company==self.company_a
+                                           else 'Synthetic assigned account',exact=True)).to_be_visible()
+                account.get_by_text('آخر طلبات العميل',exact=True).click()
+                expect(account.get_by_role('cell',name='صنف',exact=True).first).to_be_visible()
+                with page.expect_popup() as opened:
+                    account.get_by_role('link',name='طباعة كشف الحساب',exact=True).click()
+                printed = opened.value
+                expect(printed.get_by_role('heading',name='كشف حساب عميل',exact=True)).to_be_visible()
+                expect(printed.get_by_text(f'{balance/100:.2f} ج.م. على العميل',exact=True).first).to_be_visible()
+                printed.close()
 
             login('direct')
             direct = sale(self.company_a, self.customer)
@@ -429,6 +476,11 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.assertEqual({'from':'2026-12-11','to':'2026-12-11','opening':9500,'undated':0},report['period'])
         self.assertEqual([receipt],[row['ref'] for row in report['entries']])
         self.assertEqual(8500,report['balance'])
+        printable = statement_path.removesuffix('/statement')+'/print?from=2026-12-11&to=2026-12-11'
+        html,_ = self.request(printable,rep,api=False)
+        for entry in ('رصيد أول الفترة','95.00 ج.م.','رصيد آخر الفترة','85.00 ج.م.','10.00 ج.م.',receipt):
+            self.assertIn(entry,html)
+        self.assertNotIn(line,html)
         self.request(statement_path+'?from=2026-12-12&to=2026-12-11',rep,status=400)
         waiting,_ = self.request(self.company_b+'/sales-documents/orders',rep,key=uuid4(),
                                  data={'customer':self.rep_customer,
