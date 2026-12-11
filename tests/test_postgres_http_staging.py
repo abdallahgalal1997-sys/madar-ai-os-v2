@@ -107,11 +107,12 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start()
         self.addCleanup(self.stop)
 
-    def start(self, account_read_config=None, auth_config=None, receipt_write_config=None):
+    def start(self, account_read_config=None, auth_config=None, receipt_write_config=None, sales_write_config=None):
         self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
                                   postgres_staging_account_read_config=account_read_config,
                                   postgres_staging_auth_config=auth_config,
-                                  postgres_staging_receipt_write_config=receipt_write_config)
+                                  postgres_staging_receipt_write_config=receipt_write_config,
+                                  postgres_staging_sales_write_config=sales_write_config)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 
@@ -138,7 +139,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             body = response.read().decode()
             result = json.loads(body) if response.headers.get_content_type() == 'application/json' else body
             self.assertEqual('no-store', response.getheader('Cache-Control'))
-        self.assertEqual(status,response.status,result)
+        self.assertIn(response.status,status if isinstance(status,tuple) else (status,),result)
         return result,response.getheader('Set-Cookie','').split(';',1)[0]
 
     def login(self, name):
@@ -454,6 +455,95 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         retry = self.request(path_a,owner,data={'amount':1300},key=retry_key)[0]
         self.assertEqual(18500,retry['balance'])
         self.assertEqual(retry,self.request(path_a,owner,data={'amount':1300},key=retry_key)[0])
+
+    def test_company_bound_sales_posts_and_reserves_alongside_scoped_receipts(self):
+        from psycopg import errors, sql
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_receipt_writer, postgres_sales_writer, postgres_tenant
+
+        company_b = self.company_b.rsplit('/',1)[-1]
+
+        def provision(binder, company):
+            name = 'madar_stage_sales_'+uuid4().hex
+            principal = sql.Identifier(name)
+            password = uuid4().hex
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(principal,sql.Literal(password)))
+
+            def drop():
+                with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                    db.execute(sql.SQL('DROP OWNED BY {} CASCADE').format(principal))
+                    db.execute(sql.SQL('DROP ROLE {}').format(principal))
+
+            self.addCleanup(drop)
+            binder(self.dsn,self.schema,name,company)
+            return {'user':name,'password':password}
+
+        sales = {c:provision(postgres_sales_writer.bind,c) for c in (self.company,company_b)}
+        receipts = {self.company:provision(postgres_receipt_writer.bind,self.company)}
+        sales_config = self.database.parent/'sales.json'
+        receipt_config = self.database.parent/'receipts.json'
+        for path, data in ((sales_config,sales),(receipt_config,receipts)):
+            path.touch(mode=0o600)
+            path.write_text(json.dumps(data))
+        self.stop()
+        self.start(receipt_write_config=receipt_config,sales_write_config=sales_config)
+        owner, other, rep = self.login('direct'),self.login('approval'),self.login('rep')
+        path = self.company_a+'/sales-documents/orders'
+        body = {'customer':self.customer,'lines':[{'product':self.product,'qty':1,'expected_unit_price':4000}]}
+        sale_key = uuid4()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            sale = pool.submit(self.request,path,owner,data=body,key=sale_key)
+            receipt = pool.submit(self.request,self.receipt_path,owner,data={'amount':1100},key=uuid4())
+            posted = sale.result()[0]
+            collected = receipt.result()[0]
+        self.assertEqual(('invoiced',2),(posted['status'],posted['number']))
+        self.assertEqual(posted,self.request(path,owner,data=body,key=sale_key)[0])
+        statement = self.request(self.receipt_path.removesuffix('/receipts')+'/statement',owner)[0]
+        self.assertEqual(23800,statement['balance'])
+        self.request(path,rep,data=body,key=uuid4(),status=404)
+        self.request(path,owner,data={**body,'customer':self.rep_customer},key=uuid4(),status=404)
+
+        b_path = self.company_b+'/sales-documents/orders'
+        b_body = {'customer':self.rep_customer,'lines':[{'product':self.rep_product,'qty':6,'expected_unit_price':4750}]}
+        first = self.request(b_path,rep,data=b_body,key=uuid4())[0]
+        second = self.request(b_path,rep,data=b_body,key=uuid4())[0]
+        url = lambda sale:self.company_b+'/orders/'+sale['lines'][0]['id']+'/approve'
+        self.request(url(first),rep,data={},key=uuid4(),status=403)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = [pool.submit(self.request,url(item),other,data={},key=uuid4(),status=(200,409))
+                        for item in (first,second)]
+            replies = [task.result()[0] for task in attempts]
+        self.assertEqual(['preparing','stock_short'],sorted(
+            result.get('status',result.get('error')) for result in replies))
+
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            rows = self.pg.rows(db,'SELECT source_sequence FROM journal WHERE ref IN (%s,%s)',
+                                posted['lines'][0]['id'],collected['id'])
+            self.assertEqual(2,len({row['source_sequence'] for row in rows}))
+            stock = self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                company_b,self.rep_product)
+            self.assertEqual({'stock':8,'reserved':6},stock)
+        bundled = self.request(path,owner,data={**body,'receipt_amount':800},key=uuid4())[0]
+        self.assertEqual(('invoiced',27000),(bundled['status'],bundled['receipt']['balance']))
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (document) ON {} FROM {}').format(
+                sql.Identifier(self.schema,'sales_document_lines'),sql.Identifier(sales[self.company]['user'])))
+            before = self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                 self.company,self.product)
+        self.request(path,owner,data=body,key=uuid4(),status=503)
+        self.assertEqual(27000,self.request(self.receipt_path.removesuffix('/receipts')+'/statement',owner)[0]['balance'])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            self.assertEqual(before,self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                                self.company,self.product))
+        scoped = make_conninfo(self.dsn,**sales[self.company])
+        with closing(self.pg.connect(scoped,self.schema)) as db:
+            with postgres_tenant.tenant_transaction(db,self.schema,self.company,writable=True):
+                changed = db.execute('UPDATE products SET reserved=0 WHERE company=%s',(company_b,)).rowcount
+                self.assertEqual(0,changed)
+            with self.assertRaises(errors.InsufficientPrivilege),postgres_tenant.tenant_transaction(
+                    db,self.schema,self.company,writable=True):
+                db.execute('SELECT * FROM staff_sale_stock(%s,%s)',(company_b,self.rep_product))
 
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
     def test_browser_sales_approval_delivery_and_customer_statement(self):

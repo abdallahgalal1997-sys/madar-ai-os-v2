@@ -91,3 +91,15 @@ python -m madar.server --bind 127.0.0.1 --port 8080 --postgres-staging-schema "$
 ```
 
 Role binding installs disposable database policies and grants insert access only to receipt-side relations. The sequence helper uses fixed schema references and takes the staging locks shared with the existing writer. The transaction uses the existing receipt rules, closes over the authenticated actor, and rolls back the receipt, journal, audit, outbox and replay record together. Role absence or insufficient permission fails closed in configured mode. Sales, returns and other writers still use their existing staging connection. The schema-wide sequence locks are a staging compatibility mechanism. Production write isolation and live acceptance remain open.
+
+
+## Company-bound staff order writer
+
+Bind a dedicated staging login to each company and set `--postgres-staging-sales-write-config` to a private JSON object keyed by company ID. Each entry contains the login's `user` and `password`.
+
+```sh
+python -m madar.postgres_sales_writer "$MADAR_STAGING_SCHEMA" "$MADAR_SALES_LOGIN" "$MADAR_STAGING_COMPANY"
+python -m madar.server --bind 127.0.0.1 --port 8080 --postgres-staging-schema "$MADAR_STAGING_SCHEMA" --postgres-staging-sales-write-config "$MADAR_SALES_CONFIG"
+```
+
+The configured role handles staff order creation, direct invoices, bundled receipts and main-stock approval and reservation. Approval of online orders is outside this configured path. Existing preparation, shipment, delivery, cancellation and quote handlers still use their current adapters. The allocator serializes writes with the receipt and existing sales paths using the same lock order. Row-level policies isolate companies and the stock projection enforces the company binding. The lock strategy and its provisioning remain specific to disposable staging.

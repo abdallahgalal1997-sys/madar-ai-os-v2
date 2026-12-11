@@ -87,7 +87,7 @@ CHECKS = {
 }
 
 
-def bind(dsn, schema, principal, company):
+def bind(dsn, schema, principal, company, *, extend=None):
     from tools.run_staging_acceptance import preflight
 
     preflight()
@@ -139,6 +139,8 @@ def bind(dsn, schema, principal, company):
             mode = sql.SQL('RESTRICTIVE') if relation != 'outbox' else sql.SQL('PERMISSIVE')
             db.execute(sql.SQL('CREATE POLICY {} ON {} AS {} FOR INSERT TO {} WITH CHECK ({})').format(
                 policy,sql.Identifier(schema,relation),mode,login,check))
+        if extend is not None:
+            extend(db, schema, login, role['oid'])
 
 
 class ReceiptWriter:

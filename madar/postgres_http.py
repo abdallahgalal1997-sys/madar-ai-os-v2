@@ -9,6 +9,7 @@ from madar import postgres_transactions as transactions, postgres_write, print_d
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
+from madar.postgres_sales_writer import SalesWriter
 
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(account|statement|receipts))?')
@@ -20,7 +21,7 @@ QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
 class StagingRuntime:
     database_error = pg.DatabaseError
 
-    def __init__(self, schema, account_read_config=None, auth_config=None, receipt_write_config=None):
+    def __init__(self, schema, account_read_config=None, auth_config=None, receipt_write_config=None, sales_write_config=None):
         if not isinstance(schema, str) or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
             raise ValueError('Use a dedicated C14 PostgreSQL staging schema.')
         from tools.run_staging_acceptance import preflight
@@ -38,6 +39,9 @@ class StagingRuntime:
 
         self.receipt_writer = (ReceiptWriter(self.dsn, schema, receipt_write_config)
                                if receipt_write_config is not None else None)
+
+        self.sales_writer = (SalesWriter(self.dsn, schema, sales_write_config)
+                             if sales_write_config is not None else None)
 
     def connect(self):
         return pg.connect(self.dsn, self.schema)
@@ -292,6 +296,8 @@ class StagingRuntime:
 
     def _command(self, company, action, actor, key, data):
         if action == '/sales-documents/orders':
+            if self.sales_writer is not None:
+                return self.sales_writer.create(company, actor, key, data)
             return transactions.create_order_document(
                 self.dsn, self.schema, company, actor, key, data)
         if action == '/sales-documents/quotations':
@@ -303,6 +309,8 @@ class StagingRuntime:
                 self.dsn, self.schema, company, actor, quote[1], key, quote[2], data)
         transition = ORDER_ACTION.fullmatch(action or '')
         if transition:
+            if self.sales_writer is not None and transition[2] == 'approve':
+                return self.sales_writer.approve(company, actor, transition[1], key, data)
             return transactions.advance_order_line(
                 self.dsn, self.schema, company, actor, transition[1], key, transition[2], data)
         customer = CUSTOMER_ROUTE.fullmatch(action or '')

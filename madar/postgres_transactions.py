@@ -35,10 +35,14 @@ def _lock_runtime(db, schema):
     version = 35 if schema.startswith(('madar_pilot_c07_', 'madar_pilot_c14_')) else 34 if schema.startswith('madar_pilot_c06_') else 33
     if [r['version'] for r in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] != list(range(1,version+1)):
         raise RuntimeError(f'Isolated transaction runtime requires migration {version:03d}.')
+    db.execute('LOCK TABLE '+','.join(runtime_lock_tables(version))+' IN SHARE ROW EXCLUSIVE MODE')
+
+
+def runtime_lock_tables(version):
     tables = LOCK_TABLES + (('online_offers','online_orders','online_products') if version >= 34 else ())
     if version == 35:
         tables += ('affiliate_attributions','affiliate_order_receipts','affiliate_partners','affiliate_payout_requests','customer_refunds')
-    db.execute('LOCK TABLE '+','.join(tables)+' IN SHARE ROW EXCLUSIVE MODE')
+    return tables
 
 
 def effective_access(db, company, actor, role):
@@ -196,7 +200,13 @@ def _advance_quote(db, company, actor, role, document, action, data):
     return order if order else postgres_quotations.read_document(db, company, document, rep)
 
 
-def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=None,source_quote=None):
+def _sale_sequence(db, company, relation, scoped):
+    if scoped:
+        return pg.one(db,'SELECT staff_sale_sequence(%s,%s) AS sequence',company,relation)['sequence']
+    return None
+
+
+def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=None,source_quote=None,scoped=False):
     flow=pg.one(db,'SELECT version,approval,fulfillment FROM flows WHERE company=%s ORDER BY version DESC LIMIT 1',company)
     if flow is None or (not lifecycle and (flow['approval'] or flow['fulfillment'])):
         raise core.Problem(409,'postgres_write_scope')
@@ -213,8 +223,10 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
     for pos,line in enumerate(lines,1):
         child=core.identifier(); product=line['product']; qty=line['qty']
         db.execute('''INSERT INTO orders(company,id,customer,product,actor,version,qty,total,status,expected_delivery_on,delivery_schedule_revision,source_sequence)
-                      SELECT %s,%s,%s,%s,%s,%s,%s,%s,'waiting',%s,0,COALESCE(MAX(source_sequence),0)+1 FROM orders''',
-                   (company,child,customer,product,actor,flow['version'],qty,line['total'],expected))
+                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,'waiting',%s,0,
+                              COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM orders)))''',
+                   (company,child,customer,product,actor,flow['version'],qty,line['total'],expected,
+                    _sale_sequence(db,company,'orders',scoped)))
         db.execute('''INSERT INTO order_sales_teams(company,order_id,team)
                       SELECT c.company,%s,t.team FROM customers c JOIN sales_team_members t ON t.company=c.company AND t.rep=c.rep
                       WHERE c.company=%s AND c.id=%s''',(child,company,customer))
@@ -222,20 +234,24 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
         order={'id':child,'product':product,'qty':qty,'total':line['total']}
         state='waiting'
         if not flow['approval']:
-            state=_start(db,company,actor,order,flow['fulfillment'])
+            state=_start(db,company,actor,order,flow['fulfillment'],scoped=scoped)
         _document_line(db, company, ident, pos, line, order=child)
         results.append({**line,'id':child,'status':state})
     receipt=None
     if 'receipt_amount' in data:
-        receipt=receipt_operation(db,company,actor,role,customer,{'amount':data['receipt_amount']})
+        sequences = pg.one(db,'SELECT * FROM receipt_write_sequences(%s)',company) if scoped else None
+        receipt=receipt_operation(db,company,actor,role,customer,{'amount':data['receipt_amount']},sequences=sequences)
         db.execute('UPDATE sales_documents SET receipt_id=%s WHERE company=%s AND id=%s',(receipt['id'],company,ident))
     core.audit(db,company,actor,'sales_document.created',ident,{'document':ident},backend=pg)
     return {'id':ident,'number':number,'customer':customer,'status':results[0]['status'],'lines':results,
             'total':sum(l['total'] for l in lines),'receipt':receipt}
 
 
-def _position(db,company,product):
-    position=pg.one(db,'''SELECT p.stock,p.reserved,s.stock AS ledger_stock,s.reserved AS ledger_reserved,
+def _position(db,company,product,*,scoped=False):
+    if scoped:
+        position = pg.one(db,'SELECT * FROM staff_sale_stock(%s,%s)',company,product)
+    else:
+        position=pg.one(db,'''SELECT p.stock,p.reserved,s.stock AS ledger_stock,s.reserved AS ledger_reserved,
                                 m.stock AS main_stock,m.reserved AS main_reserved
                          FROM products p JOIN sales_stock_check s ON s.company=p.company AND s.id=p.id
                          JOIN sales_main_stock_check m ON m.company=p.company AND m.id=p.id
@@ -252,9 +268,9 @@ def _stage(db,company,actor,order,stage):
     core.audit(db,company,actor,'order.'+stage,order['id'],{'order':order['id']},backend=pg)
 
 
-def _invoice(db,company,actor,order,*,reserved=False):
+def _invoice(db,company,actor,order,*,reserved=False,scoped=False):
     qty=order['qty']; product=order['product']; child=order['id']
-    position=_position(db,company,product)
+    position=_position(db,company,product,scoped=scoped)
     available=position['main_reserved'] if reserved else position['main_stock']-position['main_reserved']
     if available<qty:
         raise core.Problem(409,'stock_short')
@@ -264,8 +280,10 @@ def _invoice(db,company,actor,order,*,reserved=False):
                   (qty,release,company,product,release,qty-release)).rowcount!=1:
         raise core.Problem(409,'stock_short')
     db.execute('''INSERT INTO moves(company,order_id,qty,source_sequence)
-                  SELECT %s,%s,%s,COALESCE(MAX(source_sequence),0)+1 FROM moves''',(company,child,-qty))
-    postgres_write._post_journal(db,company,'invoice',child,'AR','SALES',order['total'])
+                  VALUES (%s,%s,%s,COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM moves)))''',
+               (company,child,-qty,_sale_sequence(db,company,'moves',scoped)))
+    postgres_write._post_journal(db,company,'invoice',child,'AR','SALES',order['total'],
+                                 sequence=_sale_sequence(db,company,'journal',scoped))
     db.execute('''INSERT INTO order_reference_costs(company,order_id,unit_cost)
                   SELECT company,%s,unit_cost FROM product_reference_costs WHERE company=%s AND product=%s AND unit_cost IS NOT NULL''',
                (child,company,product))
@@ -273,11 +291,11 @@ def _invoice(db,company,actor,order,*,reserved=False):
     core.audit(db,company,actor,'invoice.posted',child,{'order':child},backend=pg)
 
 
-def _start(db,company,actor,order,fulfillment):
+def _start(db,company,actor,order,fulfillment,*,scoped=False):
     if not fulfillment:
-        _invoice(db,company,actor,order)
+        _invoice(db,company,actor,order,scoped=scoped)
         return 'invoiced'
-    qty=order['qty']; product=order['product']; position=_position(db,company,product)
+    qty=order['qty']; product=order['product']; position=_position(db,company,product,scoped=scoped)
     if position['main_stock']-position['main_reserved']<qty:
         raise core.Problem(409,'stock_short')
     if db.execute('''UPDATE products SET reserved=reserved+%s WHERE company=%s AND id=%s AND stock-reserved>=%s''',
@@ -287,12 +305,16 @@ def _start(db,company,actor,order,fulfillment):
     return 'preparing'
 
 
-def create_order_document(dsn,schema,company,actor,key,data):
-    """Internal staff order on an isolated PostgreSQL schema."""
+def validate_order_document(data):
     if not isinstance(data,dict) or set(data)-{'customer','lines','document_discount','receipt_amount','stock_source','expected_delivery_on'}:
         raise core.Problem(400,'invalid_sales_batch')
     if data.get('stock_source','main')!='main':
         raise core.Problem(409,'postgres_write_scope')
+
+
+def create_order_document(dsn,schema,company,actor,key,data):
+    """Internal staff order on an isolated PostgreSQL schema."""
+    validate_order_document(data)
     return _run(dsn,schema,company,actor,key,'/sales-documents/orders',data,
                 lambda db,c,a,r,u,d:_sale(db,c,a,r,u,d,lifecycle=True))
 
@@ -349,7 +371,7 @@ def advance_order_line(dsn, schema, company, actor, order, key, action, data):
                 customer_lookup=lambda db,c:_order_customer(db,c,order),roles=roles)
 
 
-def _advance(db,company,actor,role,customer,document,action,data):
+def _advance(db,company,actor,role,customer,document,action,data,*,scoped=False):
     recipient,note=_delivery_fields(data) if action=='deliver' else ('','')
     orders=pg.rows(db,'''SELECT o.id,o.customer,o.product,o.qty,o.total,o.status,o.stage,o.stock_rep,f.approval,f.fulfillment
                          FROM sales_document_lines l JOIN orders o ON o.company=l.company AND o.id=l.order_id
@@ -364,7 +386,7 @@ def _advance(db,company,actor,role,customer,document,action,data):
         if action=='approve':
             if order['status']!='waiting' or order['stage'] is not None or not order['approval']:
                 raise core.Problem(409,'order_not_waiting')
-            state=_start(db,company,actor,order,order['fulfillment'])
+            state=_start(db,company,actor,order,order['fulfillment'],scoped=scoped)
             core.audit(db,company,actor,'order.approved',order['id'],backend=pg)
         elif action=='cancel':
             if order['status']!='waiting' or order['stage'] not in (None,'preparing','ready'):
