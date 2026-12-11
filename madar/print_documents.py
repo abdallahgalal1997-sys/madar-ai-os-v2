@@ -67,14 +67,19 @@ def sale_return(db, company, user, role, return_id, *, check_branding=None):
     entry = balances_at_entry(db, company, order['customer'], 'sale_return', return_id)
     customer = core.permitted_customer(db, company, user, role, order['customer'])
     product = core.one(db, 'SELECT name FROM products WHERE company=? AND id=?', company, order['product'])
-    details = [('مرجع المرتجع',return_id),('مرجع الطلب الأصلي',order['id']),('العميل',customer['name']),
+    return paper.document(db, company, 'مرتجع بيع',
+                          *return_content(return_id, returned, customer['name'], product['name'], entry),
+                          check_branding=check_branding)
+
+
+def return_content(return_id, returned, customer, product, entry):
+    details = [('مرجع المرتجع',return_id),('مرجع الطلب الأصلي',returned['order_id']),('العميل',customer),
                ('وقت الاستلام',paper.dated(entry['posted_at'])),
                ('صالح للبيع',returned['sellable_qty']),('تالف',returned['qty']-returned['sellable_qty'])]
     summary = [('قيمة المرتجع',paper.money(entry['credit'])),
                ('رصيد العميل قبل المرتجع',paper.balance(entry['previous'])),
                ('رصيد العميل بعد استلام المرتجع',paper.balance(entry['previous']-entry['credit']))]
-    return paper.document(db, company, 'مرتجع بيع', details,
-                          line_table(product['name'],returned['qty'],entry['credit']), summary, check_branding=check_branding)
+    return details, line_table(product,returned['qty'],entry['credit']), summary
 
 
 def statement(db, company, user, role, customer_id, *, query='', check_branding=None):

@@ -22,6 +22,9 @@ READ = {
     'commercial_products': ('company','product','pack_size','wholesale_price','retail_price','revision'),
     'orders': ('version','stock_rep','source_sequence'),
     'moves': ('company','source_sequence'),
+    'journal': ('debit','credit'),
+    'sales_returns': ('company','id','order_id','actor','status','qty','amount','stock_rep','source_sequence'),
+    'customer_refunds': ('company','id','customer','actor','amount','source_sequence'),
     'sales_documents': ('company','id','kind','number','customer','actor','created','source_quote'),
     'sales_document_lines': ('company','document','order_id','quote_id','position','list_price',
                              'discount_per_unit','sale_unit','pack_size','paid_qty','bonus_qty',
@@ -33,6 +36,8 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'sales_returns': ('company','id','order_id','actor','qty','amount','status','created','source_sequence'),
+    'customer_refunds': ('company','id','customer','actor','amount','reason','created','source_sequence'),
     'quotations': ('company','id','number','customer','product','actor','qty','unit_price',
                    'issued_date','valid_until','status','commercial_total'),
     'orders': ('company','id','customer','product','actor','version','qty','total','status',
@@ -47,6 +52,7 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'sales_returns': ('status','sellable_qty','stock_rep','received_at'),
     'quotations': ('status','order_id'),
     'products': ('stock','reserved'),
     'orders': ('status','stage'),
@@ -78,6 +84,8 @@ FUNCTIONS = """
           WHEN 'orders' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.orders);
           WHEN 'moves' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.moves);
           WHEN 'journal' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.journal);
+          WHEN 'sales_returns' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.sales_returns);
+          WHEN 'customer_refunds' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.customer_refunds);
           ELSE RAISE EXCEPTION 'unknown sales sequence' USING ERRCODE='22023';
         END CASE;
     END;
@@ -100,9 +108,17 @@ ORDER_EVENTS = "'order.created','order.preparing','order.ready','order.shipped',
 DOCUMENT_EVENTS = """'sales_document.created','sales_document.approve','sales_document.ready',
                      'sales_document.ship','sales_document.deliver','sales_document.cancel'"""
 SALE_EVENTS = {
-    'journal': """kind='invoice' AND debit='AR' AND credit='SALES' AND EXISTS (
+    'journal': """(kind='invoice' AND debit='AR' AND credit='SALES' AND EXISTS (
         SELECT 1 FROM {schema}.orders o WHERE o.company=journal.company
-          AND o.id=journal.ref AND o.total=journal.amount AND o.stock_rep IS NULL)""",
+          AND o.id=journal.ref AND o.total=journal.amount AND o.stock_rep IS NULL))
+        OR (kind='sale_return' AND debit='SALES_RETURNS' AND credit='AR' AND EXISTS (
+            SELECT 1 FROM {schema}.sales_returns r JOIN {schema}.orders o
+              ON o.company=r.company AND o.id=r.order_id
+            WHERE r.company=journal.company AND r.id=journal.ref AND r.amount=journal.amount
+              AND r.status='received' AND o.stock_rep IS NULL))
+        OR (kind='customer_refund' AND debit='AR' AND credit='CASH' AND EXISTS (
+            SELECT 1 FROM {schema}.customer_refunds r
+            WHERE r.company=journal.company AND r.id=journal.ref AND r.amount=journal.amount))""",
     'audit': """(action IN ({order_events},'order.approved')
         AND EXISTS (SELECT 1 FROM {schema}.orders o WHERE o.company=audit.company AND o.id=audit.subject))
         OR (action IN ({document_events}) AND EXISTS (
@@ -110,6 +126,13 @@ SALE_EVENTS = {
           AND (d.kind='orders' OR (d.kind='quotations' AND action='sales_document.created'))))
         OR (action IN ('quotation.created','quotation.converted','quotation.void') AND EXISTS (
             SELECT 1 FROM {schema}.quotations q WHERE q.company=audit.company AND q.id=audit.subject))
+        OR (action IN ('sale_return.requested','sale_return.approved','sale_return.rejected','sale_return.received')
+            AND EXISTS (SELECT 1 FROM {schema}.sales_returns r
+                WHERE r.company=audit.company AND r.id=audit.subject
+                  AND action=CASE WHEN r.status='pending' THEN 'sale_return.requested' ELSE 'sale_return.'||r.status END))
+        OR (action='customer_refund.posted' AND EXISTS (
+            SELECT 1 FROM {schema}.customer_refunds r
+            WHERE r.company=audit.company AND r.id=audit.subject AND r.actor=audit.actor))
         OR (action='affiliate.commission.updated' AND EXISTS (
         SELECT 1 FROM {schema}.affiliate_attributions t
         WHERE t.company=audit.company AND t.document=audit.subject))""",
@@ -124,10 +147,29 @@ SALE_EVENTS = {
                     OR (a.action IN ('quotation.converted','quotation.void')
                         AND q.id=outbox.payload::jsonb->>'quotation'
                         AND q.order_id IS NOT DISTINCT FROM outbox.payload::jsonb->>'order'))))
+            OR (a.action IN ('sale_return.requested','sale_return.approved','sale_return.rejected','sale_return.received')
+                AND EXISTS (SELECT 1 FROM {schema}.sales_returns r WHERE r.company=a.company AND r.id=a.subject
+                    AND r.id=outbox.payload::jsonb->>'return_id' AND r.order_id=outbox.payload::jsonb->>'order'))
+            OR (a.action='customer_refund.posted' AND EXISTS (
+                SELECT 1 FROM {schema}.customer_refunds r WHERE r.company=a.company AND r.id=a.subject
+                    AND r.id=outbox.payload::jsonb->>'refund' AND r.customer=outbox.payload::jsonb->>'customer'))
             OR (a.action='affiliate.commission.updated' AND EXISTS (
                 SELECT 1 FROM {schema}.affiliate_attributions t WHERE t.company=a.company
                   AND t.document=a.subject AND t.document=outbox.payload::jsonb->>'document'
                   AND t.partner=outbox.payload::jsonb->>'partner'))))""",
+}
+
+RETURN_CHECKS = {
+    'sales_returns': """status='pending' AND EXISTS (
+        SELECT 1 FROM {schema}.orders o JOIN {schema}.customers c ON c.company=o.company AND c.id=o.customer
+        JOIN {schema}.members m ON m.company=o.company AND m.user_id=sales_returns.actor
+        WHERE o.company=sales_returns.company AND o.id=sales_returns.order_id
+          AND o.status='invoiced' AND o.stock_rep IS NULL AND sales_returns.qty<=o.qty
+          AND sales_returns.amount<=o.total
+          AND (m.role IN ('owner','accountant') OR (m.role='rep' AND c.rep=m.user_id)))""",
+    'customer_refunds': """EXISTS (
+        SELECT 1 FROM {schema}.members m WHERE m.company=customer_refunds.company
+          AND m.user_id=customer_refunds.actor AND m.role IN ('owner','accountant'))""",
 }
 
 
@@ -179,6 +221,19 @@ def _extend(db, schema, login, oid):
             WHERE l.company=sales_documents.company AND l.document=sales_documents.source_quote
               AND q.customer=sales_documents.customer AND q.status='issued')))
     """).format(sql.Identifier('staff_sale_create_'+str(oid)),sql.Identifier(schema,'sales_documents'),
+                login,schema=namespace))
+    # The migrated policies already bind both relations to the company.
+    for relation, rule in RETURN_CHECKS.items():
+        db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK ({})').format(
+            sql.Identifier('staff_return_insert_'+str(oid)),sql.Identifier(schema,relation),login,
+            sql.SQL(rule).format(schema=namespace)))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {}
+        USING (status IN ('pending','approved') AND stock_rep IS NULL AND EXISTS (
+            SELECT 1 FROM {schema}.orders o WHERE o.company=sales_returns.company
+              AND o.id=sales_returns.order_id AND o.stock_rep IS NULL))
+        WITH CHECK (status IN ('approved','rejected','received') AND stock_rep IS NULL)
+    """).format(sql.Identifier('staff_return_update_'+str(oid)),sql.Identifier(schema,'sales_returns'),
                 login,schema=namespace))
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(
@@ -265,6 +320,16 @@ class SalesWriter:
 
         return self.run(company,actor,key,f'/orders/{order}/{action}',data,advance,roles=roles,
                         customer_lookup=lambda db,c:transactions._order_customer(db,c,order))
+
+
+    def request_return(self,company,actor,order,key,data):
+        return transactions.run_order_return(self.run,company,actor,order,key,data,scoped=True)
+
+    def advance_return(self,company,actor,reference,key,action,data):
+        return transactions.run_return_transition(self.run,company,actor,reference,key,action,data,scoped=True)
+
+    def refund(self,company,actor,customer,key,data):
+        return transactions.run_customer_refund(self.run,company,actor,customer,key,data,scoped=True)
 
 
 def main():

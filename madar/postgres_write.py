@@ -83,9 +83,11 @@ def refund_customer(dsn, schema, bundle, company, actor, customer, key, data):
                             backend=postgres)
 
 
-def _post_refund(db, company, actor, customer, amount, reason):
+def _post_refund(db, company, actor, customer, amount, reason, *, sequences=None):
     # Hold the journal stable while checking the cash and credit used by the refund.
-    db.execute('LOCK TABLE customer_refunds,journal IN SHARE ROW EXCLUSIVE MODE')
+    if sequences is None:
+        db.execute('LOCK TABLE customer_refunds,journal IN SHARE ROW EXCLUSIVE MODE')
+        sequences = (None, None)
     balance = _customer_balance(db,company,customer)
     if amount > -balance:
         raise core.Problem(409,'insufficient_customer_credit')
@@ -93,10 +95,10 @@ def _post_refund(db, company, actor, customer, amount, reason):
         raise core.Problem(409,'insufficient_cash')
     reference = core.identifier()
     db.execute("""INSERT INTO customer_refunds(company,id,customer,actor,amount,reason,created,source_sequence)
-                  SELECT %s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
-                         COALESCE(MAX(source_sequence),0)+1 FROM customer_refunds""",
-               (company,reference,customer,actor,amount,reason))
-    _post_journal(db,company,'customer_refund',reference,'AR','CASH',amount)
+                  VALUES (%s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
+                          COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM customer_refunds)))""",
+               (company,reference,customer,actor,amount,reason,sequences[0]))
+    _post_journal(db,company,'customer_refund',reference,'AR','CASH',amount,sequence=sequences[1])
     core.audit(db,company,actor,'customer_refund.posted',reference,
                {'customer':customer,'refund':reference},backend=postgres)
     return {'id':reference,'balance':balance+amount}
@@ -272,9 +274,10 @@ def _require_return_source(sale, custody):
         raise core.Problem(409,'postgres_write_scope')
 
 
-def _record_return_request(db, company, actor, sale, data, *, commercial=False):
+def _record_return_request(db, company, actor, sale, data, *, commercial=False, sequence=None):
     qty = sales_returns.request_quantity(sale,data)
-    db.execute('LOCK TABLE sales_returns IN SHARE ROW EXCLUSIVE MODE')
+    if sequence is None:
+        db.execute('LOCK TABLE sales_returns IN SHARE ROW EXCLUSIVE MODE')
     committed = postgres.one(db,"""SELECT COALESCE(SUM(qty),0) AS qty,COALESCE(SUM(amount),0) AS amount FROM sales_returns
                                     WHERE company=%s AND order_id=%s AND status<>'rejected'""",
                              company,sale['id'])
@@ -284,9 +287,9 @@ def _record_return_request(db, company, actor, sale, data, *, commercial=False):
         sale['total'],sale['qty'],qty,int(committed['qty']),int(committed['amount']),commercial=commercial)
     reference = core.identifier()
     db.execute("""INSERT INTO sales_returns(company,id,order_id,actor,qty,amount,status,created,source_sequence)
-                  SELECT %s,%s,%s,%s,%s,%s,'pending',date_trunc('second',clock_timestamp()),
-                         COALESCE(MAX(source_sequence),0)+1 FROM sales_returns""",
-               (company,reference,sale['id'],actor,qty,amount))
+                  VALUES (%s,%s,%s,%s,%s,%s,'pending',date_trunc('second',clock_timestamp()),
+                          COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM sales_returns)))""",
+               (company,reference,sale['id'],actor,qty,amount,sequence))
     core.audit(db,company,actor,'sale_return.requested',reference,
                {'return_id':reference,'order':sale['id']},backend=postgres)
     return {'id':reference,'status':'pending','amount':amount}
@@ -319,7 +322,7 @@ def _advance_return(dsn, schema, bundle, company, actor, reference, key, action,
                             data,advance,backend=postgres)
 
 
-def _record_return_transition(db, company, actor, reference, record, action, data, *, custody):
+def _record_return_transition(db, company, actor, reference, record, action, data, *, custody, journal_sequence=None):
     target,allowed = sales_returns.TRANSITIONS[action]
     if record['status'] not in allowed:
         raise core.Problem(409,'invalid_return_stage')
@@ -328,7 +331,8 @@ def _record_return_transition(db, company, actor, reference, record, action, dat
     if target=='received':
         sellable = sales_returns.receipt_quantity(record['qty'],data)
         rep = _return_destination(db,company,record['stock_rep'],data,custody=custody)
-        db.execute('LOCK TABLE journal IN SHARE ROW EXCLUSIVE MODE')
+        if journal_sequence is None:
+            db.execute('LOCK TABLE journal IN SHARE ROW EXCLUSIVE MODE')
         if rep is not None and sellable:
             db.execute("""INSERT INTO stock_custody(company,product,rep,stock,reserved)
                           VALUES (%s,%s,%s,%s,0)
@@ -337,12 +341,13 @@ def _record_return_transition(db, company, actor, reference, record, action, dat
                        (company,record['product'],rep,sellable))
         db.execute('UPDATE products SET stock=stock+%s WHERE company=%s AND id=%s',
                    (sellable,company,record['product']))
-        _post_journal(db,company,'sale_return',reference,'SALES_RETURNS','AR',record['amount'])
     elif data:
         raise core.Problem(400,'invalid_return_fields')
     db.execute("""UPDATE sales_returns SET status=%s,sellable_qty=%s,stock_rep=%s,
                   received_at=CASE WHEN %s='received' THEN date_trunc('second',clock_timestamp()) END
                   WHERE company=%s AND id=%s""",(target,sellable,rep,target,company,reference))
+    if target=='received':
+        _post_journal(db,company,'sale_return',reference,'SALES_RETURNS','AR',record['amount'],sequence=journal_sequence)
     core.audit(db,company,actor,'sale_return.'+target,reference,
                {'return_id':reference,'order':record['order_id']},backend=postgres)
     return {'id':reference,'status':target,'amount':record['amount'],'sellable_qty':sellable}

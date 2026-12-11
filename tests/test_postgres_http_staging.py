@@ -707,13 +707,13 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             expect(page.get_by_role('cell',name='تحصيل',exact=True)).to_be_visible()
             self.assertEqual([],errors)
 
-    def configure_quotation_writers(self):
+    def configure_sales_writers(self):
         from madar import postgres_sales_writer
 
         companies = (self.company,self.company_b.rsplit('/',1)[-1])
         writers = {company:self.provision_company_writer(postgres_sales_writer.bind,company)
                    for company in companies}
-        config = self.database.parent/'quote-sales.json'
+        config = self.database.parent/'company-sales.json'
         config.touch(mode=0o600)
         config.write_text(json.dumps(writers))
         self.stop()
@@ -721,7 +721,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         return writers
 
     def test_quotation_conversion_keeps_stored_commercial_terms_and_enforces_scope(self):
-        self.configure_quotation_writers()
+        self.configure_sales_writers()
         owner = self.login('direct')
         rep = self.login('rep')
         path = self.company_a+'/sales-documents/quotations'
@@ -754,7 +754,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                                                    self.company,order['id'])['source_quote'])
 
     def test_failed_quotation_conversion_rolls_back_and_void_is_replayable(self):
-        self.configure_quotation_writers()
+        self.configure_sales_writers()
         owner = self.login('direct')
         path = self.company_a+'/sales-documents/quotations'
         quote,_ = self.request(path,owner,key=uuid4(),data={'customer':self.customer,
@@ -773,10 +773,103 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.request(print_path,api=False,status=401)
         self.request(print_path,self.login('rep'),api=False,status=404)
 
+    def test_company_bound_partial_return_and_cash_refund(self):
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_affiliate
+
+        writers = self.configure_sales_writers()
+        owner, other, rep = self.login('direct'), self.login('approval'), self.login('rep')
+        sale = self.request(self.company_a+'/sales-documents/orders',owner,key=uuid4(),data={
+            'customer':self.customer,
+            'lines':[{'product':self.product,'qty':3,'expected_unit_price':4000}],
+        })[0]
+        receipt = self.request(self.receipt_path,owner,key=uuid4(),data={'amount':35000})[0]
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("INSERT INTO affiliate_partners(company,partner,name,code,status,rate_bps)"
+                       " VALUES (%s,%s,'Synthetic partner',%s,'active',2000)",
+                       (self.company,self.rep_id,uuid4().hex))
+            db.execute("INSERT INTO online_orders(company,document,acquisition_source,referral)"
+                       " VALUES (%s,%s,'AFFILIATE','synthetic-link')",(self.company,sale['id']))
+            db.execute("INSERT INTO affiliate_attributions(company,document,partner,rate_bps)"
+                       " VALUES (%s,%s,%s,2000)",(self.company,sale['id'],self.rep_id))
+            db.execute("INSERT INTO affiliate_order_receipts(company,document,receipt) VALUES (%s,%s,%s)",
+                       (self.company,sale['id'],receipt['id']))
+            self.assertEqual(2400,postgres_affiliate._statement(db,self.company,sale['id'])['commission'])
+        request = self.company_a+'/orders/'+sale['lines'][0]['id']+'/returns'
+        self.request(request,rep,key=uuid4(),data={'qty':2},status=404)
+        returned = self.request(request,owner,key=uuid4(),data={'qty':2})[0]
+        self.assertEqual(('pending',8000),(returned['status'],returned['amount']))
+        transition = self.company_a+'/returns/'+returned['id']
+        self.request(self.company_b+'/returns/'+returned['id']+'/approve',other,key=uuid4(),data={},status=404)
+        self.request(transition+'/receive',owner,key=uuid4(),data={'sellable_qty':1},status=409)
+        self.assertEqual('approved',self.request(transition+'/approve',owner,key=uuid4(),data={})[0]['status'])
+        writer = sql.Identifier(writers[self.company]['user'])
+        outbox = sql.Identifier(self.schema,'outbox')
+        receive_key = uuid4()
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,writer))
+        self.request(transition+'/receive',owner,key=receive_key,data={'sellable_qty':1},status=503)
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            self.assertEqual('approved',self.pg.one(db,'SELECT status FROM sales_returns WHERE id=%s',returned['id'])['status'])
+            self.assertEqual(30,self.pg.one(db,'SELECT stock FROM products WHERE id=%s',self.product)['stock'])
+            self.assertIsNone(self.pg.one(db,'SELECT ref FROM journal WHERE company=%s AND ref=%s',
+                                          self.company,returned['id']))
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,writer))
+        received = self.request(transition+'/receive',owner,key=receive_key,data={'sellable_qty':1})[0]
+        self.assertEqual(('received',8000,1),(received['status'],received['amount'],received['sellable_qty']))
+        self.assertEqual(received,self.request(transition+'/receive',owner,key=receive_key,data={'sellable_qty':1})[0])
+        self.request(request,owner,key=uuid4(),data={'qty':2},status=409)
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            self.assertEqual(800,postgres_affiliate._statement(db,self.company,sale['id'])['commission'])
+            self.assertEqual(1,self.pg.one(db,"SELECT COUNT(*) AS n FROM audit WHERE company=%s AND subject=%s"
+                                          " AND action='affiliate.commission.updated'",self.company,sale['id'])['n'])
+        printable = '/companies/'+self.company+'/returns/'+returned['id']+'/print'
+        self.request(printable,rep,api=False,status=404)
+        self.request(printable,api=False,status=401)
+
+        refund = self.receipt_path.removesuffix('/receipts')+'/refunds'
+        data = {'amount':6000,'reason':'Synthetic cash refund'}
+        self.request(refund,rep,key=uuid4(),data=data,status=404)
+        self.request(self.company_b+'/customers/'+self.rep_customer+'/refunds',rep,key=uuid4(),data=data,status=403)
+        self.request(self.company_b+'/customers/'+self.customer+'/refunds',other,key=uuid4(),data=data,status=404)
+        key = uuid4()
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,writer))
+        self.request(refund,owner,key=key,data=data,status=503)
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            self.assertIsNone(self.pg.one(db,'SELECT id FROM customer_refunds WHERE customer=%s',self.customer))
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,writer))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            retries = [pool.submit(self.request,refund,owner,key=key,data=data) for _ in range(2)]
+            refunded, duplicate = [attempt.result()[0] for attempt in retries]
+        self.assertEqual(refunded,duplicate)
+        self.assertEqual(-4100,refunded['balance'])
+        self.assertEqual('insufficient_customer_credit',self.request(
+            refund,owner,key=uuid4(),data=data,status=409)[0]['error'])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            estimate = postgres_affiliate._statement(db,self.company,sale['id'])
+            self.assertEqual((True,0),(estimate['refund_hold'],estimate['commission']))
+            self.assertEqual({'stock':31,'reserved':0},self.pg.one(db,
+                'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',self.company,self.product))
+            self.assertEqual([{'kind':'sale_return','debit':'SALES_RETURNS','credit':'AR','amount':8000},
+                              {'kind':'customer_refund','debit':'AR','credit':'CASH','amount':6000}],
+                self.pg.rows(db,'SELECT kind,debit,credit,amount FROM journal WHERE company=%s AND ref IN (%s,%s) '
+                             'ORDER BY source_sequence',self.company,returned['id'],refunded['id']))
+        self.assertEqual(-4100,self.request(self.receipt_path.removesuffix('/receipts')+'/statement',owner)[0]['balance'])
+        other_company = self.company_b.rsplit('/',1)[-1]
+        other_dsn = make_conninfo(self.dsn,**writers[other_company])
+        with closing(self.pg.connect(other_dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+            self.assertIsNone(self.pg.one(db,'SELECT id FROM customer_refunds WHERE id=%s',refunded['id']))
+            self.assertEqual(0,db.execute("UPDATE sales_returns SET status='rejected' WHERE id=%s",
+                                          (returned['id'],)).rowcount)
+
     def test_company_bound_quotation_role_denies_foreign_rows(self):
         from psycopg.conninfo import make_conninfo
 
-        writers = self.configure_quotation_writers()
+        writers = self.configure_sales_writers()
         owner = self.login('direct')
         other = self.login('approval')
         other_company = self.company_b.rsplit('/',1)[-1]
@@ -795,6 +888,58 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                                  (other_company,line))
             self.assertEqual(0,updated.rowcount)
         self.assertEqual('issued',self.request(self.company_b+'/quotations/'+line,other)[0]['status'])
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
+    def test_browser_main_stock_return_print_and_cash_refund(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        self.configure_sales_writers()
+        owner = self.login('direct')
+        order = self.request(self.company_a+'/sales-documents/orders',owner,key=uuid4(),data={
+            'customer':self.customer,
+            'lines':[{'product':self.product,'qty':3,'expected_unit_price':4000}],
+        })[0]
+        self.request(self.receipt_path,owner,key=uuid4(),data={'amount':35000})
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                                   args=['--no-sandbox','--no-proxy-server'])
+            page = browser.new_page()
+            errors = []
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{self.server.server_port}/')
+            page.locator('input[name=email]').fill('direct@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            orders = page.locator('section').filter(has=page.get_by_role('heading',name='أحدث 100 طلب',exact=True))
+            invoice = orders.get_by_role('row').filter(has=page.get_by_role('cell',name=str(order['number']),exact=True))
+            invoice.locator('input[name=qty]').fill('2')
+            with page.expect_response(lambda r:r.url.endswith('/orders/'+order['lines'][0]['id']+'/returns')
+                                      and r.request.method=='POST') as request:
+                invoice.get_by_role('button',name='طلب مرتجع',exact=True).click()
+            self.assertTrue(request.value.ok,request.value.text())
+            returned = request.value.json()
+            returns = page.locator('section').filter(has=page.get_by_role('heading',name='مرتجعات البيع',exact=True))
+            row = returns.get_by_role('row').filter(has=page.get_by_role('cell',name=order['lines'][0]['id'][:8],exact=True))
+            row.get_by_role('button',name='اعتماد',exact=True).click()
+            row.get_by_label('الكمية الصالحة للبيع').fill('1')
+            row.get_by_role('button',name='تأكيد الاستلام',exact=True).click()
+            with page.expect_popup() as popup:
+                row.get_by_role('link',name='طباعة المرتجع',exact=True).click()
+            expect(popup.value.get_by_role('heading',name='مرتجع بيع',exact=True)).to_be_visible()
+            expect(popup.value.get_by_text(returned['id'],exact=True)).to_be_visible()
+            popup.value.close()
+
+            account = page.locator('section').filter(has=page.get_by_role('heading',name='كشف حساب العميل',exact=True))
+            account.locator('select[name=customer]').select_option(self.customer)
+            account.get_by_role('button',name='عرض كشف الحساب',exact=True).click()
+            account.get_by_label('مبلغ الرد بالجنيه').fill('60')
+            account.get_by_label('سبب رد المبلغ').fill('Synthetic Chromium')
+            with page.expect_response(lambda r:r.url.endswith('/refunds') and r.request.method=='POST') as refund:
+                account.get_by_role('button',name='تسجيل رد نقدي من الخزينة',exact=True).click()
+            self.assertTrue(refund.value.ok,refund.value.text())
+            self.assertEqual(-4100,refund.value.json()['balance'])
+            self.assertEqual([],errors)
+            browser.close()
 
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
     def test_browser_quotation_create_print_convert(self):

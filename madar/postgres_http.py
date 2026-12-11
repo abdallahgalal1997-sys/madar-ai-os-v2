@@ -14,6 +14,9 @@ from madar.postgres_sales_writer import SalesWriter
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(account|statement|receipts))?')
 ORDER_ACTION = re.compile(r'/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel)')
+RETURN_REQUEST = re.compile(r'/orders/([a-f0-9-]+)/returns')
+RETURN_ACTION = re.compile(r'/returns/([a-f0-9-]+)/(approve|reject|receive)')
+CUSTOMER_REFUND = re.compile(r'/customers/([a-f0-9-]+)/refunds')
 QUOTE_ROUTE = re.compile(r'/quotations(?:/([a-f0-9-]+))?')
 QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
 
@@ -186,6 +189,28 @@ class StagingRuntime:
             content = sales_documents.document_content(quote, quote['lines'][0]['valid_until'])
             return self.branded_print(db, company, 'عرض سعر موحد M-'+str(quote['number']), content)
 
+    def return_print(self, token, company, reference):
+        user = self.auth.identity(token)
+        with closing(self.connect()) as db, pg.read(db):
+            role, _ = self.company_access(db, company, user)
+            rep = user['id'] if role == 'rep' else None
+            record = pg.one(db, """
+                SELECT r.order_id,r.qty,r.sellable_qty,c.name AS customer,p.name AS product,
+                       a.credit, to_char(a.posted_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS posted_at,
+                       (SELECT COALESCE(SUM(b.debit-b.credit),0)::bigint FROM sales_account_entries b
+                        WHERE b.company=a.company AND b.customer=a.customer AND b.source_sequence<a.source_sequence) AS previous
+                FROM sales_returns r JOIN orders o ON o.company=r.company AND o.id=r.order_id
+                JOIN products p ON p.company=o.company AND p.id=o.product
+                JOIN customers c ON c.company=o.company AND c.id=o.customer
+                JOIN sales_account_entries a ON a.company=r.company AND a.ref=r.id AND a.kind='sale_return'
+                WHERE r.company=%s AND r.id=%s AND r.status='received' AND o.stock_rep IS NULL
+                  AND (%s::text IS NULL OR c.rep=%s)
+            """, company, reference, rep, rep)
+            if record is None:
+                raise core.Problem(404,'document_not_posted')
+            return self.branded_print(db, company, 'مرتجع بيع',
+                print_documents.return_content(reference,record,record['customer'],record['product'],record))
+
     @staticmethod
     def customers(db, company, rep):
         return pg.rows(db, """
@@ -231,6 +256,15 @@ class StagingRuntime:
             'stock_custody': {'positions': stock},
             'order_documents': self.order_documents(db, company, rep, role, access),
             'quote_documents': postgres_quotations.documents(db, company, rep),
+            'sales_returns': pg.rows(db, """
+                SELECT r.id,r.order_id,r.qty,r.amount,r.status,r.sellable_qty,
+                       c.name AS customer,p.name AS product,'main' AS stock_rep
+                FROM sales_returns r JOIN orders o ON o.company=r.company AND o.id=r.order_id
+                JOIN products p ON p.company=o.company AND p.id=o.product
+                JOIN customers c ON c.company=o.company AND c.id=o.customer
+                WHERE r.company=%s AND o.stock_rep IS NULL AND (%s::text IS NULL OR c.rep=%s)
+                ORDER BY r.source_sequence DESC LIMIT 100
+            """, company, rep, rep),
         }
 
     @staticmethod
@@ -243,11 +277,20 @@ class StagingRuntime:
                    BOOL_AND(o.stock_rep IS NULL AND o.status='waiting') AS open_main,
                    COUNT(DISTINCT (o.status,o.stage))=1 AS uniform,
                    BOOL_AND(f.approval=1) AS approval,
-                   BOOL_AND(f.fulfillment=1) AS fulfillment
+                   BOOL_AND(f.fulfillment=1) AS fulfillment,
+                   COALESCE(jsonb_agg(jsonb_build_object(
+                       'id',o.id,'product',p.name,'remaining',o.qty-COALESCE(returned.qty,0)) ORDER BY l.position)
+                       FILTER (WHERE o.stock_rep IS NULL AND o.status='invoiced' AND o.qty>COALESCE(returned.qty,0)),
+                       '[]'::jsonb) AS returnable
             FROM sales_documents d JOIN customers c ON c.company=d.company AND c.id=d.customer
             JOIN sales_document_lines l ON l.company=d.company AND l.document=d.id
             JOIN orders o ON o.company=l.company AND o.id=l.order_id
+            JOIN products p ON p.company=o.company AND p.id=o.product
             JOIN flows f ON f.company=o.company AND f.version=o.version
+            LEFT JOIN LATERAL (
+                SELECT SUM(r.qty)::bigint AS qty FROM sales_returns r
+                WHERE r.company=o.company AND r.order_id=o.id AND r.status<>'rejected'
+            ) returned ON true
             WHERE d.company=%s AND d.kind='orders' AND (%s::text IS NULL OR c.rep=%s)
             GROUP BY d.id,d.number,d.customer,c.name,d.created
             ORDER BY d.created DESC,d.number DESC LIMIT 100
@@ -317,6 +360,22 @@ class StagingRuntime:
                 return self.sales_writer.transition(company, actor, transition[1], key, transition[2], data)
             return transactions.advance_order_line(
                 self.dsn, self.schema, company, actor, transition[1], key, transition[2], data)
+        request_return = RETURN_REQUEST.fullmatch(action or '')
+        if request_return:
+            if self.sales_writer is not None:
+                return self.sales_writer.request_return(company,actor,request_return[1],key,data)
+            return transactions.request_order_return(self.dsn,self.schema,company,actor,request_return[1],key,data)
+        advance_return = RETURN_ACTION.fullmatch(action or '')
+        if advance_return:
+            if self.sales_writer is not None:
+                return self.sales_writer.advance_return(company,actor,advance_return[1],key,advance_return[2],data)
+            return transactions.advance_order_return(self.dsn,self.schema,company,actor,advance_return[1],key,
+                                                     advance_return[2],data)
+        refund = CUSTOMER_REFUND.fullmatch(action or '')
+        if refund:
+            if self.sales_writer is not None:
+                return self.sales_writer.refund(company,actor,refund[1],key,data)
+            return transactions.refund_customer(self.dsn,self.schema,company,actor,refund[1],key,data)
         customer = CUSTOMER_ROUTE.fullmatch(action or '')
         if customer and customer[2] == 'receipts':
             if self.receipt_writer is not None:

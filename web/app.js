@@ -897,9 +897,8 @@ function accountsPanel(path, customers, role, cash, refresh, shortcuts, access) 
       const receipt=el('div',{},el('h3',{},'تحصيل على حساب العميل'),record);
       if(can('collections') && role!=='rep' && data.balance<0){
         const limit=Math.min(-data.balance,cash);
-        receipt.append(panel('رد رصيد للعميل',el('p',{},'المتاح للصرف '+money.format(Math.max(0,limit)/100)),limit>0?form([
-          label('مبلغ الرد بالجنيه',amount('amount')),label('سبب رد المبلغ',input('reason','text',{maxLength:250}))
-        ],'تسجيل رد نقدي من الخزينة',fields=>refresh('/customers/'+customerId+'/refunds',{amount:cents(fields.amount),reason:fields.reason},'تم تسجيل الرد النقدي.',true)):el('p',{className:'empty'},'الخزينة لا تحتوي على رصيد متاح.')));
+        receipt.append(panel('رد رصيد للعميل',el('p',{},'المتاح للصرف '+money.format(Math.max(0,limit)/100)),
+          limit>0?customerCashRefundForm(customerId,refresh):el('p',{className:'empty'},'الخزينة لا تحتوي على رصيد متاح.')));
       }
       if(luxePreview&&can('collections')&&role!=='rep'&&data.balance<0)statementSection.append(el('details',{className:'luxe-context-more'},el('summary',{},'رد رصيد للعميل'),receipt.lastChild));
       const [overview,sales,visits]=customerOverview(path,profile,role,customerId,refresh,can,documents);
@@ -1271,6 +1270,19 @@ function treasuryPanel(treasury, role, refresh, canWrite=true) {
   });
   return panel(isRep ? 'عهدة التحصيل' : 'الخزينة وعهد المناديب', totals,
     ...balances, ...request, el('h3', {}, 'طلبات تسليم العهدة'), noticeRows(stockResponsiveTable(headers, records,'طلبات تسليم العهدة'),treasury.handovers));
+}
+
+function customerCashRefundForm(customer, refresh) {
+  return form([
+    label('مبلغ الرد بالجنيه',amount('amount')),label('سبب رد المبلغ',input('reason','text',{maxLength:250}))
+  ],'تسجيل رد نقدي من الخزينة',fields=>refresh('/customers/'+customer+'/refunds',
+    {amount:cents(fields.amount),reason:fields.reason},'تم تسجيل الرد النقدي.',true));
+}
+
+function returnRequestForm(line, remaining, refresh) {
+  const qty = input('qty','number',{min:1,max:remaining,step:1,value:'1'});
+  return form([label('كمية مرتجع '+line.product,qty)],'طلب مرتجع',fields=>
+    refresh('/orders/'+line.id+'/returns',{qty:Number(fields.qty)},'تم تسجيل طلب المرتجع.',true));
 }
 
 function returnsPanel(path, records, role, locations, refresh, canWrite=true) {
@@ -5800,7 +5812,7 @@ function postgresStagingCompany(path, data, refresh, version) {
       if (action === 'deliver') return deliveryForm(order.first_line, refresh, canCollect);
       const [label, message] = actions[action];
       return form([], label, () => refresh('/orders/'+order.first_line+'/'+action, {}, message, true));
-    }))
+    }),...(canSales ? order.returnable.map(line => returnRequestForm(line,line.remaining,refresh)) : []))
   ]));
   const quoteStates = {issued:'ساري', expired:'منتهي', converted:'تم التحويل', void:'ملغى', mixed:'حالات متعددة'};
   const quotes = table(['رقم العرض','العميل','الإجمالي','الحالة','الإجراءات'], data.quote_documents.map(quote => {
@@ -5829,7 +5841,8 @@ function postgresStagingCompany(path, data, refresh, version) {
       labels[order.stage || order.status] || order.stage || order.status
     ]));
     report.replaceChildren(el('h3',{},account.customer.name),customerDetails,
-      el('details',{},el('summary',{},'آخر طلبات العميل'),recentOrders),customerStatementPanel(endpoint,account));
+      el('details',{},el('summary',{},'آخر طلبات العميل'),recentOrders),customerStatementPanel(endpoint,account),
+      ...(canCollect && data.role !== 'rep' && account.balance < 0 ? [customerCashRefundForm(id,refresh)] : []));
     status();
   });
   customer.onchange = () => { request++; report.replaceChildren(); };
@@ -5838,6 +5851,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزن الرئيسي والتحصيل وكشف الحساب'),
     ...(canSales && data.flow ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
+    returnsPanel(path,data.sales_returns,data.role,[['main','المخزن الرئيسي']],refresh,canSales),
     ...(canSales ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
@@ -5940,7 +5954,7 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
     );
     for(const line of (order.children||[order])){
       const remaining=line.qty-(committed.get(line.id)||0);
-      if(canSalesWrite&&line.status==='invoiced'&&remaining>0){const qty=input('qty','number',{min:1,max:remaining,step:1,value:'1'});actions.push(form([label('كمية مرتجع '+line.product,qty)],'طلب مرتجع',fields=>refresh('/orders/'+line.id+'/returns',{qty:Number(fields.qty)},'تم تسجيل طلب المرتجع.',true)));}
+      if(canSalesWrite&&line.status==='invoiced'&&remaining>0)actions.push(returnRequestForm(line,remaining,refresh));
     }
     const action = el('div', {className:'toolbar'}, actions);
     const state = order.status === 'invoiced' && order.stage === 'delivered'

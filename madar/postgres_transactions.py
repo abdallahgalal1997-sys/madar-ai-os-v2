@@ -8,7 +8,7 @@ import json
 import os
 from contextlib import closing
 from functools import partial
-from madar import core, fieldwork, master_access, postgres_commercial, postgres_quotations, postgres_storage as pg, postgres_write, quotations, sales_returns
+from madar import core, fieldwork, master_access, postgres_commercial, postgres_quotations, postgres_storage as pg, postgres_write, quotations, sales_returns, treasury
 
 # Include stock ledger inputs, commercial settings, permissions, and journal.
 # A single fixed lock order for this adapter; legacy pilot writers may deadlock,
@@ -437,18 +437,27 @@ def _order_customer(db,company,order):
 
 
 def request_order_return(dsn,schema,company,actor,order,key,data):
+    return run_order_return(partial(_run,dsn,schema),company,actor,order,key,data)
+
+
+def run_order_return(run,company,actor,order,key,data,*,scoped=False):
     if not isinstance(data,dict) or set(data)!={'qty'}:
         raise core.Problem(400,'invalid_return_fields')
     def operation(db,c,a,r,u,d):
         sale=pg.one(db,'SELECT id,qty,total,status,stock_rep FROM orders WHERE company=%s AND id=%s',c,order)
         postgres_write._require_return_source(sale,False)
         line=pg.one(db,'SELECT paid_qty FROM sales_document_lines WHERE company=%s AND order_id=%s',c,order)
-        return postgres_write._record_return_request(db,c,a,sale,d,commercial=bool(line and line['paid_qty'] is not None))
-    return _run(dsn,schema,company,actor,key,f'/orders/{order}/returns',data,operation,
+        return postgres_write._record_return_request(db,c,a,sale,d,commercial=bool(line and line['paid_qty'] is not None),
+                                                     sequence=_sale_sequence(db,c,'sales_returns',scoped))
+    return run(company,actor,key,f'/orders/{order}/returns',data,operation,
                 customer_lookup=lambda db,c:_order_customer(db,c,order))
 
 
 def advance_order_return(dsn,schema,company,actor,reference,key,action,data):
+    return run_return_transition(partial(_run,dsn,schema),company,actor,reference,key,action,data)
+
+
+def run_return_transition(run,company,actor,reference,key,action,data,*,scoped=False):
     if action not in sales_returns.TRANSITIONS or not isinstance(data,dict):
         raise core.Problem(400,'invalid_return_action')
     def customer_lookup(db,c):
@@ -463,15 +472,34 @@ def advance_order_return(dsn,schema,company,actor,reference,key,action,data):
                             WHERE r.company=%s AND r.id=%s''',c,reference)
         postgres_write._require_return_source(record,False)
         if action=='receive':
-            _position(db,c,record['product'])
-        result=postgres_write._record_return_transition(db,c,a,reference,record,action,d,custody=False)
+            _position(db,c,record['product'],scoped=scoped)
+        sequence = _sale_sequence(db,c,'journal',scoped) if action=='receive' else None
+        result=postgres_write._record_return_transition(db,c,a,reference,record,action,d,custody=False,
+                                                        journal_sequence=sequence)
         if action=='receive':
             line=pg.one(db,'SELECT document FROM sales_document_lines WHERE company=%s AND order_id=%s',c,record['order_id'])
             if line:
-                _affiliate_changed(db,c,a,line['document'])
+                _affiliate_changed(db,c,a,line['document'],scoped=scoped)
         return result
-    return _run(dsn,schema,company,actor,key,f'/returns/{reference}/{action}',data,operation,
+    return run(company,actor,key,f'/returns/{reference}/{action}',data,operation,
                 customer_lookup=customer_lookup,roles=('owner','accountant'))
+
+
+def refund_customer(dsn,schema,company,actor,customer,key,data):
+    return run_customer_refund(partial(_run,dsn,schema),company,actor,customer,key,data)
+
+
+def run_customer_refund(run,company,actor,customer,key,data,*,scoped=False):
+    if not isinstance(data,dict):
+        raise core.Problem(400,'invalid_refund_fields')
+    amount, reason = treasury.refund_details(data)
+
+    def operation(db,c,a,r,u,d):
+        sequences = tuple(_sale_sequence(db,c,relation,True) for relation in ('customer_refunds','journal')) if scoped else None
+        return postgres_write._post_refund(db,c,a,u,amount,reason,sequences=sequences)
+
+    return run(company,actor,key,f'/customers/{customer}/refunds',data,operation,
+               customer_lookup=lambda db,c:customer,roles=('owner','accountant'))
 
 
 def _affiliate_changed(db,company,actor,document,*,scoped=False):

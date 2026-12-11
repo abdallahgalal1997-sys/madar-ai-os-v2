@@ -231,6 +231,12 @@ class Handler(BaseHTTPRequestHandler):
                     raise core.Problem(400, 'unexpected_query')
                 self.send(200, runtime.quote_print(self.session(), *quote_print.groups()), 'text/html')
                 return
+            return_print = re.fullmatch(r'/companies/([a-f0-9-]+)/returns/([a-f0-9-]+)/print', path)
+            if method == 'GET' and return_print:
+                if query:
+                    raise core.Problem(400, 'unexpected_query')
+                self.send(200, runtime.return_print(self.session(), *return_print.groups()), 'text/html')
+                return
             statement_print = re.fullmatch(r'/companies/([a-f0-9-]+)/customers/([a-f0-9-]+)/print', path)
             if method == 'GET' and statement_print:
                 self.send(200, runtime.statement_print(self.session(), *statement_print.groups(), query), 'text/html')
