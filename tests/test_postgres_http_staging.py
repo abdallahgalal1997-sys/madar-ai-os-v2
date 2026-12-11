@@ -1370,3 +1370,151 @@ class PostgresCustodyReturnTests(unittest.TestCase):
                 'SELECT stock_rep,total FROM orders WHERE company=%s AND id IN (%s,%s)',
                 self.company,first['lines'][0]['id'],second['lines'][0]['id']))
         self.assertEqual(28000,case.request(case.company_b+'/customers/'+case.rep_customer+'/statement',owner)[0]['balance'])
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresStockTransferTests(unittest.TestCase):
+    def setUp(self):
+        self.case=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(self.case.doCleanups)
+        self.case.setUp(custody=True)
+        self.writers=self.case.configure_sales_writers()
+        self.company=self.case.company_b.rsplit('/',1)[-1]
+        self.path=self.case.company_b+'/stock-transfers'
+        self.owner=self.case.login('approval')
+        self.rep=self.case.login('rep')
+        self.other=self.case.login('custody-other')
+
+    def balances(self):
+        case=self.case
+        company,product=self.company,case.rep_product
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+            total=case.pg.one(db,'SELECT stock FROM products WHERE company=%s AND id=%s',company,product)['stock']
+            main=case.pg.one(db,'SELECT stock::bigint FROM sales_main_stock_check WHERE company=%s AND id=%s',company,product)['stock']
+            custody=case.pg.one(db,'SELECT stock FROM stock_custody WHERE company=%s AND product=%s AND rep=%s',
+                                company,product,case.rep_id)['stock']
+            transit=case.pg.one(db,'SELECT COALESCE(SUM(qty),0)::bigint AS qty FROM sales_stock_transit_check WHERE company=%s AND product=%s',
+                                 company,product)['qty']
+            self.assertEqual(total,main+custody+transit)
+            return total,main,custody,transit
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST')=='1','opt-in native Chromium test')
+    def test_company_bound_transfer_concurrency_partial_receive_recover_and_return(self):
+        from playwright.sync_api import expect, sync_playwright
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+
+        case=self.case
+        body={'product':case.rep_product,'rep':case.rep_id,'direction':'issue','qty':2}
+        self.assertEqual((4,2,2,0),self.balances())
+        case.request(self.path,self.rep,key=uuid4(),data=body,status=403)
+        case.request(self.path,self.other,key=uuid4(),data={**body,'direction':'return'},status=404)
+        origin=f'http://127.0.0.1:{case.server.server_port}/'
+        with sync_playwright() as playwright:
+            browser=playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                                args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(origin)
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('section').filter(has=page.get_by_role('heading',name='تحويلات المخزون والعهد',exact=True))
+            request=panel.locator('form').filter(has=page.get_by_role('button',name='تسجيل تحويل',exact=True))
+            request.locator('select[name=rep]').select_option(case.rep_id)
+            request.locator('select[name=product]').select_option(case.rep_product)
+            request.locator('input[name=qty]').fill('2')
+            with page.expect_response(lambda r:r.url.endswith(self.path) and r.request.method=='POST') as response:
+                request.get_by_role('button',name='تسجيل تحويل',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            first=response.value.json()
+            self.assertEqual('pending',first['status'])
+            second=case.request(self.path,self.owner,key=uuid4(),data=body)[0]
+            refs=[first['id'],second['id']]
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                outcomes=[pool.submit(case.request,self.path+'/'+r+'/approve',self.owner,
+                                      key=uuid4(),data={},status=(200,409)) for r in refs]
+                outcomes=[result.result()[0] for result in outcomes]
+            self.assertEqual(['in_transit','stock_short'],sorted(r.get('status',r.get('error')) for r in outcomes))
+            winner=next(i for i,r in enumerate(outcomes) if r.get('status')=='in_transit')
+            endpoint=self.path+'/'+refs[winner]
+            case.request(self.path+'/'+refs[1-winner]+'/reject',self.owner,key=uuid4(),data={})
+            self.assertEqual((4,0,2,2),self.balances())
+            case.request(endpoint+'/receive',self.other,key=uuid4(),data={'qty':1},status=404)
+            case.request(endpoint+'/receive',self.owner,key=uuid4(),data={'qty':1},status=403)
+            case.request(endpoint+'/receive',self.rep,key=uuid4(),data={'qty':3},status=409)
+
+            page.close()
+            page=browser.new_page()
+            page.goto(origin)
+            page.locator('input[name=email]').fill('rep@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('section').filter(has=page.get_by_role('heading',name='تحويلات المخزون والعهد',exact=True))
+            row=panel.get_by_role('row').filter(has=page.get_by_role('cell',name=refs[winner][:8],exact=True))
+            row.locator('input[name=qty]').fill('1')
+            with page.expect_response(lambda r:r.url.endswith(endpoint+'/receive') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='تأكيد الاستلام',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            self.assertEqual('partial',response.value.json()['status'])
+            expect(row.get_by_role('cell',name='متبقي في الطريق',exact=True)).to_be_visible()
+            browser.close()
+        self.assertEqual((4,0,3,1),self.balances())
+        self.assertEqual([],case.request(self.path,self.other)[0])
+        writer=sql.Identifier(self.writers[self.company]['user'])
+        outbox=sql.Identifier(case.schema,'outbox')
+        key=uuid4()
+        data={'qty':1,'note':'Synthetic recovery'}
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,writer))
+        case.request(endpoint+'/recover',self.owner,key=key,data=data,status=503)
+        self.assertEqual((4,0,3,1),self.balances())
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,writer))
+        recovered=case.request(endpoint+'/recover',self.owner,key=key,data=data)[0]
+        self.assertEqual(recovered,case.request(endpoint+'/recover',self.owner,key=key,data=data)[0])
+        self.assertEqual(('closed',0),(recovered['status'],recovered['remaining']))
+        self.assertEqual((4,1,3,0),self.balances())
+        returned=case.request(self.path,self.rep,key=uuid4(),data={**body,'direction':'return'})[0]
+        case.request(self.path+'/'+returned['id']+'/approve',self.owner,key=uuid4(),data={})
+        self.assertEqual((4,3,1,0),self.balances())
+        dsn=make_conninfo(case.dsn,**self.writers[case.company])
+        with closing(case.pg.connect(dsn,case.schema)) as db,case.pg.write(db):
+            db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+            self.assertIsNone(case.pg.one(db,'SELECT id FROM stock_transfers WHERE id=%s',returned['id']))
+
+    def test_company_bound_stock_batch_is_atomic_and_direct_policy_dispatches(self):
+        case=self.case
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            product=case.pg.one(db,'SELECT id FROM products WHERE company=%s AND id<>%s',self.company,case.rep_product)['id']
+            db.execute("""INSERT INTO stock_transfer_settings(company,approval) VALUES (%s,0)
+                          ON CONFLICT(company) DO UPDATE SET approval=0""",(self.company,))
+        path=self.path+'/batch'
+        body={'rep':case.rep_id,'direction':'issue','items':[{'product':case.rep_product,'qty':1},{'product':product,'qty':99}]}
+        before=case.request(self.path,self.owner)[0]
+        case.request(path,self.owner,key=uuid4(),data=body,status=409)
+        self.assertEqual(before,case.request(self.path,self.owner)[0])
+        self.assertEqual((4,2,2,0),self.balances())
+        body['items'][1]['qty']=1
+        key=uuid4()
+        result=case.request(path,self.owner,key=key,data=body)[0]
+        self.assertEqual(result,case.request(path,self.owner,key=key,data=body)[0])
+        self.assertEqual(2,result['count'])
+        self.assertEqual(['in_transit']*2,[r['status'] for r in result['transfers']])
+        self.assertEqual((4,1,2,1),self.balances())
+        receipt=self.path+'/'+result['transfers'][0]['id']+'/receive'
+        receive_key=uuid4()
+        received=case.request(receipt,self.rep,key=receive_key,data={'qty':1})[0]
+        self.assertEqual(('posted',0),(received['status'],received['remaining']))
+        self.assertEqual(received,case.request(receipt,self.rep,key=receive_key,data={'qty':1})[0])
+        self.assertEqual((4,1,3,0),self.balances())
+        sale=case.request(case.company_b+'/sales-documents/orders',self.rep,key=uuid4(),data={
+            'customer':case.rep_customer,'stock_source':case.rep_id,
+            'lines':[{'product':case.rep_product,'qty':2,'expected_unit_price':4750}],
+        })[0]
+        case.request(case.company_b+'/orders/'+sale['lines'][0]['id']+'/approve',self.owner,key=uuid4(),data={})
+        case.request(self.path,self.rep,key=uuid4(),data={
+            'direction':'return','rep':case.rep_id,'product':case.rep_product,'qty':2,
+        },status=409)
+        self.assertEqual((4,1,3,0),self.balances())

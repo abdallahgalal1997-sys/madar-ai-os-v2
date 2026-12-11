@@ -1,7 +1,7 @@
 """Company-bound staff order writes for disposable PostgreSQL."""
 import argparse
 import os
-from contextlib import closing
+from contextlib import closing, contextmanager
 from functools import partial
 
 from psycopg import sql
@@ -23,6 +23,13 @@ READ = {
     'orders': ('version','stock_rep','source_sequence'),
     'moves': ('company','source_sequence'),
     'stock_custody': ('company','product','rep','stock','reserved'),
+    'stock_transfer_settings': ('company','approval'),
+    'stock_transfers': ('company','id','product','rep','direction','qty','status','actor','reviewer',
+                        'created','reviewed_at','expected_on','schedule_revision','source_sequence'),
+    'stock_dispatches': ('company','transfer'),
+    'stock_dispatch_movements': ('company','id','transfer','kind','qty','actor','source_sequence'),
+    'stock_dispatch_incidents': ('company','transfer','status','settled_qty'),
+    'sales_dispatch_progress': ('company','id','product','rep','received','recovered','lost','remaining','qty'),
     'journal': ('debit','credit'),
     'sales_returns': ('company','id','order_id','actor','status','qty','amount','stock_rep','source_sequence'),
     'customer_refunds': ('company','id','customer','actor','amount','source_sequence'),
@@ -37,6 +44,10 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'stock_transfers': ('company','id','product','rep','direction','qty','status','actor','created',
+                        'expected_on','schedule_revision','source_sequence'),
+    'stock_dispatches': ('company','transfer'),
+    'stock_dispatch_movements': ('company','id','transfer','kind','qty','actor','note','created','source_sequence'),
     'stock_custody': ('company','product','rep','stock','reserved'),
     'sales_returns': ('company','id','order_id','actor','qty','amount','status','created','source_sequence'),
     'customer_refunds': ('company','id','customer','actor','amount','reason','created','source_sequence'),
@@ -54,6 +65,7 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'stock_transfers': ('status','reviewer','reviewed_at'),
     'stock_custody': ('stock','reserved'),
     'sales_returns': ('status','sellable_qty','stock_rep','received_at'),
     'quotations': ('status','order_id'),
@@ -89,6 +101,8 @@ FUNCTIONS = """
           WHEN 'journal' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.journal);
           WHEN 'sales_returns' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.sales_returns);
           WHEN 'customer_refunds' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.customer_refunds);
+          WHEN 'stock_transfers' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_transfers);
+          WHEN 'stock_dispatch_movements' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_dispatch_movements);
           ELSE RAISE EXCEPTION 'unknown sales sequence' USING ERRCODE='22023';
         END CASE;
     END;
@@ -119,6 +133,8 @@ FUNCTIONS = """
 ORDER_EVENTS = "'order.created','order.preparing','order.ready','order.shipped','order.delivered','order.cancelled','invoice.posted'"
 DOCUMENT_EVENTS = """'sales_document.created','sales_document.approve','sales_document.ready',
                      'sales_document.ship','sales_document.deliver','sales_document.cancel'"""
+TRANSFER_EVENTS = """'stock_transfer.requested','stock_transfer.posted','stock_transfer.rejected',
+                     'stock_transfer.batch_requested','stock_dispatch.sent'"""
 SALE_EVENTS = {
     'journal': """(kind='invoice' AND debit='AR' AND credit='SALES' AND EXISTS (
         SELECT 1 FROM {schema}.orders o WHERE o.company=journal.company
@@ -145,6 +161,11 @@ SALE_EVENTS = {
         OR (action='customer_refund.posted' AND EXISTS (
             SELECT 1 FROM {schema}.customer_refunds r
             WHERE r.company=audit.company AND r.id=audit.subject AND r.actor=audit.actor))
+        OR (action IN ({transfer_events}) AND EXISTS (
+            SELECT 1 FROM {schema}.stock_transfers t WHERE t.company=audit.company AND t.id=audit.subject))
+        OR (action IN ('stock_dispatch.receive','stock_dispatch.recover') AND EXISTS (
+            SELECT 1 FROM {schema}.stock_dispatch_movements m WHERE m.company=audit.company
+              AND m.id=audit.subject AND m.actor=audit.actor AND action='stock_dispatch.'||m.kind))
         OR (action='affiliate.commission.updated' AND EXISTS (
         SELECT 1 FROM {schema}.affiliate_attributions t
         WHERE t.company=audit.company AND t.document=audit.subject))""",
@@ -165,6 +186,10 @@ SALE_EVENTS = {
             OR (a.action='customer_refund.posted' AND EXISTS (
                 SELECT 1 FROM {schema}.customer_refunds r WHERE r.company=a.company AND r.id=a.subject
                     AND r.id=outbox.payload::jsonb->>'refund' AND r.customer=outbox.payload::jsonb->>'customer'))
+            OR (a.action IN ({transfer_events}) AND a.subject=outbox.payload::jsonb->>'transfer')
+            OR (a.action IN ('stock_dispatch.receive','stock_dispatch.recover') AND EXISTS (
+                SELECT 1 FROM {schema}.stock_dispatch_movements m WHERE m.company=a.company AND m.id=a.subject
+                    AND m.id=outbox.payload::jsonb->>'movement' AND m.transfer=outbox.payload::jsonb->>'transfer'))
             OR (a.action='affiliate.commission.updated' AND EXISTS (
                 SELECT 1 FROM {schema}.affiliate_attributions t WHERE t.company=a.company
                   AND t.document=a.subject AND t.document=outbox.payload::jsonb->>'document'
@@ -182,6 +207,24 @@ RETURN_CHECKS = {
     'customer_refunds': """EXISTS (
         SELECT 1 FROM {schema}.members m WHERE m.company=customer_refunds.company
           AND m.user_id=customer_refunds.actor AND m.role IN ('owner','accountant'))""",
+}
+
+TRANSFER_CHECKS = {
+    'stock_transfers': """status='pending' AND EXISTS (
+        SELECT 1 FROM {schema}.members m JOIN {schema}.members r ON r.company=m.company
+        WHERE m.company=stock_transfers.company AND m.user_id=stock_transfers.actor
+          AND r.user_id=stock_transfers.rep AND r.role='rep'
+          AND (m.role IN ('owner','accountant') OR
+               (m.role='rep' AND m.user_id=r.user_id AND direction='return')))""",
+    'stock_dispatches': """EXISTS (
+        SELECT 1 FROM {schema}.stock_transfers t WHERE t.company=stock_dispatches.company
+          AND t.id=stock_dispatches.transfer AND t.direction='issue' AND t.status='posted')""",
+    'stock_dispatch_movements': """EXISTS (
+        SELECT 1 FROM {schema}.stock_transfers t JOIN {schema}.members m ON t.company=m.company
+        WHERE t.company=stock_dispatch_movements.company AND t.id=stock_dispatch_movements.transfer
+           AND t.direction='issue' AND t.status='posted' AND m.user_id=stock_dispatch_movements.actor
+           AND ((kind='receive' AND m.role='rep' AND t.rep=m.user_id)
+             OR (kind='recover' AND m.role IN ('owner','accountant'))))""",
 }
 
 
@@ -249,7 +292,7 @@ def _extend(db, schema, login, oid):
                   AND m.user_id=orders.stock_rep AND m.role='rep')))
     """).format(sql.Identifier('staff_order_insert_'+str(oid)),sql.Identifier(schema,'orders'),
                 login,schema=namespace))
-    for relation, rule in RETURN_CHECKS.items():
+    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS).items():
         db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK ({})').format(
             sql.Identifier('staff_return_insert_'+str(oid)),sql.Identifier(schema,relation),login,
             sql.SQL(rule).format(schema=namespace)))
@@ -262,6 +305,14 @@ def _extend(db, schema, login, oid):
                 WHERE o.company=sales_returns.company AND o.id=sales_returns.order_id
                   AND o.stock_rep IS NOT NULL AND m.user_id=sales_returns.stock_rep AND m.role='rep')))
     """).format(sql.Identifier('staff_return_update_'+str(oid)),sql.Identifier(schema,'sales_returns'),
+                login,schema=namespace))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {}
+        USING (status='pending')
+        WITH CHECK (status IN ('posted','rejected') AND EXISTS (
+            SELECT 1 FROM {schema}.members m WHERE m.company=stock_transfers.company
+              AND m.user_id=stock_transfers.reviewer AND m.role IN ('owner','accountant')))
+    """).format(sql.Identifier('staff_stock_review_'+str(oid)),sql.Identifier(schema,'stock_transfers'),
                 login,schema=namespace))
     db.execute(sql.SQL("""
         CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {}
@@ -281,7 +332,8 @@ def _extend(db, schema, login, oid):
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(
             sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(
-                schema=namespace,order_events=sql.SQL(ORDER_EVENTS),document_events=sql.SQL(DOCUMENT_EVENTS)))
+                schema=namespace,order_events=sql.SQL(ORDER_EVENTS),document_events=sql.SQL(DOCUMENT_EVENTS),
+                transfer_events=sql.SQL(TRANSFER_EVENTS)))
         db.execute(sql.SQL('ALTER POLICY {} ON {} WITH CHECK ({})').format(
             sql.Identifier('stage_receipts_'+str(oid)),sql.Identifier(schema,relation),condition))
 
@@ -319,10 +371,11 @@ class SalesWriter:
             FROM unnest(%s::text[]) AS tables(name)
         """,sorted(receipts.READ_COLUMNS.keys()|READ.keys()),sorted(receipts.INSERT_COLUMNS.keys()|INSERT.keys()),
             list(UPDATE),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|READ.keys()|INSERT.keys())-
-                                {'sales_account_entries'}))['safe']:
+                                {'sales_account_entries','sales_dispatch_progress'}))['safe']:
             raise PermissionError('Sales writer has missing or unsafe privileges.')
 
-    def run(self, company, actor, key, route, data, operation, **scope):
+    @contextmanager
+    def locked_company(self, company):
         dsn = self.dsns.get(company)
         if dsn is None:
             raise core.Problem(503, 'postgres_staging_unavailable')
@@ -331,9 +384,18 @@ class SalesWriter:
                     db,self.schema,company,writable=True):
                 self.require_role(db)
                 db.execute('SELECT lock_staff_sale(%s)',(company,))
-                return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+                yield db
         except PermissionError:
             raise core.Problem(503, 'postgres_staging_unavailable') from None
+
+    def run(self, company, actor, key, route, data, operation, **scope):
+        with self.locked_company(company) as db:
+            return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def transfer(self,company,actor,key,route,data,**scope):
+        from madar import postgres_stock_custody
+        with self.locked_company(company) as db:
+            return postgres_stock_custody.write_command(db,company,actor,key,route,data,scoped=True,**scope)
 
     def create(self, company, actor, key, data):
         transactions.validate_order_document(data)

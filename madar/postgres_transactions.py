@@ -21,7 +21,7 @@ LOCK_TABLES = (
     'product_settings', 'products', 'quotations', 'receipts',
     'sales_document_lines', 'sales_documents', 'sales_returns', 'sales_team_members',
     'stock_custody', 'stock_dispatch_incidents', 'stock_dispatch_movements',
-    'stock_dispatches', 'stock_transfers', 'supplier_invoice_receipts', 'supplier_receipts', 'supplier_returns', 'unbilled_supplier_returns',
+    'stock_dispatches', 'stock_transfer_settings', 'stock_transfers', 'supplier_invoice_receipts', 'supplier_receipts', 'supplier_returns', 'unbilled_supplier_returns',
 )
 
 

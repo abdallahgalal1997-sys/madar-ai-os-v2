@@ -30,6 +30,10 @@ def position(db, company, product, rep=None):
 
 def require_available(db, company, product, qty, rep=None, *, reserved=False):
     current = position(db, company, product, rep)
+    require_quantity(current, qty, reserved=reserved)
+
+
+def require_quantity(current, qty, *, reserved=False):
     available = current['reserved'] if reserved else current['stock'] - current['reserved']
     if available < qty:
         raise core.Problem(409, 'stock_short')
@@ -203,7 +207,7 @@ def post(db, company, user, transfer):
     return status
 
 
-def create(db, company, user, role, data):
+def transfer_details(role, data):
     direction = data.get('direction')
     fields = {'product', 'rep', 'direction', 'qty'}
     if not fields.issubset(data) or set(data) - (fields | {'expected_on'}) or direction not in ('issue', 'return'):
@@ -212,14 +216,16 @@ def create(db, company, user, role, data):
         raise core.Problem(400, 'invalid_stock_transfer')
     if role == 'rep' and direction != 'return':
         raise core.Problem(403, 'forbidden')
+    return direction, core.field(data,'product'), core.integer(data,'qty'), expected_date(data.get('expected_on'))
+
+
+def create(db, company, user, role, data):
+    direction, product, qty, expected_on = transfer_details(role,data)
     rep = validate_location(db, company, data['rep'], user['id'] if role == 'rep' else None)
     if rep is None:
         raise core.Problem(400, 'invalid_stock_transfer')
-    product = core.field(data, 'product')
     if core.one(db, 'SELECT 1 FROM products WHERE company=? AND id=?', company, product) is None:
         raise core.Problem(404, 'product_not_found')
-    qty = core.integer(data, 'qty')
-    expected_on = expected_date(data.get('expected_on'))
     require_available(db, company, product, qty, rep if direction == 'return' else None)
     transfer = dict(id=core.identifier(), product=product, rep=rep, direction=direction, qty=qty)
     db.execute("""INSERT INTO stock_transfers(company,id,product,rep,direction,qty,status,actor,expected_on)
@@ -261,6 +267,17 @@ def move_dispatch(db, company, user, role, transfer_id, action, data):
     allowed = ('rep',) if action == 'receive' else ('owner', 'accountant')
     core.require_role(role, *allowed)
     dispatch = permitted_dispatch(db, company, user, role, transfer_id)
+    qty, note = movement_details(dispatch,action,data)
+    movement = core.identifier()
+    db.execute("""INSERT INTO stock_dispatch_movements(company,id,transfer,kind,qty,actor,note)
+                  VALUES(?,?,?,?,?,?,?)""", (company, movement, transfer_id, action, qty, user['id'], note))
+    if action == 'receive':
+        receive(db, company, dispatch['product'], dispatch['rep'], qty)
+    core.audit(db, company, user['id'], 'stock_dispatch.'+action, movement)
+    return movement_result(transfer_id,dispatch,action,qty)
+
+
+def movement_details(dispatch, action, data):
     if set(data) - {'qty', 'note'}:
         raise core.Problem(400, 'invalid_stock_transfer')
     qty = core.integer(data, 'qty')
@@ -269,24 +286,22 @@ def move_dispatch(db, company, user, role, transfer_id, action, data):
         raise core.Problem(400, 'invalid_stock_dispatch_note')
     if qty > dispatch['remaining']:
         raise core.Problem(409, 'stock_dispatch_quantity_exceeded')
-    movement = core.identifier()
-    db.execute("""INSERT INTO stock_dispatch_movements(company,id,transfer,kind,qty,actor,note)
-                  VALUES(?,?,?,?,?,?,?)""", (company, movement, transfer_id, action, qty, user['id'], note.strip()))
+    return qty, note.strip()
+
+
+def movement_result(transfer_id, dispatch, action, qty):
     received = dispatch['received']
     recovered = dispatch['recovered']
     if action == 'receive':
-        receive(db, company, dispatch['product'], dispatch['rep'], qty)
         received += qty
     else:
         recovered += qty
-    core.audit(db, company, user['id'], 'stock_dispatch.'+action, movement)
     remaining = dispatch['remaining'] - qty
     status = 'partial' if remaining else ('closed' if recovered or dispatch['lost'] else 'posted')
     return {'id': transfer_id, 'status': status, 'received': received, 'recovered': recovered, 'remaining': remaining}
 
 
-def create_batch(db, company, user, role, data):
-    """One atomic command, existing independent transfer records per product."""
+def batch_details(role,data):
     core.require_role(role, 'owner', 'accountant', 'rep')
     if not {'rep','direction','items'} <= set(data) or set(data)-{'rep','direction','items','expected_on'}:
         raise core.Problem(400,'invalid_stock_transfer')
@@ -297,8 +312,6 @@ def create_batch(db, company, user, role, data):
     if direction not in ('issue','return') or ('expected_on' in data and direction!='issue'):
         raise core.Problem(400,'invalid_stock_transfer')
     if role=='rep' and direction!='return': raise core.Problem(403,'forbidden')
-    rep=validate_location(db,company,data['rep'],user['id'] if role=='rep' else None)
-    if rep is None: raise core.Problem(400,'invalid_stock_transfer')
     seen=set()
     for item in items:
         if not isinstance(item,dict) or set(item)!={'product','qty'}:
@@ -306,12 +319,22 @@ def create_batch(db, company, user, role, data):
         product=core.field(item,'product')
         if product in seen: raise core.Problem(400,'invalid_stock_transfer')
         seen.add(product)
-        qty=core.integer(item,'qty')
+        core.integer(item,'qty')
+    common={k:v for k,v in data.items() if k!='items'}
+    return [{**common,**item} for item in items]
+
+
+def create_batch(db, company, user, role, data):
+    """One atomic command, existing independent transfer records per product."""
+    records_data = batch_details(role,data)
+    rep=validate_location(db,company,data['rep'],user['id'] if role=='rep' else None)
+    if rep is None: raise core.Problem(400,'invalid_stock_transfer')
+    for item in records_data:
+        product,qty = core.field(item,'product'),item['qty']
         if not core.one(db,'SELECT 1 FROM products WHERE company=? AND id=?',company,product):
             raise core.Problem(404,'product_not_found')
-        require_available(db,company,product,qty,rep if direction=='return' else None)
-    common={k:v for k,v in data.items() if k!='items'}
+        require_available(db,company,product,qty,rep if data['direction']=='return' else None)
     # The HTTP write transaction rolls back the whole command on any failure.
-    records=[create(db,company,user,role,{**common,**item}) for item in items]
+    records=[create(db,company,user,role,item) for item in records_data]
     core.audit(db,company,user['id'],'stock_transfer.batch_requested',records[0]['id'],{'transfers':[r['id'] for r in records]})
     return {'transfers':records,'count':len(records)}

@@ -1,7 +1,8 @@
 """Direct stock transfers and custody reconciliation for PostgreSQL 015."""
 from collections import defaultdict
+from contextlib import closing
 
-from madar import postgres_migration
+from madar import core, master_access, postgres_migration, stock_custody
 
 
 T = postgres_migration.Table
@@ -73,3 +74,170 @@ def metrics(db, company, transfers, *, postgres=False):
     return {'main_stock':main_positions,'stock_custody':rep_positions,
             'stock_transfer_approval':bool(approval['approval']) if approval else True,
             'stock_transfers':transfers.get(company,{})}
+
+
+# Staff staging writes use the existing custody contracts and sales transaction locks.
+def _rep(db, company, actor, role, rep):
+    from madar import postgres_storage as pg
+    if rep == 'main':
+        if role == 'rep':
+            raise core.Problem(404,'stock_location_not_found')
+        raise core.Problem(400,'invalid_stock_transfer')
+    if (not isinstance(rep,str) or (role=='rep' and rep!=actor) or not pg.one(
+            db,"SELECT 1 FROM members WHERE company=%s AND user_id=%s AND role='rep'",company,rep)):
+        raise core.Problem(404,'stock_location_not_found')
+    return rep
+
+
+def _availability(db,company,product,rep,direction,qty,*,scoped):
+    from madar import postgres_storage as pg, postgres_transactions as tx
+    if not pg.one(db,'SELECT 1 FROM products WHERE company=%s AND id=%s',company,product):
+        raise core.Problem(404,'product_not_found')
+    position = tx._sale_location_balance(db,company,{'product':product,
+                         'stock_rep':rep if direction=='return' else None},scoped=scoped)
+    stock_custody.require_quantity(position,qty)
+
+
+def _post_transfer(db,company,actor,transfer,*,scoped):
+    from madar import postgres_transactions as tx, postgres_storage as pg
+    product,rep,qty,direction = (transfer[k] for k in ('product','rep','qty','direction'))
+    _availability(db,company,product,rep,direction,qty,scoped=scoped)
+    reference=transfer['id']
+    db.execute("""UPDATE stock_transfers SET status='posted',reviewer=%s,reviewed_at=date_trunc('second',clock_timestamp())
+                  WHERE company=%s AND id=%s""",(actor,company,reference))
+    if direction=='issue':
+        db.execute('INSERT INTO stock_dispatches(company,transfer) VALUES (%s,%s)',(company,reference))
+        status='in_transit'
+    else:
+        result=db.execute("""UPDATE stock_custody SET stock=stock-%s WHERE company=%s AND product=%s AND rep=%s
+                             AND stock-reserved>=%s""",(qty,company,product,rep,qty))
+        if result.rowcount!=1:
+            raise core.Problem(409,'stock_short')
+        status='posted'
+    tx._reconciled_position(db,company,product,scoped=scoped)
+    core.audit(db,company,actor,'stock_transfer.posted',reference,{'transfer':reference},backend=pg)
+    if direction=='issue':
+        core.audit(db,company,actor,'stock_dispatch.sent',reference,{'transfer':reference},backend=pg)
+    return status
+
+
+def _create_transfer(db,company,actor,role,rep,data,*,scoped):
+    from madar import postgres_storage as pg, postgres_transactions as tx
+    direction,product,qty,expected=stock_custody.transfer_details(role,data)
+    _availability(db,company,product,rep,direction,qty,scoped=scoped)
+    reference=core.identifier()
+    db.execute("""INSERT INTO stock_transfers(company,id,product,rep,direction,qty,status,actor,created,
+                                               expected_on,schedule_revision,source_sequence)
+                  VALUES (%s,%s,%s,%s,%s,%s,'pending',%s,date_trunc('second',clock_timestamp()),%s,0,
+                          COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM stock_transfers)))""",
+               (company,reference,product,rep,direction,qty,actor,expected,tx._sale_sequence(db,company,'stock_transfers',scoped)))
+    core.audit(db,company,actor,'stock_transfer.requested',reference,{'transfer':reference},backend=pg)
+    setting=pg.one(db,'SELECT approval FROM stock_transfer_settings WHERE company=%s',company)
+    status='pending'
+    if role!='rep' and setting and not setting['approval']:
+        status=_post_transfer(db,company,actor,dict(id=reference,product=product,rep=rep,direction=direction,qty=qty),scoped=scoped)
+    return {'id':reference,'status':status}
+
+
+def _transfer_record(db,company,reference,actor,role):
+    from madar import postgres_storage as pg
+    record=pg.one(db,"""SELECT id,product,rep,direction,qty,status,expected_on,schedule_revision
+                        FROM stock_transfers WHERE company=%s AND id=%s""",company,reference)
+    if record is None or (role=='rep' and record['rep']!=actor):
+        raise core.Problem(404,'stock_transfer_not_found')
+    return record
+
+
+def _dispatch_progress(db,company,reference):
+    from madar import postgres_storage as pg
+    record=pg.one(db,"""SELECT product,rep,received::bigint,recovered::bigint,lost::bigint,remaining::bigint
+                        FROM sales_dispatch_progress WHERE company=%s AND id=%s""",company,reference)
+    if record is None:
+        raise core.Problem(404,'stock_dispatch_not_found')
+    return record
+
+
+def _move_dispatch(db,company,actor,record,action,data,*,scoped):
+    from madar import postgres_transactions as tx, postgres_storage as pg
+    reference=record['id']
+    dispatch=_dispatch_progress(db,company,reference)
+    qty,note=stock_custody.movement_details(dispatch,action,data)
+    tx._reconciled_position(db,company,record['product'],scoped=scoped)
+    movement=core.identifier()
+    db.execute("""INSERT INTO stock_dispatch_movements(company,id,transfer,kind,qty,actor,note,created,source_sequence)
+                  VALUES (%s,%s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
+                          COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM stock_dispatch_movements)))""",
+               (company,movement,reference,action,qty,actor,note,tx._sale_sequence(db,company,'stock_dispatch_movements',scoped)))
+    if action=='receive':
+        db.execute("""INSERT INTO stock_custody(company,product,rep,stock,reserved) VALUES (%s,%s,%s,%s,0)
+                      ON CONFLICT (company,product,rep) DO UPDATE SET stock=stock_custody.stock+EXCLUDED.stock""",
+                   (company,record['product'],record['rep'],qty))
+    tx._reconciled_position(db,company,record['product'],scoped=scoped)
+    core.audit(db,company,actor,'stock_dispatch.'+action,movement,
+               {'transfer':reference,'movement':movement},backend=pg)
+    return stock_custody.movement_result(reference,dispatch,action,qty)
+
+
+def write_command(db,company,actor,key,route,data,*,reference=None,action=None,scoped=False):
+    from madar import postgres_transactions as tx, postgres_storage as pg, postgres_write
+    roles=('rep',) if action=='receive' else ('owner','accountant') if action else ('owner','accountant','rep')
+    role=postgres_write._require_member(db,company,actor,*roles)
+    if not isinstance(data,dict):
+        raise core.Problem(400,'invalid_stock_transfer')
+    master_access.require_command(tx.effective_access(db,company,actor,role),route,data)
+    if reference is None:
+        batch=route.endswith('/batch')
+        items=stock_custody.batch_details(role,data) if batch else [data]
+        for item in items:
+            stock_custody.transfer_details(role,item)
+        rep=_rep(db,company,actor,role,data['rep'])
+
+        def execute():
+            results=[_create_transfer(db,company,actor,role,rep,item,scoped=scoped) for item in items]
+            if not batch:
+                return results[0]
+            core.audit(db,company,actor,'stock_transfer.batch_requested',results[0]['id'],
+                       {'transfer':results[0]['id'],'transfers':[r['id'] for r in results]},backend=pg)
+            return {'transfers':results,'count':len(results)}
+    else:
+        record=_transfer_record(db,company,reference,actor,role)
+
+        def execute():
+            if action in ('receive','recover'):
+                return _move_dispatch(db,company,actor,record,action,data,scoped=scoped)
+            if action not in ('approve','reject') or data:
+                raise core.Problem(400,'invalid_stock_transfer')
+            if record['status']!='pending':
+                raise core.Problem(409,'stock_transfer_reviewed')
+            if action=='approve':
+                status=_post_transfer(db,company,actor,record,scoped=scoped)
+            else:
+                db.execute("""UPDATE stock_transfers SET status='rejected',reviewer=%s,reviewed_at=date_trunc('second',clock_timestamp())
+                              WHERE company=%s AND id=%s""",(actor,company,reference))
+                core.audit(db,company,actor,'stock_transfer.rejected',reference,{'transfer':reference},backend=pg)
+                status='rejected'
+            return {'id':reference,'status':status}
+    return core.command(db,company,{'id':actor},key,route,data,execute,backend=pg)
+
+
+def write_staged(dsn,schema,company,actor,key,route,data,**scope):
+    from madar import postgres_transactions as tx, postgres_storage as pg
+    tx._test_scope(dsn,schema)
+    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        tx._lock_runtime(db,schema)
+        return write_command(db,company,actor,key,route,data,**scope)
+
+
+def staff_transfers(db,company,rep):
+    from madar import postgres_storage as pg
+    return pg.rows(db,"""SELECT t.id,t.rep,t.product,p.name AS product_name,t.direction,t.qty,
+               COALESCE(d.received,CASE WHEN t.status='posted' AND t.direction='issue' THEN t.qty ELSE 0 END)::bigint AS received,
+               COALESCE(d.recovered,0)::bigint AS recovered,COALESCE(d.lost,0)::bigint AS lost,
+               COALESCE(d.remaining,0)::bigint AS remaining,t.expected_on::text,
+               CASE WHEN d.remaining>0 AND d.remaining=d.qty THEN 'in_transit'
+                    WHEN d.remaining>0 THEN 'partial' WHEN d.recovered>0 OR d.lost>0 THEN 'closed'
+                    ELSE t.status END AS status
+        FROM stock_transfers t JOIN products p ON p.company=t.company AND p.id=t.product
+        LEFT JOIN sales_dispatch_progress d ON d.company=t.company AND d.id=t.id
+        WHERE t.company=%s AND (%s::text IS NULL OR t.rep=%s)
+        ORDER BY t.source_sequence DESC LIMIT 100""",company,rep,rep)

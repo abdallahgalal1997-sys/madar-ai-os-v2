@@ -5794,6 +5794,52 @@ function luxeCompanyControl(path,data,refresh,teams,blocks,actions){
   queueMicrotask(load);return section;
 }
 
+function postgresStagingTransfers(data, locations, refresh) {
+  const repOnly = data.role === 'rep';
+  const canWrite = luxeActionAllowed(data.access_config,'inventory');
+  const controls = [];
+  if (canWrite && data.return_locations.length && data.products.length) {
+    const direction = select('direction',repOnly ? [['return','رد للمخزن']] :
+      [['issue','صرف للمندوب'],['return','رد للمخزن']]);
+    const rep = select('rep',data.return_locations.map(r=>[r.id,repOnly?'عهدتي':r.email]));
+    const expected = input('expected_on','date',{required:false});
+    const dateField = label('موعد الاستلام المتوقع',expected);
+    direction.onchange=()=>{dateField.hidden=direction.value!=='issue';expected.disabled=dateField.hidden;};
+    direction.onchange();
+    controls.push(form([label('اتجاه التحويل',direction),label('المندوب',rep),
+      label('الصنف',select('product',data.products.map(p=>[p.id,p.name]))),
+      label('الكمية بالقطعة',input('qty','number',{min:1,max:1000000000,step:1,value:'1'})),dateField],
+      repOnly?'طلب رد للمخزن':'تسجيل تحويل',fields=>refresh('/stock-transfers',{
+        direction:fields.direction,rep:fields.rep,product:fields.product,qty:Number(fields.qty),
+        ...(fields.direction==='issue' && fields.expected_on?{expected_on:fields.expected_on}:{})
+      },'تم تسجيل التحويل.',true)));
+  }
+  const states={pending:'بانتظار الاعتماد',in_transit:'في الطريق',partial:'متبقي في الطريق',
+    posted:'مكتمل',closed:'مغلق',rejected:'مرفوض'};
+  const names=new Map(locations);
+  const records=data.stock_transfers.map(item=>{
+    const endpoint='/stock-transfers/'+item.id;
+    const actions=[];
+    if(canWrite && !repOnly && item.status==='pending'){
+      actions.push(form([],item.direction==='issue'?'اعتماد وتسجيل الخروج':'اعتماد وترحيل',
+        ()=>refresh(endpoint+'/approve',{},'تم اعتماد التحويل.',true)));
+      actions.push(form([],'رفض',()=>refresh(endpoint+'/reject',{},'تم رفض التحويل.',true)));
+    }
+    if(canWrite && item.remaining>0){
+      const fields=[label('الكمية',input('qty','number',{min:1,max:item.remaining,step:1,value:String(item.remaining)})),
+        label('ملاحظة',input('note','text',{required:!repOnly,maxLength:250}))];
+      const action=repOnly?'receive':'recover';
+      actions.push(form(fields,repOnly?'تأكيد الاستلام':'استرداد للمخزن',
+        values=>refresh(endpoint+'/'+action,{qty:Number(values.qty),note:values.note||''},'تم تسجيل الحركة.',true)));
+    }
+    return [item.id.slice(0,8),item.product_name,names.get(item.rep)||'—',item.direction==='issue'?'صرف':'رد',
+      String(item.qty),String(item.received),String(item.remaining),String(item.recovered),String(item.lost),
+      states[item.status],el('div',{className:'toolbar'},actions)];
+  });
+  return panel('تحويلات المخزون والعهد',...controls,table(
+    ['مرجع التحويل','الصنف','العهدة','الاتجاه','الكمية','استلم','في الطريق','رجع','فقد','الحالة','الإجراءات'],records));
+}
+
 function postgresStagingCompany(path, data, refresh, version) {
   document.body.dataset.workspace = 'company';
   const canSales = luxeActionAllowed(data.access_config, 'sales');
@@ -5855,6 +5901,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
     ...(canSales && data.flow ? [salesComposer(path,data,locations,refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
+    postgresStagingTransfers(data,locations,refresh),
     returnsPanel(path,data.sales_returns,data.role,locations,refresh,canSales),
     ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),

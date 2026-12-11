@@ -6,6 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
+from madar import postgres_stock_custody
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -19,6 +20,7 @@ RETURN_ACTION = re.compile(r'/returns/([a-f0-9-]+)/(approve|reject|receive)')
 CUSTOMER_REFUND = re.compile(r'/customers/([a-f0-9-]+)/refunds')
 QUOTE_ROUTE = re.compile(r'/quotations(?:/([a-f0-9-]+))?')
 QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
+STOCK_ACTION = re.compile(r'/stock-transfers/([a-f0-9-]+)/(approve|reject|receive|recover)')
 
 
 class StagingRuntime:
@@ -83,6 +85,8 @@ class StagingRuntime:
                 return self.company_workspace(db, company, role, access, rep)
             if action == '/customers':
                 return self.customers(db, company, rep)
+            if action == '/stock-transfers':
+                return postgres_stock_custody.staff_transfers(db,company,rep)
             customer_path = CUSTOMER_ROUTE.fullmatch(action)
             if customer_path and customer_path[2] != 'receipts':
                 with self.account_read(db, company, actor, role) as data_db:
@@ -231,7 +235,7 @@ class StagingRuntime:
             SELECT rep_discount_bps,rep_bonus_bps FROM commercial_policies WHERE company=%s
         """, company)
         products, categories, stock = [], [], []
-        if access['write'] is None or 'sales' in access['write']:
+        if access['write'] is None or {'sales','inventory'}.intersection(access['write']):
             products = pg.rows(db, """
                 SELECT p.id,p.name,p.price,p.category,p.active,
                        COALESCE(cp.pack_size,1) AS pack_size,cp.wholesale_price,cp.retail_price
@@ -258,6 +262,7 @@ class StagingRuntime:
             'customers': self.customers(db, company, rep), 'products': products,
             'product_categories': categories, 'commercial_policy': policy,
             'stock_custody': {'positions': stock},
+            'stock_transfers': postgres_stock_custody.staff_transfers(db,company,rep),
             'return_locations': pg.rows(db, """
                 SELECT m.user_id AS id,u.email
                 FROM members m JOIN users u ON u.id=m.user_id
@@ -354,6 +359,12 @@ class StagingRuntime:
             return self._command(company, action, actor, key, data)
 
     def _command(self, company, action, actor, key, data):
+        transfer = STOCK_ACTION.fullmatch(action or '')
+        if transfer or action in ('/stock-transfers','/stock-transfers/batch'):
+            scope = {'reference':transfer[1],'action':transfer[2]} if transfer else {}
+            if self.sales_writer is not None:
+                return self.sales_writer.transfer(company,actor,key,action,data,**scope)
+            return postgres_stock_custody.write_staged(self.dsn,self.schema,company,actor,key,action,data,**scope)
         if action == '/sales-documents/orders':
             if self.sales_writer is not None:
                 return self.sales_writer.create(company, actor, key, data)
