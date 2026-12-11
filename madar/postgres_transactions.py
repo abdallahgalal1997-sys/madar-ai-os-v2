@@ -102,6 +102,11 @@ def receipt_operation(db,company,actor,role,customer,data,*,sequences=None):
                                        'REP_CUSTODY' if role=='rep' else 'CASH',sequences=sequences)
 
 
+def _sale_receipt(db, company, actor, role, customer, amount, *, scoped):
+    sequences = pg.one(db,'SELECT * FROM receipt_write_sequences(%s)',company) if scoped else None
+    return receipt_operation(db,company,actor,role,customer,{'amount':amount},sequences=sequences)
+
+
 def _new_document(db, company, actor, customer, kind, source_quote=None):
     ident = core.identifier()
     number = pg.one(db, """
@@ -239,8 +244,7 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
         results.append({**line,'id':child,'status':state})
     receipt=None
     if 'receipt_amount' in data:
-        sequences = pg.one(db,'SELECT * FROM receipt_write_sequences(%s)',company) if scoped else None
-        receipt=receipt_operation(db,company,actor,role,customer,{'amount':data['receipt_amount']},sequences=sequences)
+        receipt = _sale_receipt(db,company,actor,role,customer,data['receipt_amount'],scoped=scoped)
         db.execute('UPDATE sales_documents SET receipt_id=%s WHERE company=%s AND id=%s',(receipt['id'],company,ident))
     core.audit(db,company,actor,'sales_document.created',ident,{'document':ident},backend=pg)
     return {'id':ident,'number':number,'customer':customer,'status':results[0]['status'],'lines':results,
@@ -392,7 +396,7 @@ def _advance(db,company,actor,role,customer,document,action,data,*,scoped=False)
             if order['status']!='waiting' or order['stage'] not in (None,'preparing','ready'):
                 raise core.Problem(409,'invalid_stage')
             if order['stage'] is not None:
-                position=_position(db,company,order['product']); qty=order['qty']
+                position=_position(db,company,order['product'],scoped=scoped); qty=order['qty']
                 if position['main_reserved']<qty or db.execute('UPDATE products SET reserved=reserved-%s WHERE company=%s AND id=%s AND reserved>=%s',(qty,company,order['product'],qty)).rowcount!=1:
                     raise core.Problem(409,'postgres_stock_reconciliation_required')
             _stage(db,company,actor,order,'cancelled'); state='cancelled'
@@ -401,18 +405,18 @@ def _advance(db,company,actor,role,customer,document,action,data,*,scoped=False)
             if order['status']!='waiting' or order['stage']!=before or not order['fulfillment']:
                 raise core.Problem(409,'invalid_stage')
             if action=='deliver':
-                _invoice(db,company,actor,order,reserved=True)
+                _invoice(db,company,actor,order,reserved=True,scoped=scoped)
                 if recipient or note:
                     db.execute('INSERT INTO order_delivery_details(company,order_id,recipient,note) VALUES (%s,%s,%s,%s)',(company,order['id'],recipient,note))
             _stage(db,company,actor,order,core.NEXT_STAGE[action]); state='invoiced' if action=='deliver' else core.NEXT_STAGE[action]
         states.append({'id':order['id'],'status':state})
     receipt=None
     if action=='deliver' and 'receipt_amount' in data:
-        receipt=receipt_operation(db,company,actor,role,customer,{'amount':data['receipt_amount']})
+        receipt = _sale_receipt(db,company,actor,role,customer,data['receipt_amount'],scoped=scoped)
         db.execute('UPDATE sales_documents SET receipt_id=%s WHERE company=%s AND id=%s',(receipt['id'],company,document))
     core.audit(db,company,actor,'sales_document.'+action,document,{'document':document},backend=pg)
     if action in ('deliver','cancel'):
-        _affiliate_changed(db,company,actor,document)
+        _affiliate_changed(db,company,actor,document,scoped=scoped)
     return {'id':document,'status':states[0]['status'] if all(i['status']==states[0]['status'] for i in states) else 'mixed','lines':states,'receipt':receipt}
 
 
@@ -461,8 +465,8 @@ def advance_order_return(dsn,schema,company,actor,reference,key,action,data):
                 customer_lookup=customer_lookup,roles=('owner','accountant'))
 
 
-def _affiliate_changed(db,company,actor,document):
+def _affiliate_changed(db,company,actor,document,*,scoped=False):
     # No lookup of c07-only tables in historical schemas.
-    if pg.one(db,'SELECT version FROM storage_migrations WHERE version=35'):
+    if scoped or pg.one(db,'SELECT version FROM storage_migrations WHERE version=35'):
         from madar.postgres_affiliate import changed
         changed(db,company,actor,document)

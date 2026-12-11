@@ -309,8 +309,8 @@ class StagingRuntime:
                 self.dsn, self.schema, company, actor, quote[1], key, quote[2], data)
         transition = ORDER_ACTION.fullmatch(action or '')
         if transition:
-            if self.sales_writer is not None and transition[2] == 'approve':
-                return self.sales_writer.approve(company, actor, transition[1], key, data)
+            if self.sales_writer is not None:
+                return self.sales_writer.transition(company, actor, transition[1], key, transition[2], data)
             return transactions.advance_order_line(
                 self.dsn, self.schema, company, actor, transition[1], key, transition[2], data)
         customer = CUSTOMER_ROUTE.fullmatch(action or '')

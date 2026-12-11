@@ -1143,7 +1143,7 @@ def main():
     parser.add_argument('--postgres-staging-receipt-write-config', metavar='PRIVATE_JSON',
                         help='Use company-bound PostgreSQL credentials for independent customer receipts.')
     parser.add_argument('--postgres-staging-sales-write-config', metavar='PRIVATE_JSON',
-                        help='Use company-bound PostgreSQL credentials for staff order creation and approval.')
+                        help='Use company-bound PostgreSQL credentials for staff order creation and fulfillment.')
     args = parser.parse_args()
     if args.create_master:
         if (args.postgres_staging_schema is not None or args.postgres_staging_account_read_config is not None

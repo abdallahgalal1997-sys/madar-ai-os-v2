@@ -1,4 +1,4 @@
-"""Company-bound staff order creation and approval for disposable PostgreSQL."""
+"""Company-bound staff order writes for disposable PostgreSQL."""
 import argparse
 import os
 from contextlib import closing
@@ -25,6 +25,7 @@ READ = {
     'sales_document_lines': ('company','document','order_id','position'),
     'sales_team_members': ('company','rep','team'),
     'online_orders': ('company','document'),
+    'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
     'orders': ('company','id','customer','product','actor','version','qty','total','status',
@@ -35,6 +36,7 @@ INSERT = {
                              'allocated_discount','price_tier'),
     'order_sales_teams': ('company','order_id','team'),
     'order_reference_costs': ('company','order_id','unit_cost'),
+    'order_delivery_details': ('company','order_id','recipient','note'),
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
@@ -43,7 +45,7 @@ UPDATE = {
     'sales_documents': ('receipt_id',),
 }
 ADDED_SCOPE = ('commercial_customers','commercial_policies','commercial_products',
-               'sales_documents','sales_document_lines','online_orders')
+               'sales_documents','sales_document_lines','online_orders','affiliate_attributions')
 
 FUNCTIONS = """
     CREATE OR REPLACE FUNCTION {schema}.lock_staff_sale(company_id text)
@@ -86,18 +88,30 @@ FUNCTIONS = """
     END;
     $body$;
 """
+ORDER_EVENTS = "'order.created','order.preparing','order.ready','order.shipped','order.delivered','order.cancelled','invoice.posted'"
+DOCUMENT_EVENTS = """'sales_document.created','sales_document.approve','sales_document.ready',
+                     'sales_document.ship','sales_document.deliver','sales_document.cancel'"""
 SALE_EVENTS = {
     'journal': """kind='invoice' AND debit='AR' AND credit='SALES' AND EXISTS (
         SELECT 1 FROM {schema}.orders o WHERE o.company=journal.company
           AND o.id=journal.ref AND o.total=journal.amount AND o.stock_rep IS NULL)""",
-    'audit': """(action IN ('order.created','order.preparing','order.approved','invoice.posted')
+    'audit': """(action IN ({order_events},'order.approved')
         AND EXISTS (SELECT 1 FROM {schema}.orders o WHERE o.company=audit.company AND o.id=audit.subject))
-        OR (action IN ('sales_document.created','sales_document.approve') AND EXISTS (
+        OR (action IN ({document_events}) AND EXISTS (
         SELECT 1 FROM {schema}.sales_documents d WHERE d.company=audit.company AND d.id=audit.subject
-          AND d.kind='orders'))""",
-    'outbox': """event IN ('order.created','order.preparing','invoice.posted','sales_document.created',
-        'sales_document.approve') AND EXISTS (SELECT 1 FROM {schema}.audit a
-        WHERE a.id=outbox.id AND a.action=outbox.event AND a.company=outbox.payload::jsonb->>'company')""",
+          AND d.kind='orders'))
+        OR (action='affiliate.commission.updated' AND EXISTS (
+        SELECT 1 FROM {schema}.affiliate_attributions t
+        WHERE t.company=audit.company AND t.document=audit.subject))""",
+    'outbox': """EXISTS (
+        SELECT 1 FROM {schema}.audit a WHERE a.id=outbox.id AND a.action=outbox.event
+          AND a.company=outbox.payload::jsonb->>'company'
+          AND ((a.action IN ({order_events}) AND a.subject=outbox.payload::jsonb->>'order')
+            OR (a.action IN ({document_events}) AND a.subject=outbox.payload::jsonb->>'document')
+            OR (a.action='affiliate.commission.updated' AND EXISTS (
+                SELECT 1 FROM {schema}.affiliate_attributions t WHERE t.company=a.company
+                  AND t.document=a.subject AND t.document=outbox.payload::jsonb->>'document'
+                  AND t.partner=outbox.payload::jsonb->>'partner'))))""",
 }
 
 
@@ -131,7 +145,8 @@ def _extend(db, schema, login, oid):
     """).format(sql.Identifier('staff_sale_create_'+str(oid)),sql.Identifier(schema,'sales_documents'),login))
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(
-            sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(schema=namespace))
+            sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(
+                schema=namespace,order_events=sql.SQL(ORDER_EVENTS),document_events=sql.SQL(DOCUMENT_EVENTS)))
         db.execute(sql.SQL('ALTER POLICY {} ON {} WITH CHECK ({})').format(
             sql.Identifier('stage_receipts_'+str(oid)),sql.Identifier(schema,relation),condition))
 
@@ -190,21 +205,21 @@ class SalesWriter:
         return self.run(company,actor,key,'/sales-documents/orders',data,
                         partial(transactions._sale,lifecycle=True,scoped=True))
 
-    def approve(self, company, actor, order, key, data):
-        roles = transactions._order_action_roles('approve',data)
+    def transition(self, company, actor, order, key, action, data):
+        roles = transactions._order_action_roles(action,data)
 
-        def approve(db, company, actor, role, customer, data):
+        def advance(db, company, actor, role, customer, data):
             line = pg.one(db, """
                 SELECT l.document FROM sales_document_lines l
                 JOIN sales_documents d ON d.company=l.company AND d.id=l.document
                 LEFT JOIN online_orders o ON o.company=d.company AND o.document=d.id
-                WHERE l.company=%s AND l.order_id=%s AND o.document IS NULL
-            """, company, order)
+                WHERE l.company=%s AND l.order_id=%s AND (%s <> 'approve' OR o.document IS NULL)
+            """, company, order, action)
             if line is None:
                 raise core.Problem(409,'postgres_write_scope')
-            return transactions._advance(db,company,actor,role,customer,line['document'],'approve',data,scoped=True)
+            return transactions._advance(db,company,actor,role,customer,line['document'],action,data,scoped=True)
 
-        return self.run(company,actor,key,f'/orders/{order}/approve',data,approve,roles=roles,
+        return self.run(company,actor,key,f'/orders/{order}/{action}',data,advance,roles=roles,
                         customer_lookup=lambda db,c:transactions._order_customer(db,c,order))
 
 

@@ -524,6 +524,86 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             stock = self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
                                 company_b,self.rep_product)
             self.assertEqual({'stock':8,'reserved':6},stock)
+        winner_index = next(index for index,result in enumerate(replies) if result.get('status') == 'preparing')
+        orders = (first, second)
+        cancelled, shipped = orders[winner_index],orders[1-winner_index]
+        cancelled_line = cancelled['lines'][0]['id']
+        delivered_line = shipped['lines'][0]['id']
+        cancelled_path = self.company_b+'/orders/'+cancelled_line
+        delivered_path = self.company_b+'/orders/'+delivered_line
+        self.request(cancelled_path+'/ready',rep,data={},key=uuid4(),status=403)
+        changed = self.request(cancelled_path+'/ready',other,data={},key=uuid4())[0]
+        self.assertEqual('ready',changed['status'])
+        cancel_key = uuid4()
+        released = self.request(cancelled_path+'/cancel',other,data={},key=cancel_key)[0]
+        self.assertEqual('cancelled',released['status'])
+        self.assertEqual(released,self.request(cancelled_path+'/cancel',other,data={},key=cancel_key)[0])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            self.assertEqual({'stock':8,'reserved':0},
+                             self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                         company_b,self.rep_product))
+            self.assertIsNone(self.pg.one(db,'SELECT ref FROM journal WHERE company=%s AND ref=%s',
+                                          company_b,cancelled_line))
+        for action, expected in (('approve','preparing'),('ready','ready'),('ship','shipped')):
+            result = self.request(delivered_path+'/'+action,other,data={},key=uuid4())[0]
+            self.assertEqual(expected,result['status'])
+        self.request(delivered_path+'/cancel',other,data={},key=uuid4(),status=409)
+        self.request(self.company_a+'/orders/'+delivered_line+'/deliver',owner,data={},key=uuid4(),status=404)
+
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            # Seed attribution for the staged delivery to exercise the existing commerce event hook.
+            db.execute("""
+                INSERT INTO affiliate_partners(company,partner,name,code,status,rate_bps)
+                VALUES (%s,%s,'Synthetic partner',%s,'active',1000)
+            """,(company_b,self.rep_id,uuid4().hex))
+            db.execute("""
+                INSERT INTO online_orders(company,document,acquisition_source,referral)
+                VALUES (%s,%s,'AFFILIATE','synthetic-link')
+            """,(company_b,shipped['id']))
+            db.execute("""
+                INSERT INTO affiliate_attributions(company,document,partner,rate_bps)
+                VALUES (%s,%s,%s,1000)
+            """,(company_b,shipped['id'],self.rep_id))
+            db.execute("""
+                INSERT INTO posting_period_locks(company,closed_through,cutoff_utc,revision,reason,changed_by,changed_at)
+                SELECT company,DATE '2099-01-01',TIMESTAMP '2099-01-02' AT TIME ZONE 'Africa/Cairo',
+                       1,'Synthetic lock',user_id,clock_timestamp()
+                FROM members WHERE company=%s AND role='owner'
+            """,(company_b,))
+        delivery = {'recipient':'Synthetic customer','delivery_note':'Handed over','receipt_amount':1500}
+        delivery_key = uuid4()
+        blocked = self.request(delivered_path+'/deliver',rep,data=delivery,key=delivery_key,status=409)[0]
+        self.assertEqual('posting_period_closed',blocked['error'])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            self.assertEqual({'stock':8,'reserved':6},
+                             self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                         company_b,self.rep_product))
+            self.assertEqual('shipped',self.pg.one(db,'SELECT stage FROM orders WHERE company=%s AND id=%s',
+                                                   company_b,delivered_line)['stage'])
+            self.assertIsNone(self.pg.one(db,'SELECT ref FROM journal WHERE company=%s AND ref=%s',
+                                          company_b,delivered_line))
+            db.execute('DELETE FROM posting_period_locks WHERE company=%s',(company_b,))
+        delivered = self.request(delivered_path+'/deliver',rep,data=delivery,key=delivery_key)[0]
+        self.assertEqual(('invoiced',27000),(delivered['status'],delivered['receipt']['balance']))
+        self.assertEqual(delivered,self.request(delivered_path+'/deliver',rep,data=delivery,key=delivery_key)[0])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            self.assertEqual({'stock':2,'reserved':0},
+                             self.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                         company_b,self.rep_product))
+            self.assertEqual({'recipient':'Synthetic customer','note':'Handed over'}, self.pg.one(db,
+                              'SELECT recipient,note FROM order_delivery_details WHERE company=%s AND order_id=%s',
+                              company_b,delivered_line))
+            self.assertEqual({'debit':'REP_CUSTODY','credit':'AR','amount':1500},self.pg.one(db,
+                              'SELECT debit,credit,amount FROM journal WHERE company=%s AND ref=%s',
+                              company_b,delivered['receipt']['id']))
+            events = self.pg.rows(db, """
+                SELECT o.event, count(*) AS total FROM audit a JOIN outbox o ON o.id=a.id
+                WHERE a.company=%s AND a.subject IN (%s,%s,%s,%s) GROUP BY o.event
+            """,company_b,cancelled_line,delivered_line,cancelled['id'],shipped['id'])
+            counts = {row['event']:row['total'] for row in events}
+            for expected in ('order.cancelled','order.shipped','order.delivered','sales_document.cancel',
+                             'sales_document.deliver','affiliate.commission.updated'):
+                self.assertEqual(1,counts.get(expected),counts)
         bundled = self.request(path,owner,data={**body,'receipt_amount':800},key=uuid4())[0]
         self.assertEqual(('invoiced',27000),(bundled['status'],bundled['receipt']['balance']))
         with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
@@ -603,6 +683,13 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             page.get_by_role('button',name='خروج',exact=True).click()
 
             login('approval')
+            voidable = sale(self.company_b,self.rep_customer)
+            void_row = page.get_by_role('row').filter(
+                has=page.get_by_role('cell',name=str(voidable['number']),exact=True))
+            void_row.get_by_role('button',name='اعتماد',exact=True).click()
+            expect(void_row.get_by_role('cell',name='قيد التجهيز',exact=True)).to_be_visible()
+            void_row.get_by_role('button',name='إلغاء الطلب',exact=True).click()
+            expect(void_row.get_by_role('cell',name='ملغى',exact=True)).to_be_visible()
             pending = sale(self.company_b,self.rep_customer)
             self.assertEqual(('waiting',4750),(pending['status'],pending['total']))
             row = page.get_by_role('row').filter(has=page.get_by_role('cell',name=str(pending['number']),exact=True))
