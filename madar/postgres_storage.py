@@ -363,7 +363,16 @@ def session_identity(db, token_hash, now):
                    'WHERE s.token_hash=%s AND s.expires>%s', token_hash, now)
 
 
+def lock_session(db, token_hash, *, shared=False):
+    if db.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError('A PostgreSQL session lock requires an active transaction.')
+    lock = 'pg_advisory_xact_lock_shared' if shared else 'pg_advisory_xact_lock'
+    db.execute(sql.SQL("SELECT pg_catalog.{}(pg_catalog.hashtextextended(current_schema()||':'||%s,0))")
+               .format(sql.Identifier(lock)), (token_hash,))
+
+
 def delete_session(db, token_hash):
+    lock_session(db, token_hash)
     db.execute('DELETE FROM sessions WHERE token_hash=%s', (token_hash,))
 
 

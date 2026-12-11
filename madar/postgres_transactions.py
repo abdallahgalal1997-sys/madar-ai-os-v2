@@ -52,13 +52,9 @@ def effective_access(db, company, actor, role):
 
 
 def _run(dsn, schema, company, actor, key, route, data, operation, *, customer_lookup=None,
-         roles=('owner', 'accountant', 'rep'), session_token=None):
+         roles=('owner', 'accountant', 'rep')):
     _test_scope(dsn, schema)
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
-        if session_token is not None:
-            # Serialize commands with session revocation and resolve the actor server-side.
-            pg.one(db, 'SELECT 1 FROM sessions WHERE token_hash=%s FOR SHARE', core.digest(session_token))
-            actor = core.identity(db, session_token, backend=pg)['id']
         _lock_runtime(db, schema)
         role = postgres_write._require_member(db, company, actor, *roles)
         master_access.require_command(effective_access(db,company,actor,role),route,data)
@@ -84,10 +80,10 @@ def receive_customer(dsn, schema, company, actor, key, data):
     return _run(dsn,schema,company,actor,key,'/customers/receipts',data,_receipt)
 
 
-def receive_for_session(dsn, schema, company, customer, key, data, token):
+def receive_for_customer(dsn, schema, company, actor, customer, key, data):
     core.receipt_amount(data)
-    return _run(dsn,schema,company,None,key,f'/customers/{customer}/receipts',data,_receipt,
-                customer_lookup=lambda db,c:customer,session_token=token)
+    return _run(dsn,schema,company,actor,key,f'/customers/{customer}/receipts',data,_receipt,
+                customer_lookup=lambda db,c:customer)
 
 
 def _receipt(db,company,actor,role,customer,data):
@@ -118,11 +114,10 @@ def _document_line(db, company, document, position, line, *, order=None, quote=N
           line['allocated_discount'], line['price_tier']))
 
 
-def create_quote_document(dsn, schema, company, actor, key, data, *, session_token=None):
+def create_quote_document(dsn, schema, company, actor, key, data):
     if not isinstance(data, dict) or set(data)-{'customer','lines','document_discount','valid_until'}:
         raise core.Problem(400, 'invalid_sales_batch')
-    return _run(dsn, schema, company, actor, key, '/sales-documents/quotations', data, _quote,
-                session_token=session_token)
+    return _run(dsn, schema, company, actor, key, '/sales-documents/quotations', data, _quote)
 
 
 def _quote(db, company, actor, role, customer, data):
@@ -146,7 +141,7 @@ def _quote(db, company, actor, role, customer, data):
     return postgres_quotations.read_document(db, company, document, actor if role == 'rep' else None)
 
 
-def advance_quote_line_for_session(dsn, schema, company, quote, key, action, data, token):
+def advance_quote_line(dsn, schema, company, actor, quote, key, action, data):
     if action not in ('convert', 'void') or not isinstance(data, dict) or set(data)-({'stock_source','expected_delivery_on'} if action == 'convert' else set()):
         raise core.Problem(400, 'invalid_quotation_fields')
     if data.get('stock_source', 'main') != 'main':
@@ -166,8 +161,8 @@ def advance_quote_line_for_session(dsn, schema, company, quote, key, action, dat
         record = lookup(db, company)
         return _advance_quote(db, company, actor, role, record['id'], action, fields)
 
-    return _run(dsn, schema, company, None, key, f'/quotations/{quote}/{action}', data, operation,
-                customer_lookup=lambda db,c:lookup(db,c)['customer'], session_token=token)
+    return _run(dsn, schema, company, actor, key, f'/quotations/{quote}/{action}', data, operation,
+                customer_lookup=lambda db,c:lookup(db,c)['customer'])
 
 
 def _advance_quote(db, company, actor, role, document, action, data):
@@ -286,15 +281,14 @@ def _start(db,company,actor,order,fulfillment):
     return 'preparing'
 
 
-def create_order_document(dsn,schema,company,actor,key,data,*,session_token=None):
+def create_order_document(dsn,schema,company,actor,key,data):
     """Internal staff order on an isolated PostgreSQL schema."""
     if not isinstance(data,dict) or set(data)-{'customer','lines','document_discount','receipt_amount','stock_source','expected_delivery_on'}:
         raise core.Problem(400,'invalid_sales_batch')
     if data.get('stock_source','main')!='main':
         raise core.Problem(409,'postgres_write_scope')
     return _run(dsn,schema,company,actor,key,'/sales-documents/orders',data,
-                lambda db,c,a,r,u,d:_sale(db,c,a,r,u,d,lifecycle=True),
-                session_token=session_token)
+                lambda db,c,a,r,u,d:_sale(db,c,a,r,u,d,lifecycle=True))
 
 
 def _document_customer(db,company,document):
@@ -335,7 +329,7 @@ def advance_order_document(dsn,schema,company,actor,document,key,action,data):
                 customer_lookup=lambda db,c:_document_customer(db,c,document),roles=roles)
 
 
-def advance_order_line_for_session(dsn, schema, company, order, key, action, data, token):
+def advance_order_line(dsn, schema, company, actor, order, key, action, data):
     roles = _order_action_roles(action, data)
 
     def advance(db, company, actor, role, customer, data):
@@ -345,8 +339,8 @@ def advance_order_line_for_session(dsn, schema, company, order, key, action, dat
             raise core.Problem(409, 'postgres_write_scope')
         return _advance(db, company, actor, role, customer, line['document'], action, data)
 
-    return _run(dsn,schema,company,None,key,f'/orders/{order}/{action}',data,advance,
-                customer_lookup=lambda db,c:_order_customer(db,c,order),roles=roles,session_token=token)
+    return _run(dsn,schema,company,actor,key,f'/orders/{order}/{action}',data,advance,
+                customer_lookup=lambda db,c:_order_customer(db,c,order),roles=roles)
 
 
 def _advance(db,company,actor,role,customer,document,action,data):

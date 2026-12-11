@@ -7,6 +7,7 @@ from contextlib import closing, contextmanager
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
 from madar.postgres_account_reader import AccountReader
+from madar.postgres_auth import Authentication
 
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(account|statement|receipts))?')
@@ -18,7 +19,7 @@ QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
 class StagingRuntime:
     database_error = pg.DatabaseError
 
-    def __init__(self, schema, account_read_config=None):
+    def __init__(self, schema, account_read_config=None, auth_config=None):
         if not isinstance(schema, str) or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
             raise ValueError('Use a dedicated C14 PostgreSQL staging schema.')
         from tools.run_staging_acceptance import preflight
@@ -26,6 +27,7 @@ class StagingRuntime:
             preflight()
             self.dsn = os.environ['MADAR_TEST_POSTGRES_DSN']
             self.schema = schema
+            self.auth = Authentication(self.dsn, schema, auth_config)
             ready = self.ready()
         except pg.DatabaseError:
             raise ValueError('PostgreSQL staging database is unavailable.') from None
@@ -39,21 +41,24 @@ class StagingRuntime:
     def ready(self):
         with closing(self.connect()) as db, pg.read(db):
             versions = pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')
-            return [row['version'] for row in versions] == list(range(1, 36))
+            if [row['version'] for row in versions] != list(range(1,36)):
+                return False
+        if self.auth.restricted:
+            with self.auth.connection():
+                pass
+        return True
 
     def login(self, data):
-        with closing(self.connect()) as db:
-            return core.login(db, data, backend=pg)
+        return self.auth.login(data)
 
     def logout(self, token):
-        with closing(self.connect()) as db, pg.write(db):
-            core.revoke_session(db, token, backend=pg)
+        self.auth.logout(token)
 
     def read(self, token, path, query):
         if query and not path.endswith('/statement'):
             raise core.Problem(400, 'unexpected_query')
+        user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
-            user = core.identity(db, token, backend=pg)
             if path == '/api/v1/me':
                 return self.me(db, user)
             route = COMPANY_ROUTE.fullmatch(path)
@@ -96,8 +101,9 @@ class StagingRuntime:
         return role, access
 
     def logo(self, token, company):
+        user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
-            self.company_access(db, company, core.identity(db, token, backend=pg))
+            self.company_access(db, company, user)
             image, mime = postgres_branding.asset(db, company)
             if image is None:
                 raise core.Problem(404, 'logo_not_found')
@@ -156,8 +162,8 @@ class StagingRuntime:
         return paper.branded_document(postgres_branding.settings(db, company), title, *content).encode()
 
     def statement_print(self, token, company, customer_id, query):
+        user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
-            user = core.identity(db, token, backend=pg)
             role, _ = self.company_access(db, company, user)
             with self.account_read(db, company, user['id'], role) as data_db:
                 customer = self.customer(data_db, company, customer_id, user['id'] if role == 'rep' else None)
@@ -165,8 +171,8 @@ class StagingRuntime:
             return self.branded_print(db, company, 'كشف حساب عميل', print_documents.statement_content(account))
 
     def quote_print(self, token, company, document):
+        user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
-            user = core.identity(db, token, backend=pg)
             role, _ = self.company_access(db, company, user)
             quote = postgres_quotations.read_document(db, company, document, user['id'] if role == 'rep' else None)
             content = sales_documents.document_content(quote, quote['lines'][0]['valid_until'])
@@ -277,22 +283,26 @@ class StagingRuntime:
         if route is None:
             raise core.Problem(404, 'not_found')
         company, action = route.groups()
+        with self.auth.command_actor(token) as actor:
+            return self._command(company, action, actor, key, data)
+
+    def _command(self, company, action, actor, key, data):
         if action == '/sales-documents/orders':
             return transactions.create_order_document(
-                self.dsn, self.schema, company, None, key, data, session_token=token)
+                self.dsn, self.schema, company, actor, key, data)
         if action == '/sales-documents/quotations':
             return transactions.create_quote_document(
-                self.dsn, self.schema, company, None, key, data, session_token=token)
+                self.dsn, self.schema, company, actor, key, data)
         quote = QUOTE_ACTION.fullmatch(action or '')
         if quote:
-            return transactions.advance_quote_line_for_session(
-                self.dsn, self.schema, company, quote[1], key, quote[2], data, token)
+            return transactions.advance_quote_line(
+                self.dsn, self.schema, company, actor, quote[1], key, quote[2], data)
         transition = ORDER_ACTION.fullmatch(action or '')
         if transition:
-            return transactions.advance_order_line_for_session(
-                self.dsn, self.schema, company, transition[1], key, transition[2], data, token)
+            return transactions.advance_order_line(
+                self.dsn, self.schema, company, actor, transition[1], key, transition[2], data)
         customer = CUSTOMER_ROUTE.fullmatch(action or '')
         if customer and customer[2] == 'receipts':
-            return transactions.receive_for_session(
-                self.dsn, self.schema, company, customer[1], key, data, token)
+            return transactions.receive_for_customer(
+                self.dsn, self.schema, company, actor, customer[1], key, data)
         raise core.Problem(404, 'not_found')

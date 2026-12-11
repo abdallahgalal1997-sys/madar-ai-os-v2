@@ -6,7 +6,7 @@ Company routes below are relative to `/api/v1/companies/{company}`. The route fa
 
 | Endpoint or entry point | Business service and SQLite execution | PostgreSQL implementation | Authorization | Read | Write and transaction | Evidence and remaining gap |
 |---|---|---|---|---|---|---|
-| `/api/v1/login`, `/api/v1/logout`, `/api/v1/me` | `core`, `server`, `storage` | `postgres_storage` session helpers through the isolated gateway and MADAR staff HTTP | Fresh sessions and staff tenant scope; authorization precedes write replay | Staged identity and tenant list | Staged login and revocation | C10 gateway and PostgreSQL HTTP staging tests; port full company workspace and Android bootstrap |
+| `/api/v1/login`, `/api/v1/logout`, `/api/v1/me` | `core`, `server`, `storage` | `postgres_storage` session helpers through the isolated gateway and MADAR staff HTTP | Dedicated staging auth role for session data, separate staff tenant scope, and revocation checked before write replay | Staged identity and tenant list | Staged login and revocation | PostgreSQL staging verifies the auth role cannot read or write business records. Port full company workspace and Android bootstrap |
 | `/api/v1/master/companies`, company root, members and activation | `core`, `company_control`, `server.workspace` | PostgreSQL staff HTTP company bootstrap for the sales and account workspace | Company membership, published access checks and scoped representative customers | Staged branding, workflow flags, catalog and recent sales documents | SQLite company provisioning and settings | Port membership, activation, company control and unsupported workspaces |
 | `/api/v1/master/companies/{company}/access`, workflow and workspace control | `master_access`, `master_workspace`, `workflows` | `postgres_workflow` read comparison, configuration mappings | Restricted master routes in SQLite | Pilot workflow comparison | SQLite only | C14 populated workspace/access transfer; port authorized drafts, publication and effective permissions |
 | `/customers`, `/customers/{id}/profile`, `/customers/{id}/account`, `/customers/{id}/statement` | `core`, `customer_profiles`, `followups`, `reports` | `postgres_read`, `postgres_contacts` | Optional company-bound 035 reader enforces RLS in PostgreSQL. HTTP checks membership, published access and representative assignment | Staged list, scoped contact details and recent order lines, and printable Cairo-period statements | SQLite HTTP customer writes | Port customer lifecycle, import, assignment, complete Customer 360 views |
@@ -66,4 +66,16 @@ python -m madar.postgres_account_reader "$MADAR_STAGING_SCHEMA" "$MADAR_READER_L
 python -m madar.server --bind 127.0.0.1 --port 8080 --postgres-staging-schema "$MADAR_STAGING_SCHEMA" --postgres-staging-account-read-config "$MADAR_READER_CONFIG"
 ```
 
-The binder grants column-level reads for the account projection. Logs and Git history must stay free of credentials. The staging service still uses its existing connection for authentication, configuration, catalog, commerce and writes. Printed branding comes from the existing settings lookup. Full least-privilege service separation and write policies remain M280 work.
+The binder grants column-level reads for the account projection. Logs and Git history must stay free of credentials. The staging service still uses its existing connection for configuration, catalog, commerce and writes. Authentication has a separate optional staging login. Printed branding comes from the existing settings lookup. Full least-privilege service separation and write policies remain M280 work.
+
+
+## Dedicated authentication login
+
+Create a fresh PostgreSQL login without ownership, memberships or grants and bind it on the disposable schema. Provide a private JSON object with its `user` and `password` to the staging server. Store this configuration outside Git.
+
+```sh
+python -m madar.postgres_auth "$MADAR_STAGING_SCHEMA" "$MADAR_STAGING_AUTH_LOGIN"
+python -m madar.server --bind 127.0.0.1 --port 8080 --postgres-staging-schema "$MADAR_STAGING_SCHEMA" --postgres-staging-auth-config "$MADAR_AUTH_CONFIG"
+```
+
+This login reads the authentication columns of `users` and reads, inserts and deletes rows in `sessions`. The HTTP runtime rejects missing or expanded permissions. The business connection still checks staff authorization and posts operations. Across both connections, a transaction-scoped advisory lock lets an admitted write finish before logout and prevents revoked sessions from reaching idempotency replay. The account-reader configuration can be used alongside the authentication login. Production remains guarded.

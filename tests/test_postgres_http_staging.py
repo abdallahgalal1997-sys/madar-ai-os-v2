@@ -8,10 +8,11 @@ from contextlib import closing
 from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
+from time import monotonic, sleep
 from unittest.mock import patch
 from uuid import uuid4
 
-from madar import current_snapshot, master_access
+from madar import core, current_snapshot, master_access
 from madar.server import make_server
 import test_v102_checkpoint14 as cutover
 from test_workflows import PASSWORD
@@ -27,6 +28,7 @@ class PostgresHTTPGuardTests(unittest.TestCase):
             ('test', {'postgres_read_config':'unused'}),
             ('test', {'blanca_pilot':object()}),
             ('production', {'postgres_staging_account_read_config':'unused'}),
+            ('development', {'postgres_staging_auth_config':'unused'}),
         ]
         for environment, options in cases:
             with self.subTest(environment=environment, options=options), patch.dict(
@@ -105,9 +107,10 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start()
         self.addCleanup(self.stop)
 
-    def start(self, account_read_config=None):
+    def start(self, account_read_config=None, auth_config=None):
         self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
-                                  postgres_staging_account_read_config=account_read_config)
+                                  postgres_staging_account_read_config=account_read_config,
+                                  postgres_staging_auth_config=auth_config)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 
@@ -284,6 +287,81 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 sql.SQL(', ').join(map(sql.Identifier,postgres_account_reader.PROJECTIONS['customer_contacts'])),
                 sql.Identifier(self.schema,'customer_contacts'),principal))
         self.request(path+'/account',owner,status=503)
+
+    def test_dedicated_authentication_role_serializes_revocation_and_denies_business_access(self):
+        from psycopg import errors, sql
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_auth
+
+        role = 'madar_ci_auth_'+uuid4().hex
+        password = uuid4().hex
+        principal = sql.Identifier(role)
+
+        def drop_role():
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute(sql.SQL('DROP OWNED BY {}').format(principal))
+                db.execute(sql.SQL('DROP ROLE IF EXISTS {}').format(principal))
+
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(principal,sql.Literal(password)))
+        self.addCleanup(drop_role)
+        postgres_auth.bind(self.dsn,self.schema,role)
+        reader_dsn = make_conninfo(self.dsn,user=role,password=password)
+        with closing(self.pg.connect(reader_dsn,self.schema)) as db:
+            for statement in (
+                    'SELECT id FROM customers',
+                    "UPDATE users SET password='unauthorized'",
+                    'UPDATE sessions SET expires=expires+1',
+                    'DELETE FROM journal'):
+                with self.assertRaises(errors.InsufficientPrivilege),self.pg.write(db):
+                    db.execute(statement)
+
+        config = self.database.parent/'auth.json'
+        config.touch(mode=0o600)
+        config.write_text(json.dumps({'user':role,'password':password}))
+        self.stop()
+        self.start(auth_config=config)
+        self.request('/login',data={'email':'direct@example.test','password':'invalid'},status=401)
+        owner = self.login('direct')
+        self.assertEqual('direct@example.test', self.request('/me',owner)[0]['email'])
+        path = self.company_a+'/customers/'+self.customer+'/receipts'
+        key = uuid4()
+        body = {'amount':1100}
+        issued = self.request(path,owner,data=body,key=key)[0]
+        self.assertEqual(issued,self.request(path,owner,data=body,key=key)[0])
+
+        def observe_waiter():
+            with closing(self.pg.connect(self.dsn,self.schema)) as db:
+                deadline = monotonic()+5
+                while monotonic()<deadline:
+                    if self.pg.one(db,"SELECT COUNT(*) AS n FROM pg_locks WHERE locktype='advisory' AND NOT granted")['n']:
+                        return
+                    sleep(0.02)
+            self.fail('Expected an HTTP request to wait for the session lock.')
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with self.server.postgres_runtime.auth.command_actor(owner.split('=',1)[1]):
+                logout = pool.submit(self.request,'/logout',owner,data={})
+                observe_waiter()
+                self.assertFalse(logout.done())
+            self.assertEqual({'ok':True},logout.result(timeout=5)[0])
+        self.request('/me',owner,status=401)
+        self.request(path,owner,data=body,key=key,status=401)
+
+        owner = self.login('direct')
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                self.pg.delete_session(db,core.digest(owner.split('=',1)[1]))
+                replay = pool.submit(self.request,path,owner,data=body,key=key,status=401)
+                observe_waiter()
+                self.assertFalse(replay.done())
+            self.assertEqual({'error':'login_required'},replay.result(timeout=5)[0])
+
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('REVOKE SELECT (password) ON {} FROM {}').format(
+                       sql.Identifier(self.schema,'users'),principal))
+        self.request('/readyz',status=503,api=False)
+        self.request('/login',data={'email':'direct@example.test','password':PASSWORD},status=503)
 
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
     def test_browser_sales_approval_delivery_and_customer_statement(self):
