@@ -12,8 +12,9 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'customers': ('name',),
     'flows': ('company','version','approval','fulfillment'),
-    'products': ('company','id','price','stock','reserved'),
+    'products': ('company','id','name','price','stock','reserved'),
     'product_settings': ('company','product','active'),
     'product_reference_costs': ('company','product','unit_cost'),
     'commercial_customers': ('company','customer','price_tier'),
@@ -21,13 +22,19 @@ READ = {
     'commercial_products': ('company','product','pack_size','wholesale_price','retail_price','revision'),
     'orders': ('version','stock_rep','source_sequence'),
     'moves': ('company','source_sequence'),
-    'sales_documents': ('company','id','kind','number','customer','actor'),
-    'sales_document_lines': ('company','document','order_id','position'),
+    'sales_documents': ('company','id','kind','number','customer','actor','created','source_quote'),
+    'sales_document_lines': ('company','document','order_id','quote_id','position','list_price',
+                             'discount_per_unit','sale_unit','pack_size','paid_qty','bonus_qty',
+                             'allocated_discount','price_tier'),
+    'quotations': ('company','id','number','customer','product','qty','unit_price',
+                   'status','valid_until','commercial_total','order_id'),
     'sales_team_members': ('company','rep','team'),
     'online_orders': ('company','document'),
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'quotations': ('company','id','number','customer','product','actor','qty','unit_price',
+                   'issued_date','valid_until','status','commercial_total'),
     'orders': ('company','id','customer','product','actor','version','qty','total','status',
                'expected_delivery_on','delivery_schedule_revision','source_sequence'),
     'sales_documents': ('company','id','kind','number','customer','actor','source_quote'),
@@ -40,6 +47,7 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'quotations': ('status','order_id'),
     'products': ('stock','reserved'),
     'orders': ('status','stage'),
     'sales_documents': ('receipt_id',),
@@ -99,7 +107,9 @@ SALE_EVENTS = {
         AND EXISTS (SELECT 1 FROM {schema}.orders o WHERE o.company=audit.company AND o.id=audit.subject))
         OR (action IN ({document_events}) AND EXISTS (
         SELECT 1 FROM {schema}.sales_documents d WHERE d.company=audit.company AND d.id=audit.subject
-          AND d.kind='orders'))
+          AND (d.kind='orders' OR (d.kind='quotations' AND action='sales_document.created'))))
+        OR (action IN ('quotation.created','quotation.converted','quotation.void') AND EXISTS (
+            SELECT 1 FROM {schema}.quotations q WHERE q.company=audit.company AND q.id=audit.subject))
         OR (action='affiliate.commission.updated' AND EXISTS (
         SELECT 1 FROM {schema}.affiliate_attributions t
         WHERE t.company=audit.company AND t.document=audit.subject))""",
@@ -108,6 +118,12 @@ SALE_EVENTS = {
           AND a.company=outbox.payload::jsonb->>'company'
           AND ((a.action IN ({order_events}) AND a.subject=outbox.payload::jsonb->>'order')
             OR (a.action IN ({document_events}) AND a.subject=outbox.payload::jsonb->>'document')
+            OR (a.action IN ('quotation.created','quotation.converted','quotation.void') AND EXISTS (
+                SELECT 1 FROM {schema}.quotations q WHERE q.company=a.company AND q.id=a.subject
+                  AND ((a.action='quotation.created' AND q.customer=outbox.payload::jsonb->>'customer')
+                    OR (a.action IN ('quotation.converted','quotation.void')
+                        AND q.id=outbox.payload::jsonb->>'quotation'
+                        AND q.order_id IS NOT DISTINCT FROM outbox.payload::jsonb->>'order'))))
             OR (a.action='affiliate.commission.updated' AND EXISTS (
                 SELECT 1 FROM {schema}.affiliate_attributions t WHERE t.company=a.company
                   AND t.document=a.subject AND t.document=outbox.payload::jsonb->>'document'
@@ -132,17 +148,38 @@ def _extend(db, schema, login, oid):
     scope = sql.SQL(receipts.COMPANY_SCOPE).format(schema=namespace)
     policy = sql.Identifier('staff_sale_'+str(oid))
     for relation in ADDED_SCOPE:
-        company_policy = scope
-        if relation == 'sales_documents':
-            company_policy = sql.SQL("({}) AND kind='orders'").format(scope)
-        if relation == 'sales_document_lines':
-            company_policy = sql.SQL('({}) AND order_id IS NOT NULL AND quote_id IS NULL').format(scope)
         db.execute(sql.SQL('CREATE POLICY {} ON {} TO {} USING ({}) WITH CHECK ({})').format(
-            policy,sql.Identifier(schema,relation),login,company_policy,company_policy))
+            policy,sql.Identifier(schema,relation),login,scope,scope))
+    # Migration 026 already provides scoped SELECT for quotations. Preserve that policy and
+    # restrict mutations to issued lines and conversion to their matching order line.
+    quote = sql.Identifier(schema,'quotations')
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} FOR INSERT TO {}
+        WITH CHECK (({}) AND status='issued' AND order_id IS NULL)
+    """).format(sql.Identifier('staff_quote_create_'+str(oid)),quote,login,scope))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} FOR UPDATE TO {}
+        USING (({}) AND status='issued')
+        WITH CHECK (({}) AND ((status='void' AND order_id IS NULL) OR (
+            status='converted' AND EXISTS (
+                SELECT 1 FROM {schema}.orders o
+                JOIN {schema}.sales_document_lines l ON l.company=o.company AND l.order_id=o.id
+                JOIN {schema}.sales_documents d ON d.company=l.company AND d.id=l.document
+                JOIN {schema}.sales_document_lines ql ON ql.company=d.company AND ql.document=d.source_quote
+                WHERE o.company=quotations.company AND o.id=quotations.order_id
+                  AND ql.quote_id=quotations.id AND o.customer=quotations.customer
+                  AND o.product=quotations.product AND o.qty=quotations.qty
+                  AND o.total=COALESCE(quotations.commercial_total,quotations.qty::numeric*quotations.unit_price)))))
+    """).format(sql.Identifier('staff_quote_advance_'+str(oid)),quote,login,scope,scope,schema=namespace))
     db.execute(sql.SQL("""
         CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {}
-        WITH CHECK (source_quote IS NULL)
-    """).format(sql.Identifier('staff_sale_create_'+str(oid)),sql.Identifier(schema,'sales_documents'),login))
+        WITH CHECK (source_quote IS NULL OR (kind='orders' AND EXISTS (
+            SELECT 1 FROM {schema}.sales_document_lines l
+            JOIN {schema}.quotations q ON q.company=l.company AND q.id=l.quote_id
+            WHERE l.company=sales_documents.company AND l.document=sales_documents.source_quote
+              AND q.customer=sales_documents.customer AND q.status='issued')))
+    """).format(sql.Identifier('staff_sale_create_'+str(oid)),sql.Identifier(schema,'sales_documents'),
+                login,schema=namespace))
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(
             sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(
@@ -204,6 +241,13 @@ class SalesWriter:
         transactions.validate_order_document(data)
         return self.run(company,actor,key,'/sales-documents/orders',data,
                         partial(transactions._sale,lifecycle=True,scoped=True))
+
+    def create_quote(self, company, actor, key, data):
+        transactions.validate_quote_document(data)
+        return self.run(company,actor,key,'/sales-documents/quotations',data,transactions._quote)
+
+    def advance_quote(self, company, actor, quote, key, action, data):
+        return transactions.run_quote_line(self.run,company,actor,quote,key,action,data,scoped=True)
 
     def transition(self, company, actor, order, key, action, data):
         roles = transactions._order_action_roles(action,data)

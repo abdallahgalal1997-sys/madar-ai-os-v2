@@ -7,6 +7,7 @@ view while porting the existing engines. They are not the final scaling strategy
 import json
 import os
 from contextlib import closing
+from functools import partial
 from madar import core, fieldwork, master_access, postgres_commercial, postgres_quotations, postgres_storage as pg, postgres_write, quotations, sales_returns
 
 # Include stock ledger inputs, commercial settings, permissions, and journal.
@@ -129,9 +130,13 @@ def _document_line(db, company, document, position, line, *, order=None, quote=N
           line['allocated_discount'], line['price_tier']))
 
 
-def create_quote_document(dsn, schema, company, actor, key, data):
+def validate_quote_document(data):
     if not isinstance(data, dict) or set(data)-{'customer','lines','document_discount','valid_until'}:
         raise core.Problem(400, 'invalid_sales_batch')
+
+
+def create_quote_document(dsn, schema, company, actor, key, data):
+    validate_quote_document(data)
     return _run(dsn, schema, company, actor, key, '/sales-documents/quotations', data, _quote)
 
 
@@ -157,6 +162,10 @@ def _quote(db, company, actor, role, customer, data):
 
 
 def advance_quote_line(dsn, schema, company, actor, quote, key, action, data):
+    return run_quote_line(partial(_run,dsn,schema),company,actor,quote,key,action,data)
+
+
+def run_quote_line(run, company, actor, quote, key, action, data, *, scoped=False):
     if action not in ('convert', 'void') or not isinstance(data, dict) or set(data)-({'stock_source','expected_delivery_on'} if action == 'convert' else set()):
         raise core.Problem(400, 'invalid_quotation_fields')
     if data.get('stock_source', 'main') != 'main':
@@ -174,13 +183,13 @@ def advance_quote_line(dsn, schema, company, actor, quote, key, action, data):
 
     def operation(db, company, actor, role, customer, fields):
         record = lookup(db, company)
-        return _advance_quote(db, company, actor, role, record['id'], action, fields)
+        return _advance_quote(db, company, actor, role, record['id'], action, fields, scoped=scoped)
 
-    return _run(dsn, schema, company, actor, key, f'/quotations/{quote}/{action}', data, operation,
+    return run(company, actor, key, f'/quotations/{quote}/{action}', data, operation,
                 customer_lookup=lambda db,c:lookup(db,c)['customer'])
 
 
-def _advance_quote(db, company, actor, role, document, action, data):
+def _advance_quote(db, company, actor, role, document, action, data, *, scoped=False):
     rep = actor if role == 'rep' else None
     quote = postgres_quotations.read_document(db, company, document, rep)
     if action == 'convert' and any(line['status'] == 'expired' for line in quote['lines']):
@@ -194,7 +203,7 @@ def _advance_quote(db, company, actor, role, document, action, data):
         for line in quote['lines']:
             postgres_commercial.sale_product(db, company, line['product'])
         order = _sale(db, company, actor, role, quote['customer'], data, lifecycle=True,
-                      priced_lines=quote['lines'], source_quote=document)
+                      priced_lines=quote['lines'], source_quote=document, scoped=scoped)
     status = 'converted' if order else 'void'
     for index, line in enumerate(quote['lines']):
         order_id = order['lines'][index]['id'] if order else None

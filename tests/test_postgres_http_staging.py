@@ -456,6 +456,24 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.assertEqual(18500,retry['balance'])
         self.assertEqual(retry,self.request(path_a,owner,data={'amount':1300},key=retry_key)[0])
 
+    def provision_company_writer(self, binder, company):
+        from psycopg import sql
+
+        name = 'madar_stage_sales_'+uuid4().hex
+        principal = sql.Identifier(name)
+        password = uuid4().hex
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(principal,sql.Literal(password)))
+
+        def drop():
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute(sql.SQL('DROP OWNED BY {} CASCADE').format(principal))
+                db.execute(sql.SQL('DROP ROLE {}').format(principal))
+
+        self.addCleanup(drop)
+        binder(self.dsn,self.schema,name,company)
+        return {'user':name,'password':password}
+
     def test_company_bound_sales_posts_and_reserves_alongside_scoped_receipts(self):
         from psycopg import errors, sql
         from psycopg.conninfo import make_conninfo
@@ -463,24 +481,8 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
 
         company_b = self.company_b.rsplit('/',1)[-1]
 
-        def provision(binder, company):
-            name = 'madar_stage_sales_'+uuid4().hex
-            principal = sql.Identifier(name)
-            password = uuid4().hex
-            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
-                db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(principal,sql.Literal(password)))
-
-            def drop():
-                with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
-                    db.execute(sql.SQL('DROP OWNED BY {} CASCADE').format(principal))
-                    db.execute(sql.SQL('DROP ROLE {}').format(principal))
-
-            self.addCleanup(drop)
-            binder(self.dsn,self.schema,name,company)
-            return {'user':name,'password':password}
-
-        sales = {c:provision(postgres_sales_writer.bind,c) for c in (self.company,company_b)}
-        receipts = {self.company:provision(postgres_receipt_writer.bind,self.company)}
+        sales = {c:self.provision_company_writer(postgres_sales_writer.bind,c) for c in (self.company,company_b)}
+        receipts = {self.company:self.provision_company_writer(postgres_receipt_writer.bind,self.company)}
         sales_config = self.database.parent/'sales.json'
         receipt_config = self.database.parent/'receipts.json'
         for path, data in ((sales_config,sales),(receipt_config,receipts)):
@@ -705,7 +707,21 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             expect(page.get_by_role('cell',name='تحصيل',exact=True)).to_be_visible()
             self.assertEqual([],errors)
 
+    def configure_quotation_writers(self):
+        from madar import postgres_sales_writer
+
+        companies = (self.company,self.company_b.rsplit('/',1)[-1])
+        writers = {company:self.provision_company_writer(postgres_sales_writer.bind,company)
+                   for company in companies}
+        config = self.database.parent/'quote-sales.json'
+        config.touch(mode=0o600)
+        config.write_text(json.dumps(writers))
+        self.stop()
+        self.start(sales_write_config=config)
+        return writers
+
     def test_quotation_conversion_keeps_stored_commercial_terms_and_enforces_scope(self):
+        self.configure_quotation_writers()
         owner = self.login('direct')
         rep = self.login('rep')
         path = self.company_a+'/sales-documents/quotations'
@@ -724,7 +740,10 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             self.assertEqual(33,self.pg.one(db,'SELECT stock FROM products WHERE company=%s AND id=%s',
                                             self.company,self.product)['stock'])
         key = uuid4()
-        order,_ = self.request(convert,owner,data={},key=key)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            retries = [pool.submit(self.request,convert,owner,data={},key=key) for _ in range(2)]
+            order, duplicate = [attempt.result()[0] for attempt in retries]
+        self.assertEqual(order,duplicate)
         self.assertEqual(('invoiced',22700),(order['status'],order['total']))
         self.assertEqual(order,self.request(convert,owner,data={},key=key)[0])
         self.request(convert,owner,data={},key=uuid4(),status=409)
@@ -735,6 +754,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                                                    self.company,order['id'])['source_quote'])
 
     def test_failed_quotation_conversion_rolls_back_and_void_is_replayable(self):
+        self.configure_quotation_writers()
         owner = self.login('direct')
         path = self.company_a+'/sales-documents/quotations'
         quote,_ = self.request(path,owner,key=uuid4(),data={'customer':self.customer,
@@ -752,6 +772,29 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         print_path = self.company_a+'/sales-documents/'+quote['id']+'/print'
         self.request(print_path,api=False,status=401)
         self.request(print_path,self.login('rep'),api=False,status=404)
+
+    def test_company_bound_quotation_role_denies_foreign_rows(self):
+        from psycopg.conninfo import make_conninfo
+
+        writers = self.configure_quotation_writers()
+        owner = self.login('direct')
+        other = self.login('approval')
+        other_company = self.company_b.rsplit('/',1)[-1]
+        quote = self.request(self.company_b+'/sales-documents/quotations',other,key=uuid4(),data={
+            'customer':self.rep_customer,
+            'lines':[{'product':self.rep_product,'qty':1,'expected_unit_price':4750}],
+        })[0]
+        line = quote['lines'][0]['id']
+        self.request(self.company_a+'/quotations/'+line+'/void',owner,data={},key=uuid4(),status=404)
+
+        credential = writers[self.company]
+        dsn = make_conninfo(self.dsn,user=credential['user'],password=credential['password'])
+        with closing(self.pg.connect(dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("SELECT set_config('madar.company',%s,true)",(other_company,))
+            updated = db.execute("UPDATE quotations SET status='void' WHERE company=%s AND id=%s",
+                                 (other_company,line))
+            self.assertEqual(0,updated.rowcount)
+        self.assertEqual('issued',self.request(self.company_b+'/quotations/'+line,other)[0]['status'])
 
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
     def test_browser_quotation_create_print_convert(self):

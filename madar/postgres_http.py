@@ -301,10 +301,14 @@ class StagingRuntime:
             return transactions.create_order_document(
                 self.dsn, self.schema, company, actor, key, data)
         if action == '/sales-documents/quotations':
+            if self.sales_writer is not None:
+                return self.sales_writer.create_quote(company, actor, key, data)
             return transactions.create_quote_document(
                 self.dsn, self.schema, company, actor, key, data)
         quote = QUOTE_ACTION.fullmatch(action or '')
         if quote:
+            if self.sales_writer is not None:
+                return self.sales_writer.advance_quote(company, actor, quote[1], key, quote[2], data)
             return transactions.advance_quote_line(
                 self.dsn, self.schema, company, actor, quote[1], key, quote[2], data)
         transition = ORDER_ACTION.fullmatch(action or '')
