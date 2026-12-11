@@ -13,7 +13,9 @@ def money(value):
 def dated(value):
     if not value:
         return '—'
-    stamp = datetime.fromisoformat(value).replace(tzinfo=timezone.utc)
+    stamp = datetime.fromisoformat(value)
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
     return stamp.astimezone(reports.CAIRO).strftime('%Y-%m-%d %H:%M')
 
 
@@ -39,6 +41,10 @@ def document(db, company, title, details, body, summary=(), *, check_branding=No
     identity = branding.settings(db, company)
     if check_branding is not None:
         identity = check_branding(identity)
+    return branded_document(identity, title, details, body, summary)
+
+
+def branded_document(identity, title, details, body, summary=()):
     organization = identity['public_name']
     logo_url = identity['logo_url']
     logo = f'<img class="print-logo" src="{escape(logo_url)}" alt="">' if logo_url else ''

@@ -26,7 +26,10 @@ def contact_policy(db,company,phone,address):
 
 
 def document_title(db,company,title):
-    cfg=settings(db,company)
+    return format_document_title(settings(db,company),title)
+
+
+def format_document_title(cfg,title):
     for prefix,key in [('فاتورة بيع موحدة','invoice_title'),('فاتورة بيع','invoice_title'),('عرض سعر موحد','quote_title'),('عرض سعر','quote_title'),('كشف حساب عميل','statement_title')]:
         if title==prefix or title.startswith(prefix+' '):
             return cfg[key]+title[len(prefix):] if cfg[key] else title

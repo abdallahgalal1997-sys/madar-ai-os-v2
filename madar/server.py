@@ -225,6 +225,12 @@ class Handler(BaseHTTPRequestHandler):
                 image, kind = runtime.logo(self.session(), logo[1])
                 self.send(200, image, kind)
                 return
+            quote_print = re.fullmatch(r'/companies/([a-f0-9-]+)/sales-documents/([a-f0-9-]+)/print', path)
+            if method == 'GET' and quote_print:
+                if query:
+                    raise core.Problem(400, 'unexpected_query')
+                self.send(200, runtime.quote_print(self.session(), *quote_print.groups()), 'text/html')
+                return
             if method == 'GET' and path == '/readyz':
                 ready = runtime.ready()
                 self.json(200 if ready else 503, {'status':'ready' if ready else 'unavailable'})

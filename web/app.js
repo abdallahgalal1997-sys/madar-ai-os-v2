@@ -5802,6 +5802,17 @@ function postgresStagingCompany(path, data, refresh, version) {
       return form([], label, () => refresh('/orders/'+order.first_line+'/'+action, {}, message, true));
     }))
   ]));
+  const quoteStates = {issued:'ساري', expired:'منتهي', converted:'تم التحويل', void:'ملغى', mixed:'حالات متعددة'};
+  const quotes = table(['رقم العرض','العميل','الإجمالي','الحالة','الإجراءات'], data.quote_documents.map(quote => {
+    const endpoint = '/quotations/'+quote.lines[0].id;
+    const print = el('a',{href:path+'/sales-documents/'+quote.id+'/print',target:'_blank',rel:'noopener'},'طباعة عرض السعر');
+    const canConvert = canSales && quote.status === 'issued';
+    const canVoid = canSales && ['issued','expired'].includes(quote.status);
+    return [String(quote.number), quote.customer_name, money.format(quote.total/100), quoteStates[quote.status],
+      el('div',{className:'toolbar'},print,
+        ...(canConvert ? [form([],'تحويل إلى طلب',() => refresh(endpoint+'/convert',{},'تم تحويل عرض السعر إلى طلب.',true))] : []),
+        ...(canVoid ? [form([],'إلغاء العرض',() => refresh(endpoint+'/void',{},'تم إلغاء عرض السعر.',true))] : []))];
+  }));
   const customer = select('customer', data.customers.map(item => [item.id,item.name]));
   const report = el('div');
   let request = 0;
@@ -5819,6 +5830,8 @@ function postgresStagingCompany(path, data, refresh, version) {
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزن الرئيسي والتحصيل وكشف الحساب'),
     ...(canSales && data.flow ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
+    ...(canSales ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'quotations')] : []),
+    panel('أحدث 100 عرض سعر',quotes),
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
   );

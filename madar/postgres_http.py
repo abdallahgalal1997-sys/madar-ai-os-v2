@@ -1,15 +1,17 @@
 """Loopback PostgreSQL-only rehearsal for migrated MADAR API routes."""
+import json
 import os
 import re
 from contextlib import closing
 
-from madar import appearance, core, customer_statements, postgres_branding, postgres_quotations, postgres_statements, postgres_storage as pg
-from madar import postgres_transactions as transactions, postgres_write
+from madar import appearance, core, customer_statements, master_workspace, paper, postgres_branding, postgres_quotations, postgres_statements, postgres_storage as pg
+from madar import postgres_transactions as transactions, postgres_write, sales_documents
 
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(statement|receipts))?')
 ORDER_ACTION = re.compile(r'/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel)')
 QUOTE_ROUTE = re.compile(r'/quotations(?:/([a-f0-9-]+))?')
+QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
 
 
 class StagingRuntime:
@@ -106,6 +108,21 @@ class StagingRuntime:
                 raise core.Problem(404, 'logo_not_found')
             return image, mime
 
+    def quote_print(self, token, company, document):
+        with closing(self.connect()) as db, pg.read(db):
+            user = core.identity(db, token, backend=pg)
+            role, _ = self.company_access(db, company, user)
+            quote = postgres_quotations.read_document(db, company, document, user['id'] if role == 'rep' else None)
+            release = pg.one(db, """
+                SELECT config FROM workspace_releases WHERE company=%s ORDER BY version DESC LIMIT 1
+            """, company)
+            config = json.loads(release['config']) if release else {}
+            settings = config.get('_settings', master_workspace.settings_defaults())
+            title = master_workspace.format_document_title(settings, 'عرض سعر موحد M-'+str(quote['number']))
+            details, body, summary = sales_documents.document_content(quote, quote['lines'][0]['valid_until'])
+            return paper.branded_document(postgres_branding.settings(db, company), title,
+                                          details, body, summary).encode()
+
     @staticmethod
     def customers(db, company, rep):
         return pg.rows(db, """
@@ -150,6 +167,7 @@ class StagingRuntime:
             'product_categories': categories, 'commercial_policy': policy,
             'stock_custody': {'positions': stock},
             'order_documents': self.order_documents(db, company, rep, role, access),
+            'quote_documents': postgres_quotations.documents(db, company, rep),
         }
 
     @staticmethod
@@ -213,11 +231,18 @@ class StagingRuntime:
         if action == '/sales-documents/orders':
             return transactions.create_order_document(
                 self.dsn, self.schema, company, None, key, data, session_token=token)
-        transition = ORDER_ACTION.fullmatch(action)
+        if action == '/sales-documents/quotations':
+            return transactions.create_quote_document(
+                self.dsn, self.schema, company, None, key, data, session_token=token)
+        quote = QUOTE_ACTION.fullmatch(action or '')
+        if quote:
+            return transactions.advance_quote_line_for_session(
+                self.dsn, self.schema, company, quote[1], key, quote[2], data, token)
+        transition = ORDER_ACTION.fullmatch(action or '')
         if transition:
             return transactions.advance_order_line_for_session(
                 self.dsn, self.schema, company, transition[1], key, transition[2], data, token)
-        customer = CUSTOMER_ROUTE.fullmatch(action)
+        customer = CUSTOMER_ROUTE.fullmatch(action or '')
         if customer and customer[2] == 'receipts':
             return transactions.receive_for_session(
                 self.dsn, self.schema, company, customer[1], key, data, token)

@@ -7,7 +7,7 @@ view while porting the existing engines. They are not the final scaling strategy
 import json
 import os
 from contextlib import closing
-from madar import core, master_access, postgres_commercial, postgres_storage as pg, postgres_write, sales_returns
+from madar import core, fieldwork, master_access, postgres_commercial, postgres_quotations, postgres_storage as pg, postgres_write, quotations, sales_returns
 
 # Include stock ledger inputs, commercial settings, permissions, and journal.
 # A single fixed lock order for this adapter; legacy pilot writers may deadlock,
@@ -17,7 +17,7 @@ LOCK_TABLES = (
     'commercial_products', 'customers', 'flows', 'inventory_count_reviews',
     'inventory_counts', 'inventory_openings', 'journal', 'members', 'moves',
     'order_delivery_details', 'order_reference_costs', 'order_sales_teams', 'orders', 'posting_period_locks', 'product_reference_costs',
-    'product_settings', 'products', 'receipts',
+    'product_settings', 'products', 'quotations', 'receipts',
     'sales_document_lines', 'sales_documents', 'sales_returns', 'sales_team_members',
     'stock_custody', 'stock_dispatch_incidents', 'stock_dispatch_movements',
     'stock_dispatches', 'stock_transfers', 'supplier_invoice_receipts', 'supplier_receipts', 'supplier_returns', 'unbilled_supplier_returns',
@@ -96,7 +96,106 @@ def _receipt(db,company,actor,role,customer,data):
                                        'REP_CUSTODY' if role=='rep' else 'CASH')
 
 
-def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=None):
+def _new_document(db, company, actor, customer, kind, source_quote=None):
+    ident = core.identifier()
+    number = pg.one(db, """
+        SELECT COALESCE(MAX(number),0)+1 AS n FROM sales_documents WHERE company=%s AND kind=%s
+    """, company, kind)['n']
+    db.execute("""
+        INSERT INTO sales_documents(company,id,kind,number,customer,actor,source_quote)
+        VALUES (%s,%s,%s,%s,%s,%s,%s)
+    """, (company, ident, kind, number, customer, actor, source_quote))
+    return ident, number
+
+
+def _document_line(db, company, document, position, line, *, order=None, quote=None):
+    db.execute("""
+        INSERT INTO sales_document_lines(company,document,position,order_id,quote_id,list_price,
+            discount_per_unit,sale_unit,pack_size,paid_qty,bonus_qty,allocated_discount,price_tier)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+    """, (company, document, position, order, quote, line['list_price'], line['discount_per_unit'],
+          line['unit'], line['pack_size'], line['paid_qty'], line['bonus_qty'],
+          line['allocated_discount'], line['price_tier']))
+
+
+def create_quote_document(dsn, schema, company, actor, key, data, *, session_token=None):
+    if not isinstance(data, dict) or set(data)-{'customer','lines','document_discount','valid_until'}:
+        raise core.Problem(400, 'invalid_sales_batch')
+    return _run(dsn, schema, company, actor, key, '/sales-documents/quotations', data, _quote,
+                session_token=session_token)
+
+
+def _quote(db, company, actor, role, customer, data):
+    today = fieldwork.today()
+    valid_until = quotations.valid_until(data.get('valid_until'), today)
+    lines = postgres_commercial._calculate_locked(db, company, actor, customer, data.get('lines'),
+                                                   data.get('document_discount', 0))
+    document, _ = _new_document(db, company, actor, customer, 'quotations')
+    number = pg.one(db, 'SELECT COALESCE(MAX(number),0) AS n FROM quotations WHERE company=%s', company)['n']
+    for position, line in enumerate(lines, 1):
+        quote = core.identifier()
+        db.execute("""
+            INSERT INTO quotations(company,id,number,customer,product,actor,qty,unit_price,
+                issued_date,valid_until,status,commercial_total)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'issued',%s)
+        """, (company, quote, number+position, customer, line['product'], actor, line['qty'],
+              line['list_price']-line['discount_per_unit'], today, valid_until, line['total']))
+        _document_line(db, company, document, position, line, quote=quote)
+        core.audit(db, company, actor, 'quotation.created', quote, {'customer':customer}, backend=pg)
+    core.audit(db, company, actor, 'sales_document.created', document, backend=pg)
+    return postgres_quotations.read_document(db, company, document, actor if role == 'rep' else None)
+
+
+def advance_quote_line_for_session(dsn, schema, company, quote, key, action, data, token):
+    if action not in ('convert', 'void') or not isinstance(data, dict) or set(data)-({'stock_source','expected_delivery_on'} if action == 'convert' else set()):
+        raise core.Problem(400, 'invalid_quotation_fields')
+    if data.get('stock_source', 'main') != 'main':
+        raise core.Problem(409, 'postgres_write_scope')
+
+    def lookup(db, company):
+        row = pg.one(db, """
+            SELECT d.id,d.customer FROM sales_document_lines l
+            JOIN sales_documents d ON d.company=l.company AND d.id=l.document
+            WHERE l.company=%s AND l.quote_id=%s AND d.kind='quotations'
+        """, company, quote)
+        if row is None:
+            raise core.Problem(404, 'quotation_not_found')
+        return row
+
+    def operation(db, company, actor, role, customer, fields):
+        record = lookup(db, company)
+        return _advance_quote(db, company, actor, role, record['id'], action, fields)
+
+    return _run(dsn, schema, company, None, key, f'/quotations/{quote}/{action}', data, operation,
+                customer_lookup=lambda db,c:lookup(db,c)['customer'], session_token=token)
+
+
+def _advance_quote(db, company, actor, role, document, action, data):
+    rep = actor if role == 'rep' else None
+    quote = postgres_quotations.read_document(db, company, document, rep)
+    if action == 'convert' and any(line['status'] == 'expired' for line in quote['lines']):
+        raise core.Problem(409, 'quotation_expired')
+    allowed = ('issued',) if action == 'convert' else ('issued', 'expired')
+    if any(line['status'] not in allowed for line in quote['lines']):
+        raise core.Problem(409, 'quotation_closed')
+
+    order = None
+    if action == 'convert':
+        for line in quote['lines']:
+            postgres_commercial.sale_product(db, company, line['product'])
+        order = _sale(db, company, actor, role, quote['customer'], data, lifecycle=True,
+                      priced_lines=quote['lines'], source_quote=document)
+    status = 'converted' if order else 'void'
+    for index, line in enumerate(quote['lines']):
+        order_id = order['lines'][index]['id'] if order else None
+        db.execute('UPDATE quotations SET status=%s,order_id=%s WHERE company=%s AND id=%s',
+                   (status, order_id, company, line['id']))
+        core.audit(db, company, actor, 'quotation.'+status, line['id'],
+                   {'quotation':line['id'],'order':order_id}, backend=pg)
+    return order if order else postgres_quotations.read_document(db, company, document, rep)
+
+
+def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=None,source_quote=None):
     flow=pg.one(db,'SELECT version,approval,fulfillment FROM flows WHERE company=%s ORDER BY version DESC LIMIT 1',company)
     if flow is None or (not lifecycle and (flow['approval'] or flow['fulfillment'])):
         raise core.Problem(409,'postgres_write_scope')
@@ -108,10 +207,7 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
         if flow['approval'] or flow['fulfillment']:
             raise core.Problem(409,'sales_receipt_requires_invoice')
         core.receipt_amount({'amount':data['receipt_amount']})
-    ident=core.identifier()
-    number=pg.one(db,"SELECT COALESCE(MAX(number),0)+1 AS n FROM sales_documents WHERE company=%s AND kind='orders'",company)['n']
-    db.execute("INSERT INTO sales_documents(company,id,kind,number,customer,actor) VALUES (%s,%s,'orders',%s,%s,%s)",
-               (company,ident,number,customer,actor))
+    ident, number = _new_document(db, company, actor, customer, 'orders', source_quote)
     results=[]
     for pos,line in enumerate(lines,1):
         child=core.identifier(); product=line['product']; qty=line['qty']
@@ -126,9 +222,7 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
         state='waiting'
         if not flow['approval']:
             state=_start(db,company,actor,order,flow['fulfillment'])
-        db.execute('''INSERT INTO sales_document_lines(company,document,position,order_id,list_price,discount_per_unit,sale_unit,pack_size,paid_qty,bonus_qty,allocated_discount,price_tier)
-                      VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
-                   (company,ident,pos,child,line['list_price'],line['discount_per_unit'],line['unit'],line['pack_size'],line['paid_qty'],line['bonus_qty'],line['allocated_discount'],line['price_tier']))
+        _document_line(db, company, ident, pos, line, order=child)
         results.append({**line,'id':child,'status':state})
     receipt=None
     if 'receipt_amount' in data:

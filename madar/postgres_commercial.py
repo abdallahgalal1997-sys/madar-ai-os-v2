@@ -29,16 +29,6 @@ def _calculate_locked(db, company, actor, customer, lines, document_discount=0):
     tier = pg.one(db, 'SELECT price_tier FROM commercial_customers WHERE company=%s AND customer=%s', company, customer)
     limits = pg.one(db, 'SELECT rep_discount_bps,rep_bonus_bps FROM commercial_policies WHERE company=%s', company)
 
-    def product_lookup(product):
-        row = pg.one(db, '''SELECT p.id,p.price,COALESCE(s.active,1) AS active FROM products p
-                           LEFT JOIN product_settings s ON s.company=p.company AND s.product=p.id
-                           WHERE p.company=%s AND p.id=%s''', company, product)
-        if row is None:
-            raise core.Problem(404, 'product_not_found')
-        if not row['active']:
-            raise core.Problem(409, 'product_archived')
-        return row
-
     def settings_lookup(product):
         return pg.one(db, '''SELECT pack_size,wholesale_price,retail_price,revision FROM commercial_products
                             WHERE company=%s AND product=%s''', company, product) or {
@@ -47,4 +37,15 @@ def _calculate_locked(db, company, actor, customer, lines, document_discount=0):
     return commercial.calculate(role, lines, document_discount,
         tier_name=tier['price_tier'] if tier else 'standard',
         limits=limits or {'rep_discount_bps':0,'rep_bonus_bps':0},
-        product_lookup=product_lookup, settings_lookup=settings_lookup)
+        product_lookup=lambda product: sale_product(db, company, product), settings_lookup=settings_lookup)
+
+
+def sale_product(db, company, product):
+    row = pg.one(db, '''SELECT p.id,p.price,COALESCE(s.active,1) AS active FROM products p
+                       LEFT JOIN product_settings s ON s.company=p.company AND s.product=p.id
+                       WHERE p.company=%s AND p.id=%s''', company, product)
+    if row is None:
+        raise core.Problem(404, 'product_not_found')
+    if not row['active']:
+        raise core.Problem(409, 'product_archived')
+    return row

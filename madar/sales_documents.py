@@ -112,14 +112,19 @@ def document(db,company,user,role,ident,*,check_branding=None,with_day_summary=F
     quote=doc['kind']=='quotations'
     if not quote and doc['status']!='invoiced': raise core.Problem(404,'document_not_posted')
     title=('عرض سعر موحد' if quote else 'فاتورة بيع موحدة')+' M-'+str(doc['number'])
-    details=[('العميل',doc['customer_name']),('المرجع',ident),('تاريخ الإنشاء',paper.dated(doc['created']))]
-    if quote:
-        first=quotations.permitted_quote(db,company,user,role,doc['lines'][0]['id'])
-        details.extend([('صالح حتى',first['valid_until'] or '—'),('الحالة',{'issued':'ساري','expired':'منتهي','void':'ملغى','converted':'محول'}.get(doc['status'],doc['status']))])
-    body=paper.table(('الصنف','الكمية المدفوعة','بونص (قطعة)','سعر القطعة','خصم القطعة','خصم المستند','الصافي'),[(l['name'],str(l['paid_qty']//l['pack_size'])+(' كرتونة' if l['unit']=='carton' else ' قطعة'),l['bonus_qty'],paper.money(l['list_price']),paper.money(l['discount_per_unit']),paper.money(l['allocated_discount']),paper.money(l['total'])) for l in doc['lines']])
-    summary=[('إجمالي المستند',paper.money(doc['total']))]
+    expiry = quotations.permitted_quote(db,company,user,role,doc['lines'][0]['id'])['valid_until'] if quote else None
+    details, body, summary = document_content(doc, expiry)
     if not quote:
         first=print_documents.balances_at_entry(db,company,doc['customer'],'invoice',doc['lines'][0]['id'])
         summary.extend([('الحساب السابق',paper.balance(first['previous'])),('تحصيل مصاحب',paper.money(doc['receipt_amount'])),('الرصيد بعد الإصدار والتحصيل المصاحب',paper.balance(first['previous']+doc['total']-doc['receipt_amount']))])
         if with_day_summary: summary.extend(print_documents.invoice_day_summary(db,company,doc['customer'],first['posted_at']))
     return paper.document(db,company,title,details,body,summary,check_branding=check_branding)
+
+
+def document_content(doc, expiry=None):
+    details=[('العميل',doc['customer_name']),('المرجع',doc['id']),('تاريخ الإنشاء',paper.dated(doc['created']))]
+    if doc['kind']=='quotations':
+        states = {'issued':'ساري','expired':'منتهي','void':'ملغى','converted':'محول'}
+        details.extend([('صالح حتى',expiry or '—'),('الحالة',states.get(doc['status'],doc['status']))])
+    body=paper.table(('الصنف','الكمية المدفوعة','بونص (قطعة)','سعر القطعة','خصم القطعة','خصم المستند','الصافي'),[(l['name'],str(l['paid_qty']//l['pack_size'])+(' كرتونة' if l['unit']=='carton' else ' قطعة'),l['bonus_qty'],paper.money(l['list_price']),paper.money(l['discount_per_unit']),paper.money(l['allocated_discount']),paper.money(l['total'])) for l in doc['lines']])
+    return details,body,[('إجمالي المستند',paper.money(doc['total']))]

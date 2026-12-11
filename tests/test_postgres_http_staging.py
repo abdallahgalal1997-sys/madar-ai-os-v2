@@ -211,7 +211,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 expect(page.get_by_role('heading',name='طلب جديد',exact=True)).to_be_visible()
 
             def sale(company, customer):
-                composer = page.locator('.sales-composer')
+                composer = page.locator('.sales-composer').filter(has=page.get_by_role('heading',name='طلب جديد',exact=True))
                 composer.locator('select[name=customer]').select_option(customer)
                 composer.get_by_role('button',name='+ إضافة',exact=True).first.click()
                 composer.get_by_role('button',name='مراجعة وحفظ',exact=True).click()
@@ -254,6 +254,91 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             statement(self.company_b,self.rep_customer,3750)
             expect(page.get_by_role('cell',name='تحصيل',exact=True)).to_be_visible()
             self.assertEqual([],errors)
+
+    def test_quotation_conversion_keeps_stored_commercial_terms_and_enforces_scope(self):
+        owner = self.login('direct')
+        rep = self.login('rep')
+        path = self.company_a+'/sales-documents/quotations'
+        body = {'customer':self.customer,'lines':[{'product':self.product,'qty':1,'unit':'carton',
+                'expected_pack_size':6,'expected_unit_price':4000,'discount_per_unit':200,'bonus_qty':1}],
+                'document_discount':100}
+        key = uuid4()
+        quote,_ = self.request(path,owner,data=body,key=key)
+        self.assertEqual(('issued',22700),(quote['status'],quote['total']))
+        self.assertEqual(quote,self.request(path,owner,data=body,key=key)[0])
+        convert = self.company_a+'/quotations/'+quote['lines'][0]['id']+'/convert'
+        self.request(convert,rep,data={},key=uuid4(),status=404)
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("UPDATE commercial_products SET wholesale_price=5000 WHERE company=%s AND product=%s",
+                       (self.company,self.product))
+            self.assertEqual(33,self.pg.one(db,'SELECT stock FROM products WHERE company=%s AND id=%s',
+                                            self.company,self.product)['stock'])
+        key = uuid4()
+        order,_ = self.request(convert,owner,data={},key=key)
+        self.assertEqual(('invoiced',22700),(order['status'],order['total']))
+        self.assertEqual(order,self.request(convert,owner,data={},key=key)[0])
+        self.request(convert,owner,data={},key=uuid4(),status=409)
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            self.assertEqual(26,self.pg.one(db,'SELECT stock FROM products WHERE company=%s AND id=%s',
+                                            self.company,self.product)['stock'])
+            self.assertEqual(quote['id'],self.pg.one(db,'SELECT source_quote FROM sales_documents WHERE company=%s AND id=%s',
+                                                   self.company,order['id'])['source_quote'])
+
+    def test_failed_quotation_conversion_rolls_back_and_void_is_replayable(self):
+        owner = self.login('direct')
+        path = self.company_a+'/sales-documents/quotations'
+        quote,_ = self.request(path,owner,key=uuid4(),data={'customer':self.customer,
+            'lines':[{'product':self.product,'qty':34,'expected_unit_price':4000}]})
+        base = self.company_a+'/quotations/'+quote['lines'][0]['id']
+        self.assertEqual('stock_short',self.request(base+'/convert',owner,data={},key=uuid4(),status=409)[0]['error'])
+        self.assertEqual('issued',self.request(base,owner)[0]['status'])
+        workspace,_ = self.request(self.company_a,owner)
+        self.assertEqual([22700],[row['total'] for row in workspace['order_documents']])
+        key = uuid4()
+        voided = self.request(base+'/void',owner,data={},key=key)[0]
+        self.assertEqual('void',voided['status'])
+        self.assertEqual(voided,self.request(base+'/void',owner,data={},key=key)[0])
+        self.assertEqual('quotation_closed',self.request(base+'/convert',owner,data={},key=uuid4(),status=409)[0]['error'])
+        print_path = self.company_a+'/sales-documents/'+quote['id']+'/print'
+        self.request(print_path,api=False,status=401)
+        self.request(print_path,self.login('rep'),api=False,status=404)
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
+    def test_browser_quotation_create_print_convert(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                                   args=['--no-sandbox','--no-proxy-server'])
+            page = browser.new_page()
+            origin = f'http://127.0.0.1:{self.server.server_port}'
+            page.goto(origin+'/')
+            page.locator('input[name=email]').fill('direct@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            composer = page.locator('.sales-composer').filter(
+                has=page.get_by_role('heading',name='عرض سعر جديد',exact=True))
+            composer.get_by_role('button',name='+ إضافة',exact=True).click()
+            composer.get_by_role('button',name='مراجعة وحفظ',exact=True).click()
+            with page.expect_response(lambda r: r.url.endswith('/sales-documents/quotations')
+                                      and r.request.method=='POST') as response:
+                composer.get_by_role('button',name='تأكيد الحفظ',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            quote = response.value.json()
+            self.assertEqual(4000,quote['total'])
+            row = page.locator('section').filter(has=page.get_by_role('heading',name='أحدث 100 عرض سعر',exact=True)).get_by_role('row').filter(
+                has=page.get_by_role('cell',name=str(quote['number']),exact=True))
+            with page.expect_popup() as popup:
+                row.get_by_role('link',name='طباعة عرض السعر',exact=True).click()
+            printed = popup.value
+            expect(printed.get_by_role('heading',name=f"عرض سعر موحد M-{quote['number']}")).to_be_visible()
+            expect(printed.get_by_role('cell',name='40.00 ج.م.',exact=True).first).to_be_visible()
+            printed.close()
+            with page.expect_response(lambda r: r.url.endswith('/convert') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='تحويل إلى طلب',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            self.assertEqual(4000,response.value.json()['total'])
+            expect(row.get_by_role('cell',name='تم التحويل',exact=True)).to_be_visible()
 
     def test_order_receipt_replay_and_restart_on_the_imported_snapshot(self):
         owner = self.login('direct')

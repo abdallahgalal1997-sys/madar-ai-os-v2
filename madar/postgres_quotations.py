@@ -3,7 +3,7 @@
 from hashlib import sha256
 import json
 
-from madar import postgres_migration, quotations
+from madar import core, postgres_migration, postgres_storage as pg, quotations
 
 
 TABLE = postgres_migration.Table(
@@ -89,3 +89,57 @@ def workspace(db, company, rep, *, customer=None, limit=None):
         item.pop('rep')
         item['status'] = quotations.lifecycle(item)
     return items
+
+
+def documents(db, company, rep, document=None):
+    """Read scoped unified quotation documents using their stored commercial terms."""
+    total = 'COALESCE(q.commercial_total,q.qty::numeric*q.unit_price)'
+    mismatch = ORDER_MISMATCH.format(total=total)
+    rows = pg.rows(db, f"""
+        WITH headers AS (
+            SELECT d.id,d.number,d.customer,c.name AS customer_name,d.created
+            FROM sales_documents d JOIN customers c ON c.company=d.company AND c.id=d.customer
+            WHERE d.company=%s AND d.kind='quotations' AND (%s::text IS NULL OR c.rep=%s)
+              AND (%s::text IS NULL OR d.id=%s)
+            ORDER BY d.created DESC,d.number DESC LIMIT 100
+        )
+        SELECT h.*, q.id AS quote_id, q.product, p.name AS product_name,
+               q.qty,q.status,q.valid_until,q.order_id,{total} AS total,
+               (q.customer<>h.customer OR (q.status='converted' AND ({mismatch}))) AS broken_link,
+               l.list_price,l.discount_per_unit,l.sale_unit AS unit,l.pack_size,
+               COALESCE(l.paid_qty,q.qty) AS paid_qty,l.bonus_qty,l.allocated_discount,l.price_tier
+        FROM headers h JOIN sales_document_lines l ON l.company=%s AND l.document=h.id
+        JOIN quotations q ON q.company=l.company AND q.id=l.quote_id
+        JOIN products p ON p.company=q.company AND p.id=q.product
+        {JOIN_ORDER}
+        ORDER BY h.created DESC,h.number DESC,l.position
+    """, company, rep, rep, document, document, company)
+    result = {}
+    for row in rows:
+        if row.pop('broken_link'):
+            raise ValueError('A unified quotation does not reconcile to its linked customer or order.')
+        row['total'] = int(row['total'])
+        ident = row.pop('id')
+        number, customer = row.pop('number'), row.pop('customer')
+        name, created = row.pop('customer_name'), row.pop('created')
+        quote = result.setdefault(ident, {'id': ident, 'number': number, 'kind': 'quotations',
+                                          'customer': customer, 'customer_name': name,
+                                          'created': created.isoformat(), 'lines': [], 'total': 0})
+        row['id'] = row.pop('quote_id')
+        row['name'] = row.pop('product_name')
+        if row['valid_until'] is not None:
+            row['valid_until'] = row['valid_until'].isoformat()
+        row['status'] = quotations.lifecycle(row)
+        quote['lines'].append(row)
+        quote['total'] += row['total']
+    for quote in result.values():
+        states = {line['status'] for line in quote['lines']}
+        quote['status'] = states.pop() if len(states) == 1 else 'mixed'
+    return list(result.values())
+
+
+def read_document(db, company, document, rep):
+    rows = documents(db, company, rep, document)
+    if not rows:
+        raise core.Problem(404, 'sales_document_not_found')
+    return rows[0]

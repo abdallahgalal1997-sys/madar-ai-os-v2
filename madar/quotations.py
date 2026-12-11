@@ -31,6 +31,17 @@ def permitted_quote(db, company, user, role, quote_id):
     return quote
 
 
+def valid_until(expiry, today):
+    if expiry is None or expiry == '':
+        return None
+    try:
+        if not isinstance(expiry, str) or reports.date_option(expiry) < today:
+            raise ValueError()
+    except ValueError:
+        raise core.Problem(400, 'invalid_quotation_expiry') from None
+    return expiry
+
+
 def create(db, company, user, role, data, *, quoted_price=None, commercial_total=None):
     if set(data) - {'customer','product','qty','valid_until'}:
         raise core.Problem(400, 'invalid_quotation_fields')
@@ -39,15 +50,7 @@ def create(db, company, user, role, data, *, quoted_price=None, commercial_total
     product = core.sale_product(db,company,core.field(data,'product'))
     qty = core.integer(data, 'qty', 10000)
     today = fieldwork.today()
-    expiry = data.get('valid_until')
-    if expiry is not None and expiry != '':
-        try:
-            if not isinstance(expiry, str) or reports.date_option(expiry) < today:
-                raise ValueError()
-        except ValueError:
-            raise core.Problem(400, 'invalid_quotation_expiry') from None
-    else:
-        expiry = None
+    expiry = valid_until(data.get('valid_until'), today)
     from madar.commercial import resolve_price
     unit_price = resolve_price(db,company,customer,product) if quoted_price is None else quoted_price
     identifier = core.identifier()
