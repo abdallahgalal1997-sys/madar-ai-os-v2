@@ -107,10 +107,11 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start()
         self.addCleanup(self.stop)
 
-    def start(self, account_read_config=None, auth_config=None):
+    def start(self, account_read_config=None, auth_config=None, receipt_write_config=None):
         self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
                                   postgres_staging_account_read_config=account_read_config,
-                                  postgres_staging_auth_config=auth_config)
+                                  postgres_staging_auth_config=auth_config,
+                                  postgres_staging_receipt_write_config=receipt_write_config)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 
@@ -362,6 +363,97 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                        sql.Identifier(self.schema,'users'),principal))
         self.request('/readyz',status=503,api=False)
         self.request('/login',data={'email':'direct@example.test','password':PASSWORD},status=503)
+
+    def test_company_bound_receipt_writer_posts_once_and_enforces_database_scope(self):
+        from psycopg import errors, sql
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_receipt_writer, postgres_tenant
+
+        company_b = self.company_b.rsplit('/',1)[-1]
+        config = self.database.parent/'receipt-writers.json'
+        config.touch(mode=0o600)
+        writers = {}
+
+        def drop_login(login):
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute(sql.SQL('DROP OWNED BY {} CASCADE').format(login))
+                db.execute(sql.SQL('DROP ROLE {}').format(login))
+
+        for company in (self.company, company_b):
+            name = 'madar_stage_receipts_'+uuid4().hex
+            login = sql.Identifier(name)
+            password = uuid4().hex
+            with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+                db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(login,sql.Literal(password)))
+            self.addCleanup(drop_login,login)
+            postgres_receipt_writer.bind(self.dsn,self.schema,name,company)
+            writers[company] = {'user':name,'password':password}
+        config.write_text(json.dumps(writers))
+        self.stop()
+        self.start(receipt_write_config=config)
+        owner,rep = self.login('direct'), self.login('rep')
+        path_a = self.company_a+'/customers/'+self.customer+'/receipts'
+        path_b = self.company_b+'/customers/'+self.rep_customer+'/receipts'
+        self.assertEqual(self.legacy_receipt,self.request(path_a,owner,data={'amount':100},
+                                                        key=self.legacy_receipt_key)[0])
+        key=uuid4()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            a = pool.submit(self.request,path_a,owner,data={'amount':1100},key=key)
+            b = pool.submit(self.request,path_b,rep,data={'amount':1600},key=uuid4())
+            replay = pool.submit(self.request,path_a,owner,data={'amount':1100},key=key)
+            receipt_a, receipt_b = a.result()[0],b.result()[0]
+            self.assertEqual(receipt_a,replay.result()[0])
+        self.assertEqual(19800,receipt_a['balance'])
+        self.assertEqual(-1600,receipt_b['balance'])
+        self.request(path_a,owner,data={'amount':1200},key=key,status=409)
+        self.request(self.company_b+'/customers/'+self.office_customer+'/receipts',rep,
+                     data={'amount':1000},key=uuid4(),status=404)
+        self.request(path_a,rep,data={'amount':1000},key=uuid4(),status=404)
+
+        scoped = make_conninfo(self.dsn,**writers[self.company])
+        insert = "INSERT INTO receipts(company,id,customer,actor,amount,created,source_sequence) VALUES (%s,%s,%s,%s,100,clock_timestamp(),999999)"
+        with closing(self.pg.connect(scoped,self.schema)) as db:
+            with postgres_tenant.tenant_transaction(db,self.schema,self.company):
+                self.assertEqual([],self.pg.rows(db,'SELECT id FROM receipts WHERE company=%s',company_b))
+            with self.assertRaises(errors.InsufficientPrivilege),postgres_tenant.tenant_transaction(
+                    db,self.schema,self.company,writable=True):
+                db.execute(insert,(company_b,str(uuid4()),self.rep_customer,self.rep_id))
+            with self.assertRaises(errors.InsufficientPrivilege),postgres_tenant.tenant_transaction(
+                    db,self.schema,self.company,writable=True):
+                db.execute('SELECT * FROM receipt_write_sequences(%s)',(company_b,))
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            for company,receipt,debit in ((self.company,receipt_a,'CASH'),(company_b,receipt_b,'REP_CUSTODY')):
+                self.assertEqual(debit,self.pg.one(db,'SELECT debit FROM journal WHERE company=%s AND ref=%s',
+                                                 company,receipt['id'])['debit'])
+                self.assertEqual(1,self.pg.one(db,"SELECT count(*) AS count FROM audit a JOIN outbox o ON o.id=a.id WHERE a.company=%s AND a.subject=%s AND o.event='receipt.posted'",
+                                               company,receipt['id'])['count'])
+        principal = sql.Identifier(writers[self.company]['user'])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("""
+                INSERT INTO posting_period_locks(company,closed_through,cutoff_utc,revision,reason,changed_by,changed_at)
+                SELECT company,DATE '2099-01-01',TIMESTAMP '2099-01-02' AT TIME ZONE 'Africa/Cairo',
+                       1,'Synthetic lock',user_id,clock_timestamp()
+                FROM members WHERE company=%s AND role='owner'
+            """,(self.company,))
+        result = self.request(path_a,owner,data={'amount':1300},key=uuid4(),status=409)[0]
+        self.assertEqual('posting_period_closed',result['error'])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute('DELETE FROM posting_period_locks WHERE company=%s',(self.company,))
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(
+                sql.Identifier(self.schema,'outbox'),principal))
+        retry_key = uuid4()
+        self.request(path_a,owner,data={'amount':1300},key=retry_key,status=503)
+        self.assertEqual(19800,self.request(path_a.removesuffix('/receipts')+'/statement',owner)[0]['balance'])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            self.assertIsNone(self.pg.one(db,'SELECT id FROM receipts WHERE company=%s AND amount=1300',
+                                          self.company))
+            self.assertIsNone(self.pg.one(db,'SELECT result FROM commands WHERE company=%s AND command_key=%s',
+                                          self.company,str(retry_key)))
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(
+                sql.Identifier(self.schema,'outbox'),principal))
+        retry = self.request(path_a,owner,data={'amount':1300},key=retry_key)[0]
+        self.assertEqual(18500,retry['balance'])
+        self.assertEqual(retry,self.request(path_a,owner,data={'amount':1300},key=retry_key)[0])
 
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
     def test_browser_sales_approval_delivery_and_customer_statement(self):

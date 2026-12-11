@@ -8,6 +8,7 @@ from madar import appearance, core, customer_profiles, customer_statements, mast
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
+from madar.postgres_receipt_writer import ReceiptWriter
 
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(account|statement|receipts))?')
@@ -19,7 +20,7 @@ QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
 class StagingRuntime:
     database_error = pg.DatabaseError
 
-    def __init__(self, schema, account_read_config=None, auth_config=None):
+    def __init__(self, schema, account_read_config=None, auth_config=None, receipt_write_config=None):
         if not isinstance(schema, str) or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
             raise ValueError('Use a dedicated C14 PostgreSQL staging schema.')
         from tools.run_staging_acceptance import preflight
@@ -34,6 +35,9 @@ class StagingRuntime:
         if not ready:
             raise ValueError('PostgreSQL staging schema 035 is unavailable.')
         self.account_reader = AccountReader(self.dsn, schema, account_read_config) if account_read_config is not None else None
+
+        self.receipt_writer = (ReceiptWriter(self.dsn, schema, receipt_write_config)
+                               if receipt_write_config is not None else None)
 
     def connect(self):
         return pg.connect(self.dsn, self.schema)
@@ -303,6 +307,8 @@ class StagingRuntime:
                 self.dsn, self.schema, company, actor, transition[1], key, transition[2], data)
         customer = CUSTOMER_ROUTE.fullmatch(action or '')
         if customer and customer[2] == 'receipts':
+            if self.receipt_writer is not None:
+                return self.receipt_writer.receive(company, actor, customer[1], key, data)
             return transactions.receive_for_customer(
                 self.dsn, self.schema, company, actor, customer[1], key, data)
         raise core.Problem(404, 'not_found')

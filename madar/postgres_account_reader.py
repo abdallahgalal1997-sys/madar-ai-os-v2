@@ -62,18 +62,22 @@ def bind(dsn, schema, principal, company):
                 sql.SQL(', ').join(map(sql.Identifier,fields)),sql.Identifier(schema,relation),login))
 
 
+def load_company_dsns(dsn, filename):
+    config = json.loads(Path(filename).read_text(encoding='utf-8'))
+    if not isinstance(config, dict) or not config:
+        raise ValueError()
+    for company, info in config.items():
+        if (str(UUID(company)) != company or not isinstance(info,dict) or set(info) != {'user','password'}
+                or any(not isinstance(value,str) or not value for value in info.values())):
+            raise ValueError()
+    return {company:make_conninfo(dsn,**info) for company,info in config.items()}
+
+
 class AccountReader:
     def __init__(self, dsn, schema, filename):
         self.schema = schema
         try:
-            config = json.loads(Path(filename).read_text(encoding='utf-8'))
-            if not isinstance(config, dict) or not config:
-                raise ValueError()
-            for company, info in config.items():
-                if (str(UUID(company)) != company or not isinstance(info,dict) or set(info) != {'user','password'}
-                        or any(not isinstance(value,str) or not value for value in info.values())):
-                    raise ValueError()
-            self.dsns = {company:make_conninfo(dsn,**info) for company,info in config.items()}
+            self.dsns = load_company_dsns(dsn, filename)
             for company in self.dsns:
                 with self.transaction(company):
                     pass

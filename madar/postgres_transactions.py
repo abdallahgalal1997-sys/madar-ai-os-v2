@@ -56,14 +56,20 @@ def _run(dsn, schema, company, actor, key, route, data, operation, *, customer_l
     _test_scope(dsn, schema)
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
         _lock_runtime(db, schema)
-        role = postgres_write._require_member(db, company, actor, *roles)
-        master_access.require_command(effective_access(db,company,actor,role),route,data)
-        customer = customer_lookup(db, company) if customer_lookup else core.field(data,'customer')
-        record = pg.one(db,'SELECT rep FROM customers WHERE company=%s AND id=%s',company,customer)
-        if record is None or (role=='rep' and record['rep']!=actor):
-            raise core.Problem(404,'customer_not_found')
-        return core.command(db,company,{'id':actor},key,route,data,
-                            lambda: operation(db,company,actor,role,customer,data),backend=pg)
+        return authorized_command(db, company, actor, key, route, data, operation,
+                                  customer_lookup=customer_lookup, roles=roles)
+
+
+def authorized_command(db, company, actor, key, route, data, operation, *,
+                       customer_lookup=None, roles=('owner', 'accountant', 'rep')):
+    role = postgres_write._require_member(db, company, actor, *roles)
+    master_access.require_command(effective_access(db,company,actor,role),route,data)
+    customer = customer_lookup(db, company) if customer_lookup else core.field(data,'customer')
+    record = pg.one(db,'SELECT rep FROM customers WHERE company=%s AND id=%s',company,customer)
+    if record is None or (role=='rep' and record['rep']!=actor):
+        raise core.Problem(404,'customer_not_found')
+    return core.command(db,company,{'id':actor},key,route,data,
+                        lambda: operation(db,company,actor,role,customer,data),backend=pg)
 
 
 def create_direct_sale(dsn, schema, company, actor, key, data):
@@ -77,19 +83,19 @@ def create_direct_sale(dsn, schema, company, actor, key, data):
 def receive_customer(dsn, schema, company, actor, key, data):
     if not isinstance(data,dict) or set(data)!={'customer','amount'}:
         raise core.Problem(400,'invalid_receipt_fields')
-    return _run(dsn,schema,company,actor,key,'/customers/receipts',data,_receipt)
+    return _run(dsn,schema,company,actor,key,'/customers/receipts',data,receipt_operation)
 
 
 def receive_for_customer(dsn, schema, company, actor, customer, key, data):
     core.receipt_amount(data)
-    return _run(dsn,schema,company,actor,key,f'/customers/{customer}/receipts',data,_receipt,
+    return _run(dsn,schema,company,actor,key,f'/customers/{customer}/receipts',data,receipt_operation,
                 customer_lookup=lambda db,c:customer)
 
 
-def _receipt(db,company,actor,role,customer,data):
+def receipt_operation(db,company,actor,role,customer,data,*,sequences=None):
     amount=core.receipt_amount({'amount':data['amount']})
     return postgres_write._post_receipt(db,company,actor,customer,amount,
-                                       'REP_CUSTODY' if role=='rep' else 'CASH')
+                                       'REP_CUSTODY' if role=='rep' else 'CASH',sequences=sequences)
 
 
 def _new_document(db, company, actor, customer, kind, source_quote=None):
@@ -221,7 +227,7 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
         results.append({**line,'id':child,'status':state})
     receipt=None
     if 'receipt_amount' in data:
-        receipt=_receipt(db,company,actor,role,customer,{'amount':data['receipt_amount']})
+        receipt=receipt_operation(db,company,actor,role,customer,{'amount':data['receipt_amount']})
         db.execute('UPDATE sales_documents SET receipt_id=%s WHERE company=%s AND id=%s',(receipt['id'],company,ident))
     core.audit(db,company,actor,'sales_document.created',ident,{'document':ident},backend=pg)
     return {'id':ident,'number':number,'customer':customer,'status':results[0]['status'],'lines':results,
@@ -380,7 +386,7 @@ def _advance(db,company,actor,role,customer,document,action,data):
         states.append({'id':order['id'],'status':state})
     receipt=None
     if action=='deliver' and 'receipt_amount' in data:
-        receipt=_receipt(db,company,actor,role,customer,{'amount':data['receipt_amount']})
+        receipt=receipt_operation(db,company,actor,role,customer,{'amount':data['receipt_amount']})
         db.execute('UPDATE sales_documents SET receipt_id=%s WHERE company=%s AND id=%s',(receipt['id'],company,document))
     core.audit(db,company,actor,'sales_document.'+action,document,{'document':document},backend=pg)
     if action in ('deliver','cancel'):

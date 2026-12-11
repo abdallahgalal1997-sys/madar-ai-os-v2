@@ -66,7 +66,7 @@ python -m madar.postgres_account_reader "$MADAR_STAGING_SCHEMA" "$MADAR_READER_L
 python -m madar.server --bind 127.0.0.1 --port 8080 --postgres-staging-schema "$MADAR_STAGING_SCHEMA" --postgres-staging-account-read-config "$MADAR_READER_CONFIG"
 ```
 
-The binder grants column-level reads for the account projection. Logs and Git history must stay free of credentials. The staging service still uses its existing connection for configuration, catalog, commerce and writes. Authentication has a separate optional staging login. Printed branding comes from the existing settings lookup. Full least-privilege service separation and write policies remain M280 work.
+The binder grants column-level reads for the account projection. Logs and Git history must stay free of credentials. The staging service still uses its existing connection for configuration, catalog, commerce and other business writes. Authentication has a separate optional staging login. Printed branding comes from the existing settings lookup. Full least-privilege service separation and write policies remain M280 work.
 
 
 ## Dedicated authentication login
@@ -79,3 +79,15 @@ python -m madar.server --bind 127.0.0.1 --port 8080 --postgres-staging-schema "$
 ```
 
 This login reads the authentication columns of `users` and reads, inserts and deletes rows in `sessions`. The HTTP runtime rejects missing or expanded permissions. The business connection still checks staff authorization and posts operations. Across both connections, a transaction-scoped advisory lock lets an admitted write finish before logout and prevents revoked sessions from reaching idempotency replay. The account-reader configuration can be used alongside the authentication login. Production remains guarded.
+
+
+## Company-bound independent receipt writer
+
+A disposable C14 schema on migration 035 can use a dedicated PostgreSQL writer per company for the independent customer-receipt endpoint. Supply a private JSON file keyed by company ID with a `user` and `password` for each writer. The auth and account-read options can be used simultaneously.
+
+```sh
+python -m madar.postgres_receipt_writer "$MADAR_STAGING_SCHEMA" "$MADAR_RECEIPT_LOGIN" "$MADAR_STAGING_COMPANY"
+python -m madar.server --bind 127.0.0.1 --port 8080 --postgres-staging-schema "$MADAR_STAGING_SCHEMA" --postgres-staging-receipt-write-config "$MADAR_RECEIPT_CONFIG"
+```
+
+Role binding installs disposable database policies and grants insert access only to receipt-side relations. The sequence helper uses fixed schema references and takes the staging locks shared with the existing writer. The transaction uses the existing receipt rules, closes over the authenticated actor, and rolls back the receipt, journal, audit, outbox and replay record together. Role absence or insufficient permission fails closed in configured mode. Sales, returns and other writers still use their existing staging connection. The schema-wide sequence locks are a staging compatibility mechanism. Production write isolation and live acceptance remain open.

@@ -49,14 +49,16 @@ def _receive_customer(dsn, schema, bundle, company, actor, customer, key, data, 
                             data,post,backend=postgres)
 
 
-def _post_receipt(db, company, actor, customer, amount, debit):
+def _post_receipt(db, company, actor, customer, amount, debit, *, sequences=None):
     receipt = core.identifier()
-    db.execute('LOCK TABLE receipts,journal IN SHARE ROW EXCLUSIVE MODE')
+    if sequences is None:
+        db.execute('LOCK TABLE receipts,journal IN SHARE ROW EXCLUSIVE MODE')
+        sequences = {'receipt_sequence':None, 'journal_sequence':None}
     db.execute("""INSERT INTO receipts(company,id,customer,actor,amount,created,source_sequence)
-                  SELECT %s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
-                         COALESCE(MAX(source_sequence),0)+1 FROM receipts""",
-               (company,receipt,customer,actor,amount))
-    _post_journal(db,company,'receipt',receipt,debit,'AR',amount)
+                  VALUES (%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
+                         COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM receipts)))""",
+               (company,receipt,customer,actor,amount,sequences['receipt_sequence']))
+    _post_journal(db,company,'receipt',receipt,debit,'AR',amount,sequence=sequences['journal_sequence'])
     core.audit(db,company,actor,'receipt.posted',receipt,{'customer':customer,'receipt':receipt},backend=postgres)
     return {'id':receipt,'balance':_customer_balance(db,company,customer)}
 
@@ -362,12 +364,12 @@ def _return_destination(db, company, source, data, *, custody):
     return location
 
 
-def _post_journal(db, company, kind, ref, debit, credit, amount):
+def _post_journal(db, company, kind, ref, debit, credit, amount, *, sequence=None):
     try:
         db.execute("""INSERT INTO journal(company,kind,ref,debit,credit,amount,posted_at,source_sequence)
-                      SELECT %s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
-                             COALESCE(MAX(source_sequence),0)+1 FROM journal""",
-                   (company,kind,ref,debit,credit,amount))
+                      VALUES (%s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
+                             COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM journal)))""",
+                   (company,kind,ref,debit,credit,amount,sequence))
     except postgres.DatabaseError as error:
         if error.sqlstate=='23514' and error.diag.message_primary=='posting_period_closed':
             raise core.Problem(409,'posting_period_closed') from None
