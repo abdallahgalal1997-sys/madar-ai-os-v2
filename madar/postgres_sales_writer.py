@@ -22,6 +22,7 @@ READ = {
     'commercial_products': ('company','product','pack_size','wholesale_price','retail_price','revision'),
     'orders': ('version','stock_rep','source_sequence'),
     'moves': ('company','source_sequence'),
+    'stock_custody': ('company','product','rep','stock','reserved'),
     'journal': ('debit','credit'),
     'sales_returns': ('company','id','order_id','actor','status','qty','amount','stock_rep','source_sequence'),
     'customer_refunds': ('company','id','customer','actor','amount','source_sequence'),
@@ -36,6 +37,7 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'stock_custody': ('company','product','rep','stock','reserved'),
     'sales_returns': ('company','id','order_id','actor','qty','amount','status','created','source_sequence'),
     'customer_refunds': ('company','id','customer','actor','amount','reason','created','source_sequence'),
     'quotations': ('company','id','number','customer','product','actor','qty','unit_price',
@@ -52,6 +54,7 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'stock_custody': ('stock',),
     'sales_returns': ('status','sellable_qty','stock_rep','received_at'),
     'quotations': ('status','order_id'),
     'products': ('stock','reserved'),
@@ -103,6 +106,15 @@ FUNCTIONS = """
             WHERE p.company=company_id AND p.id=product_id;
     END;
     $body$;
+    CREATE OR REPLACE FUNCTION {schema}.staff_return_custody_matches(company_id text, product_id text)
+    RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
+    DECLARE result boolean;
+    BEGIN
+        PERFORM {schema}.lock_staff_sale(company_id);
+        SELECT matches INTO result FROM ({custody_match}) match;
+        RETURN result;
+    END;
+    $body$;
 """
 ORDER_EVENTS = "'order.created','order.preparing','order.ready','order.shipped','order.delivered','order.cancelled','invoice.posted'"
 DOCUMENT_EVENTS = """'sales_document.created','sales_document.approve','sales_document.ready',
@@ -115,7 +127,7 @@ SALE_EVENTS = {
             SELECT 1 FROM {schema}.sales_returns r JOIN {schema}.orders o
               ON o.company=r.company AND o.id=r.order_id
             WHERE r.company=journal.company AND r.id=journal.ref AND r.amount=journal.amount
-              AND r.status='received' AND o.stock_rep IS NULL))
+              AND r.status='received'))
         OR (kind='customer_refund' AND debit='AR' AND credit='CASH' AND EXISTS (
             SELECT 1 FROM {schema}.customer_refunds r
             WHERE r.company=journal.company AND r.id=journal.ref AND r.amount=journal.amount))""",
@@ -164,7 +176,7 @@ RETURN_CHECKS = {
         SELECT 1 FROM {schema}.orders o JOIN {schema}.customers c ON c.company=o.company AND c.id=o.customer
         JOIN {schema}.members m ON m.company=o.company AND m.user_id=sales_returns.actor
         WHERE o.company=sales_returns.company AND o.id=sales_returns.order_id
-          AND o.status='invoiced' AND o.stock_rep IS NULL AND sales_returns.qty<=o.qty
+          AND o.status='invoiced' AND sales_returns.qty<=o.qty
           AND sales_returns.amount<=o.total
           AND (m.role IN ('owner','accountant') OR (m.role='rep' AND c.rep=m.user_id)))""",
     'customer_refunds': """EXISTS (
@@ -175,10 +187,12 @@ RETURN_CHECKS = {
 
 def _extend(db, schema, login, oid):
     namespace = sql.Identifier(schema)
-    db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,locks=sql.SQL(', ').join(
+    custody_match = sql.SQL(transactions.CUSTODY_MATCH).format(
+        schema=sql.SQL('{}.').format(namespace),company=sql.SQL('company_id'),product=sql.SQL('product_id'))
+    db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,custody_match=custody_match,locks=sql.SQL(', ').join(
         sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
-                            ('staff_sale_stock','text,text')):
+                            ('staff_sale_stock','text,text'),('staff_return_custody_matches','text,text')):
         qualified = sql.Identifier(schema,name)
         db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}({}) FROM PUBLIC').format(qualified,sql.SQL(signature)))
         db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {}({}) TO {}').format(qualified,sql.SQL(signature),login))
@@ -229,11 +243,28 @@ def _extend(db, schema, login, oid):
             sql.SQL(rule).format(schema=namespace)))
     db.execute(sql.SQL("""
         CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {}
-        USING (status IN ('pending','approved') AND stock_rep IS NULL AND EXISTS (
-            SELECT 1 FROM {schema}.orders o WHERE o.company=sales_returns.company
-              AND o.id=sales_returns.order_id AND o.stock_rep IS NULL))
-        WITH CHECK (status IN ('approved','rejected','received') AND stock_rep IS NULL)
+        USING (status IN ('pending','approved') AND stock_rep IS NULL)
+        WITH CHECK (status IN ('approved','rejected','received') AND
+            (stock_rep IS NULL OR EXISTS (
+                SELECT 1 FROM {schema}.orders o JOIN {schema}.members m ON m.company=o.company
+                WHERE o.company=sales_returns.company AND o.id=sales_returns.order_id
+                  AND o.stock_rep IS NOT NULL AND m.user_id=sales_returns.stock_rep AND m.role='rep')))
     """).format(sql.Identifier('staff_return_update_'+str(oid)),sql.Identifier(schema,'sales_returns'),
+                login,schema=namespace))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {}
+        WITH CHECK (stock>0 AND reserved=0 AND EXISTS (
+            SELECT 1 FROM {schema}.members m WHERE m.company=stock_custody.company
+              AND m.user_id=stock_custody.rep AND m.role='rep'))
+    """).format(sql.Identifier('staff_return_custody_insert_'+str(oid)),sql.Identifier(schema,'stock_custody'),
+                login,schema=namespace))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {}
+        USING (EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=stock_custody.company
+                        AND m.user_id=stock_custody.rep AND m.role='rep'))
+        WITH CHECK (EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=stock_custody.company
+                        AND m.user_id=stock_custody.rep AND m.role='rep'))
+    """).format(sql.Identifier('staff_return_custody_update_'+str(oid)),sql.Identifier(schema,'stock_custody'),
                 login,schema=namespace))
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(

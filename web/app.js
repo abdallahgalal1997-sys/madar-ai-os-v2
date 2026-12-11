@@ -1299,7 +1299,8 @@ function returnsPanel(path, records, role, locations, refresh, canWrite=true) {
         }
         if (record.status === 'approved') {
           const qty = input('sellable_qty','number',{min:0,max:record.qty,step:1,value:String(record.qty)});
-          const destination = select('stock_destination',locations,record.stock_rep);
+          const allowedLocations = record.custody_source === false ? locations.filter(([id]) => id === 'main') : locations;
+          const destination = select('stock_destination',allowedLocations,record.stock_rep);
           actions.push(form([label('الكمية الصالحة للبيع', qty),label('مكان الاستلام',destination)], 'تأكيد الاستلام', fields =>
             refresh(endpoint + '/receive', {...fields,sellable_qty:Number(fields.sellable_qty)},
               'تم استلام المرتجع وتحديث المخزون وحساب العميل.', true)));
@@ -5851,7 +5852,8 @@ function postgresStagingCompany(path, data, refresh, version) {
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزن الرئيسي والتحصيل وكشف الحساب'),
     ...(canSales && data.flow ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
-    returnsPanel(path,data.sales_returns,data.role,[['main','المخزن الرئيسي']],refresh,canSales),
+    returnsPanel(path,data.sales_returns,data.role,[['main','المخزن الرئيسي'],
+      ...data.return_locations.map(rep => [rep.id,data.role === 'rep' ? 'عهدتي' : 'عهدة '+rep.email])],refresh,canSales),
     ...(canSales ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),

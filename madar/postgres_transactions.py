@@ -276,6 +276,31 @@ def _position(db,company,product,*,scoped=False):
     return position
 
 
+# Reconcile every custody position for this product, including absent zero rows.
+CUSTODY_MATCH = """
+    SELECT NOT EXISTS (
+        SELECT 1 FROM {schema}stock_custody actual
+        FULL JOIN {schema}sales_stock_custody_check ledger USING (company,product,rep)
+        WHERE COALESCE(actual.company,ledger.company)={company}
+          AND COALESCE(actual.product,ledger.product)={product}
+          AND (COALESCE(actual.stock,0)<>COALESCE(ledger.stock,0)
+            OR COALESCE(actual.reserved,0)<>COALESCE(ledger.reserved,0)
+            OR COALESCE(ledger.reserved,0)<0
+            OR COALESCE(ledger.reserved,0)>COALESCE(ledger.stock,0))
+    ) AS matches
+"""
+
+
+def _return_position(db,company,product,*,scoped):
+    _position(db,company,product,scoped=scoped)
+    if scoped:
+        match = pg.one(db,'SELECT staff_return_custody_matches(%s,%s) AS matches',company,product)
+    else:
+        match = pg.one(db,CUSTODY_MATCH.format(schema='',company='%s',product='%s'),company,product)
+    if not match['matches']:
+        raise core.Problem(409,'postgres_stock_reconciliation_required')
+
+
 def _stage(db,company,actor,order,stage):
     db.execute('UPDATE orders SET stage=%s WHERE company=%s AND id=%s',(stage,company,order['id']))
     core.audit(db,company,actor,'order.'+stage,order['id'],{'order':order['id']},backend=pg)
@@ -445,7 +470,6 @@ def run_order_return(run,company,actor,order,key,data,*,scoped=False):
         raise core.Problem(400,'invalid_return_fields')
     def operation(db,c,a,r,u,d):
         sale=pg.one(db,'SELECT id,qty,total,status,stock_rep FROM orders WHERE company=%s AND id=%s',c,order)
-        postgres_write._require_return_source(sale,False)
         line=pg.one(db,'SELECT paid_qty FROM sales_document_lines WHERE company=%s AND order_id=%s',c,order)
         return postgres_write._record_return_request(db,c,a,sale,d,commercial=bool(line and line['paid_qty'] is not None),
                                                      sequence=_sale_sequence(db,c,'sales_returns',scoped))
@@ -470,13 +494,14 @@ def run_return_transition(run,company,actor,reference,key,action,data,*,scoped=F
         record=pg.one(db,'''SELECT r.order_id,r.status,r.qty,r.amount,o.product,o.stock_rep
                             FROM sales_returns r JOIN orders o ON o.company=r.company AND o.id=r.order_id
                             WHERE r.company=%s AND r.id=%s''',c,reference)
-        postgres_write._require_return_source(record,False)
+        custody = record['stock_rep'] is not None
         if action=='receive':
-            _position(db,c,record['product'],scoped=scoped)
+            _return_position(db,c,record['product'],scoped=scoped)
         sequence = _sale_sequence(db,c,'journal',scoped) if action=='receive' else None
-        result=postgres_write._record_return_transition(db,c,a,reference,record,action,d,custody=False,
+        result=postgres_write._record_return_transition(db,c,a,reference,record,action,d,custody=custody,
                                                         journal_sequence=sequence)
         if action=='receive':
+            _return_position(db,c,record['product'],scoped=scoped)
             line=pg.one(db,'SELECT document FROM sales_document_lines WHERE company=%s AND order_id=%s',c,record['order_id'])
             if line:
                 _affiliate_changed(db,c,a,line['document'],scoped=scoped)

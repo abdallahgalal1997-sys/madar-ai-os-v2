@@ -49,7 +49,7 @@ class PostgresHTTPGuardTests(unittest.TestCase):
                      os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
                      'independent disposable PostgreSQL staging clusters required')
 class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
-    def setUp(self):
+    def setUp(self, *, custody=False):
         from psycopg import sql
         from madar import postgres_storage as pg
         from tools.run_staging_acceptance import preflight
@@ -90,6 +90,21 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         draft = fixture.request(workflow+'/draft', fixture.master,
                                 {'approval':True,'fulfillment':True,'expected_version':1})[0]
         fixture.request(workflow+'/publish', fixture.master, {'draft_id':draft['draft']['id']})
+        if custody:
+            self.other_rep = fixture.member(self.company_b,fixture.owner_b,'custody-other','rep')
+            transfer = fixture.request(self.company_b+'/stock-transfers',fixture.owner_b,{
+                'product':self.rep_product,'rep':self.rep_id,'direction':'issue','qty':6,
+            },uuid4())[0]['id']
+            transfer_path = self.company_b+'/stock-transfers/'+transfer
+            fixture.request(transfer_path+'/approve',fixture.owner_b,{},uuid4())
+            fixture.request(transfer_path+'/receive',fixture.rep,{'qty':6},uuid4())
+            self.custody_sale = fixture.request(self.company_b+'/sales-documents/orders',fixture.rep,{
+                'customer':self.rep_customer,'stock_source':self.rep_id,
+                'lines':[{'product':self.rep_product,'qty':4,'expected_unit_price':4750}],
+            },uuid4())[0]
+            order_path = self.company_b+'/orders/'+self.custody_sale['lines'][0]['id']
+            for action in ('approve','ready','ship','deliver'):
+                fixture.request(order_path+'/'+action,fixture.owner_b,{},uuid4())
         self.sqlite_cookie = fixture.owner_a
         self.transfer_path = Path(fixture.temp.name)/'staff-flow.sqlite3'
         cutover.operations.snapshot(fixture.database,self.transfer_path)
@@ -1102,3 +1117,151 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.assertEqual('profile_write_denied',error['error'])
         self.request(self.company_b+'/customers/'+self.office_customer+'/receipts',rep,
                      data={'amount':1000},key=uuid4(),status=403)
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresCustodyReturnTests(unittest.TestCase):
+    def setUp(self):
+        self.case = PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(self.case.doCleanups)
+        self.case.setUp(custody=True)
+        self.writers = self.case.configure_sales_writers()
+        self.company = self.case.company_b.rsplit('/',1)[-1]
+        self.line = self.case.custody_sale['lines'][0]['id']
+        self.order = self.case.company_b+'/orders/'+self.line
+
+    def stock(self):
+        case = self.case
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+            total = case.pg.one(db,'SELECT stock,reserved FROM products WHERE company=%s AND id=%s',
+                                self.company,case.rep_product)
+            main = case.pg.one(db,'SELECT stock::bigint,reserved::bigint FROM sales_main_stock_check WHERE company=%s AND id=%s',
+                               self.company,case.rep_product)
+            custody = case.pg.rows(db,'SELECT rep,stock,reserved FROM stock_custody WHERE company=%s AND product=%s ORDER BY rep',
+                                   self.company,case.rep_product)
+            ledger = case.pg.rows(db,'SELECT rep,stock::bigint,reserved::bigint FROM sales_stock_custody_check '
+                                     'WHERE company=%s AND product=%s ORDER BY rep',self.company,case.rep_product)
+            self.assertEqual(custody,ledger)
+            self.assertEqual(total['stock'],main['stock']+sum(r['stock'] for r in custody))
+            self.assertEqual(total['reserved'],main['reserved']+sum(r['reserved'] for r in custody))
+            return total['stock'],main['stock'],custody
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1','opt-in native Chromium test')
+    def test_custody_return_to_representative_and_main_with_reconciliation(self):
+        from playwright.sync_api import expect, sync_playwright
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+
+        case = self.case
+        rep, owner, outside, other = (case.login(name) for name in
+                                      ('rep','approval','direct','custody-other'))
+        before = self.stock()
+        self.assertEqual((4,2,[{'rep':case.rep_id,'stock':2,'reserved':0}]),before)
+        case.request(self.order+'/returns',outside,key=uuid4(),data={'qty':1},status=404)
+        case.request(self.order+'/returns',other,key=uuid4(),data={'qty':1},status=404)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                                  args=['--no-sandbox','--no-proxy-server'])
+            page = browser.new_page()
+            errors = []
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{case.server.server_port}/')
+            page.locator('input[name=email]').fill('rep@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            orders = page.locator('section').filter(has=page.get_by_role('heading',name='أحدث 100 طلب',exact=True))
+            row = orders.get_by_role('row').filter(has=page.get_by_role('cell',name=str(case.custody_sale['number']),exact=True))
+            row.locator('input[name=qty]').fill('2')
+            with page.expect_response(lambda r:r.url.endswith(self.order+'/returns') and r.request.method=='POST') as request:
+                row.get_by_role('button',name='طلب مرتجع',exact=True).click()
+            self.assertTrue(request.value.ok,request.value.text())
+            first = request.value.json()
+            self.assertEqual(9500,first['amount'])
+            self.assertEqual(before,self.stock())
+            self.assertEqual([],errors)
+            page.close()
+            page = browser.new_page()
+            page.on('pageerror',lambda error:errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{case.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            returns = page.locator('section').filter(has=page.get_by_role('heading',name='مرتجعات البيع',exact=True))
+            entry = returns.get_by_role('row').filter(has=page.get_by_role('cell',name=self.line[:8],exact=True))
+            entry.get_by_role('button',name='اعتماد',exact=True).click()
+            destination = entry.get_by_label('مكان الاستلام')
+            expect(destination).to_have_value(case.rep_id)
+            entry.get_by_label('الكمية الصالحة للبيع').fill('1')
+            entry.get_by_role('button',name='تأكيد الاستلام',exact=True).click()
+            with page.expect_popup() as popup:
+                entry.get_by_role('link',name='طباعة المرتجع',exact=True).click()
+            expect(popup.value.get_by_role('heading',name='مرتجع بيع',exact=True)).to_be_visible()
+            expect(popup.value.get_by_text(first['id'],exact=True)).to_be_visible()
+            popup.value.close()
+            self.assertEqual([],errors)
+            browser.close()
+        self.assertEqual((5,2,[{'rep':case.rep_id,'stock':3,'reserved':0}]),self.stock())
+        self.assertEqual([case.rep_id],[r['id'] for r in case.request(case.company_b,rep)[0]['return_locations']])
+        second = case.request(self.order+'/returns',rep,key=uuid4(),data={'qty':1})[0]
+        endpoint = case.company_b+'/returns/'+second['id']
+        case.request(endpoint+'/approve',rep,key=uuid4(),data={},status=403)
+        case.request(endpoint+'/approve',owner,key=uuid4(),data={})
+        case.request(endpoint+'/receive',owner,key=uuid4(),data={'sellable_qty':1,'stock_destination':case.customer},status=404)
+        # A corrupted materialized custody position must be detected before posting.
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute('UPDATE stock_custody SET stock=stock+1 WHERE company=%s AND product=%s AND rep=%s',
+                       (self.company,case.rep_product,case.rep_id))
+        key = uuid4()
+        data = {'sellable_qty':1,'stock_destination':'main'}
+        self.assertEqual('postgres_stock_reconciliation_required',
+                         case.request(endpoint+'/receive',owner,key=key,data=data,status=409)[0]['error'])
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute('UPDATE stock_custody SET stock=stock-1 WHERE company=%s AND product=%s AND rep=%s',
+                       (self.company,case.rep_product,case.rep_id))
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(
+                sql.Identifier(case.schema,'outbox'),sql.Identifier(self.writers[self.company]['user'])))
+        case.request(endpoint+'/receive',owner,key=key,data=data,status=503)
+        self.assertEqual((5,2,[{'rep':case.rep_id,'stock':3,'reserved':0}]),self.stock())
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            self.assertEqual('approved',case.pg.one(db,'SELECT status FROM sales_returns WHERE id=%s',second['id'])['status'])
+            self.assertIsNone(case.pg.one(db,'SELECT ref FROM journal WHERE company=%s AND ref=%s',self.company,second['id']))
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(
+                sql.Identifier(case.schema,'outbox'),sql.Identifier(self.writers[self.company]['user'])))
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = [pool.submit(case.request,endpoint+'/receive',owner,key=key,data=data) for _ in range(2)]
+            one,two = [result.result()[0] for result in attempts]
+        self.assertEqual(one,two)
+        self.assertEqual((6,3,[{'rep':case.rep_id,'stock':3,'reserved':0}]),self.stock())
+        last = case.request(self.order+'/returns',rep,key=uuid4(),data={'qty':1})[0]
+        last_endpoint = case.company_b+'/returns/'+last['id']
+        case.request(last_endpoint+'/reject',owner,key=uuid4(),data={})
+        last = case.request(self.order+'/returns',rep,key=uuid4(),data={'qty':1})[0]
+        last_endpoint = case.company_b+'/returns/'+last['id']
+        case.request(last_endpoint+'/approve',owner,key=uuid4(),data={})
+        case.request(last_endpoint+'/receive',owner,key=uuid4(),
+                     data={'sellable_qty':1,'stock_destination':case.other_rep})
+        total,main,custody = self.stock()
+        self.assertEqual((7,3),(total,main))
+        self.assertEqual({case.rep_id:3,case.other_rep:1},{r['rep']:r['stock'] for r in custody})
+        # A representative may view their assigned customer but not another rep's stock location.
+        own_records = case.request(case.company_b,rep)[0]['sales_returns']
+        self.assertIsNone(next(row['stock_rep'] for row in own_records if row['id']==last['id']))
+        self.assertEqual([],case.request(case.company_b,other)[0]['sales_returns'])
+        case.request(self.order+'/returns',rep,key=uuid4(),data={'qty':1},status=409)
+        account = case.request(case.company_b+'/customers/'+case.rep_customer+'/statement',owner)[0]
+        self.assertEqual(0,account['balance'])
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+            self.assertEqual([{'amount':9500,'debit':'SALES_RETURNS','credit':'AR'},
+                              {'amount':4750,'debit':'SALES_RETURNS','credit':'AR'},
+                              {'amount':4750,'debit':'SALES_RETURNS','credit':'AR'}],
+                             case.pg.rows(db,"SELECT amount,debit,credit FROM journal WHERE company=%s AND kind='sale_return' ORDER BY source_sequence",
+                                          self.company))
+            self.assertEqual(1,case.pg.one(db,'SELECT SUM(qty-sellable_qty)::bigint AS damaged FROM sales_returns '
+                                              "WHERE company=%s AND status='received'",self.company)['damaged'])
+        dsn = make_conninfo(case.dsn,**self.writers[case.company])
+        with closing(case.pg.connect(dsn,case.schema)) as db,case.pg.write(db):
+            db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+            self.assertEqual(0,db.execute('UPDATE stock_custody SET stock=stock+1 WHERE company=%s',
+                                          (self.company,)).rowcount)

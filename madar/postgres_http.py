@@ -203,7 +203,7 @@ class StagingRuntime:
                 JOIN products p ON p.company=o.company AND p.id=o.product
                 JOIN customers c ON c.company=o.company AND c.id=o.customer
                 JOIN sales_account_entries a ON a.company=r.company AND a.ref=r.id AND a.kind='sale_return'
-                WHERE r.company=%s AND r.id=%s AND r.status='received' AND o.stock_rep IS NULL
+                WHERE r.company=%s AND r.id=%s AND r.status='received'
                   AND (%s::text IS NULL OR c.rep=%s)
             """, company, reference, rep, rep)
             if record is None:
@@ -254,17 +254,29 @@ class StagingRuntime:
             'customers': self.customers(db, company, rep), 'products': products,
             'product_categories': categories, 'commercial_policy': policy,
             'stock_custody': {'positions': stock},
+            'return_locations': pg.rows(db, """
+                SELECT m.user_id AS id,u.email
+                FROM members m JOIN users u ON u.id=m.user_id
+                WHERE m.company=%s AND m.role='rep' AND (%s::text IS NULL OR m.user_id=%s)
+                ORDER BY u.email,m.user_id
+            """, company, rep, rep),
             'order_documents': self.order_documents(db, company, rep, role, access),
             'quote_documents': postgres_quotations.documents(db, company, rep),
             'sales_returns': pg.rows(db, """
                 SELECT r.id,r.order_id,r.qty,r.amount,r.status,r.sellable_qty,
-                       c.name AS customer,p.name AS product,'main' AS stock_rep
+                       c.name AS customer,p.name AS product,
+                       o.stock_rep IS NOT NULL AS custody_source,
+                       CASE WHEN loc.rep IS NULL THEN 'main'
+                            WHEN %s::text IS NULL OR loc.rep=%s THEN loc.rep END AS stock_rep
                 FROM sales_returns r JOIN orders o ON o.company=r.company AND o.id=r.order_id
                 JOIN products p ON p.company=o.company AND p.id=o.product
                 JOIN customers c ON c.company=o.company AND c.id=o.customer
-                WHERE r.company=%s AND o.stock_rep IS NULL AND (%s::text IS NULL OR c.rep=%s)
+                CROSS JOIN LATERAL (
+                    SELECT CASE WHEN r.status='received' THEN r.stock_rep ELSE o.stock_rep END AS rep
+                ) loc
+                WHERE r.company=%s AND (%s::text IS NULL OR c.rep=%s)
                 ORDER BY r.source_sequence DESC LIMIT 100
-            """, company, rep, rep),
+            """, rep, rep, company, rep, rep),
         }
 
     @staticmethod
@@ -280,7 +292,7 @@ class StagingRuntime:
                    BOOL_AND(f.fulfillment=1) AS fulfillment,
                    COALESCE(jsonb_agg(jsonb_build_object(
                        'id',o.id,'product',p.name,'remaining',o.qty-COALESCE(returned.qty,0)) ORDER BY l.position)
-                       FILTER (WHERE o.stock_rep IS NULL AND o.status='invoiced' AND o.qty>COALESCE(returned.qty,0)),
+                       FILTER (WHERE o.status='invoiced' AND o.qty>COALESCE(returned.qty,0)),
                        '[]'::jsonb) AS returnable
             FROM sales_documents d JOIN customers c ON c.company=d.company AND c.id=d.customer
             JOIN sales_document_lines l ON l.company=d.company AND l.document=d.id
