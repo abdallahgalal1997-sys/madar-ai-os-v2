@@ -216,6 +216,15 @@ class Handler(BaseHTTPRequestHandler):
     def postgres_request(self, method, path, query):
         runtime = self.server.postgres_runtime
         try:
+            if method == 'GET' and path in ('/', '/app.js', '/style.css', '/experiences.css', '/connectivity.js'):
+                filename, kind = STATIC[path]
+                self.send(200, (WEB / filename).read_bytes(), kind)
+                return
+            logo = re.fullmatch(r'/companies/([a-f0-9-]+)/logo', path)
+            if method == 'GET' and logo:
+                image, kind = runtime.logo(self.session(), logo[1])
+                self.send(200, image, kind)
+                return
             if method == 'GET' and path == '/readyz':
                 ready = runtime.ready()
                 self.json(200 if ready else 503, {'status':'ready' if ready else 'unavailable'})

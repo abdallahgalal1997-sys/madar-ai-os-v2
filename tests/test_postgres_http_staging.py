@@ -156,6 +156,105 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.request('/logout',owner,data={})
         self.request('/me',owner,status=401)
 
+    def test_bootstrap_respects_membership_representative_scope_and_profile(self):
+        owner = self.login('direct')
+        self.request(self.company_a, status=401)
+        self.request(self.company_b, owner, status=404)
+        workspace, _ = self.request(self.company_a, owner)
+        self.assertEqual('postgres_staging', workspace['mode'])
+        self.assertEqual('wholesale', workspace['customers'][0]['price_tier'])
+        self.assertEqual(4000, workspace['products'][0]['wholesale_price'])
+        self.assertEqual(22700, workspace['order_documents'][0]['total'])
+        self.assertEqual([], workspace['order_documents'][0]['actions'])
+
+        rep = self.login('rep')
+        payload = {'customer':self.rep_customer, 'lines':[{'product':self.rep_product,'qty':1,
+                                                         'expected_unit_price':4750}]}
+        self.request(self.company_b+'/sales-documents/orders', rep, data=payload, key=uuid4())
+        workspace, _ = self.request(self.company_b, rep)
+        self.assertEqual([self.rep_customer], [row['id'] for row in workspace['customers']])
+        self.assertEqual([], workspace['stock_custody']['positions'])
+        order, = workspace['order_documents']
+        self.assertEqual(self.rep_customer, order['customer'])
+        self.assertEqual([], order['actions'])
+        workspace, _ = self.request(self.company_b, self.login('accountant'))
+        self.assertEqual(['approve'], workspace['order_documents'][0]['actions'])
+        config = master_access.defaults()
+        config['profiles']['read-only'] = {'name':'Read only','base':'rep','write':[], 'read':['customers']}
+        config['assignments'][self.rep_id] = 'read-only'
+        company = self.company_b.split('/')[-1]
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                          SELECT company,1,%s,user_id FROM members WHERE company=%s AND role='owner'""",
+                       (json.dumps(config),company))
+        error, _ = self.request(self.company_b, rep, status=403)
+        self.assertEqual('profile_read_denied',error['error'])
+        self.request('/blanca', owner, status=404, api=False)
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST') == '1', 'opt-in native Chromium test')
+    def test_browser_sales_approval_delivery_and_customer_statement(self):
+        from playwright.sync_api import expect, sync_playwright
+
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                                   args=['--no-sandbox','--no-proxy-server'])
+            page = browser.new_page()
+            page.set_default_timeout(10000)
+            errors = []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.goto(f'http://127.0.0.1:{self.server.server_port}/')
+
+            def login(account):
+                page.locator('input[name=email]').fill(account+'@example.test')
+                page.locator('input[name=password]').fill(PASSWORD)
+                page.get_by_role('button',name='دخول',exact=True).click()
+                expect(page.get_by_role('heading',name='طلب جديد',exact=True)).to_be_visible()
+
+            def sale(company, customer):
+                composer = page.locator('.sales-composer')
+                composer.locator('select[name=customer]').select_option(customer)
+                composer.get_by_role('button',name='+ إضافة',exact=True).first.click()
+                composer.get_by_role('button',name='مراجعة وحفظ',exact=True).click()
+                with page.expect_response(lambda r: r.url.endswith(company+'/sales-documents/orders')
+                                          and r.request.method=='POST') as response:
+                    composer.get_by_role('button',name='تأكيد الحفظ',exact=True).click()
+                self.assertTrue(response.value.ok, response.value.text())
+                return response.value.json()
+
+            def statement(company, customer, balance):
+                account = page.locator('section').filter(
+                    has=page.get_by_role('heading',name='كشف حساب العميل',exact=True))
+                account.locator('select').select_option(customer)
+                with page.expect_response(lambda r: r.url.endswith(company+'/customers/'+customer+'/statement')) as response:
+                    account.get_by_role('button',name='عرض كشف الحساب',exact=True).click()
+                self.assertTrue(response.value.ok, response.value.text())
+                self.assertEqual(balance,response.value.json()['balance'])
+                expect(account.locator('.account-balance')).to_be_visible()
+                self.assertEqual(0,account.get_by_role('link',name='طباعة كشف الحساب').count())
+
+            login('direct')
+            direct = sale(self.company_a, self.customer)
+            self.assertEqual(('invoiced',4000),(direct['status'],direct['total']))
+            expect(page.get_by_text('تم حفظ المستند الموحد بنجاح.',exact=True)).to_be_visible()
+            statement(self.company_a,self.customer,24900)
+            page.get_by_role('button',name='خروج',exact=True).click()
+
+            login('approval')
+            pending = sale(self.company_b,self.rep_customer)
+            self.assertEqual(('waiting',4750),(pending['status'],pending['total']))
+            row = page.get_by_role('row').filter(has=page.get_by_role('cell',name=str(pending['number']),exact=True))
+            for button, next_state in (('اعتماد','قيد التجهيز'),('تم التجهيز','جاهز للشحن'),
+                                       ('تسجيل الشحن','تم الشحن')):
+                row.get_by_role('button',name=button,exact=True).click()
+                expect(row.get_by_role('cell',name=next_state,exact=True)).to_be_visible()
+            row.locator('input[name=recipient]').fill('Synthetic browser recipient')
+            row.locator('input[name=receipt_amount]').fill('10.00')
+            row.get_by_role('button',name='تأكيد التسليم',exact=True).click()
+            expect(row.get_by_role('cell',name='تم التسليم',exact=True)).to_be_visible()
+            statement(self.company_b,self.rep_customer,3750)
+            expect(page.get_by_role('cell',name='تحصيل',exact=True)).to_be_visible()
+            self.assertEqual([],errors)
+
     def test_order_receipt_replay_and_restart_on_the_imported_snapshot(self):
         owner = self.login('direct')
         sale_path = self.company_a+'/sales-documents/orders'

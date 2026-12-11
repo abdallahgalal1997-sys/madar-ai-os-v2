@@ -3,10 +3,10 @@ import os
 import re
 from contextlib import closing
 
-from madar import appearance, core, customer_statements, postgres_quotations, postgres_statements, postgres_storage as pg
+from madar import appearance, core, customer_statements, postgres_branding, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write
 
-COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)')
+COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(statement|receipts))?')
 ORDER_ACTION = re.compile(r'/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel)')
 QUOTE_ROUTE = re.compile(r'/quotations(?:/([a-f0-9-]+))?')
@@ -57,17 +57,12 @@ class StagingRuntime:
                 raise core.Problem(404, 'not_found')
             company, action = route.groups()
             actor = user['id']
-            role = postgres_write._require_member(db, company, actor, 'owner', 'accountant', 'rep')
-            access = transactions.effective_access(db, company, actor, role)
-            if access['read'] is not None:
-                raise core.Problem(403, 'profile_read_denied')
+            role, access = self.company_access(db, company, user)
             rep = actor if role == 'rep' else None
+            if action is None:
+                return self.company_workspace(db, company, role, access, rep)
             if action == '/customers':
-                return pg.rows(db, '''
-                    SELECT id,name,rep FROM customers
-                    WHERE company=%s AND (%s::text IS NULL OR rep=%s)
-                    ORDER BY name,id
-                ''', company, rep, rep)
+                return self.customers(db, company, rep)
             customer_path = CUSTOMER_ROUTE.fullmatch(action)
             if customer_path and customer_path[2] != 'receipts':
                 customer = pg.one(db, '''
@@ -95,6 +90,105 @@ class StagingRuntime:
             raise core.Problem(404, 'not_found')
 
     @staticmethod
+    def company_access(db, company, user):
+        actor = user['id']
+        role = postgres_write._require_member(db, company, actor, 'owner', 'accountant', 'rep')
+        access = transactions.effective_access(db, company, actor, role)
+        if access['read'] is not None:
+            raise core.Problem(403, 'profile_read_denied')
+        return role, access
+
+    def logo(self, token, company):
+        with closing(self.connect()) as db, pg.read(db):
+            self.company_access(db, company, core.identity(db, token, backend=pg))
+            image, mime = postgres_branding.asset(db, company)
+            if image is None:
+                raise core.Problem(404, 'logo_not_found')
+            return image, mime
+
+    @staticmethod
+    def customers(db, company, rep):
+        return pg.rows(db, """
+            SELECT c.id,c.name,c.rep,COALESCE(cc.price_tier,'standard') AS price_tier
+            FROM customers c LEFT JOIN commercial_customers cc
+              ON cc.company=c.company AND cc.customer=c.id
+            WHERE c.company=%s AND (%s::text IS NULL OR c.rep=%s)
+            ORDER BY c.name,c.id
+        """, company, rep, rep)
+
+    def company_workspace(self, db, company, role, access, rep):
+        identity = postgres_branding.settings(db, company)
+        flow = pg.one(db, """
+            SELECT version,approval,fulfillment FROM flows
+            WHERE company=%s ORDER BY version DESC LIMIT 1
+        """, company)
+        policy = pg.one(db, """
+            SELECT rep_discount_bps,rep_bonus_bps FROM commercial_policies WHERE company=%s
+        """, company)
+        products, categories, stock = [], [], []
+        if access['write'] is None or 'sales' in access['write']:
+            products = pg.rows(db, """
+                SELECT p.id,p.name,p.price,p.category,p.active,
+                       COALESCE(cp.pack_size,1) AS pack_size,cp.wholesale_price,cp.retail_price
+                FROM sales_product_catalog p LEFT JOIN commercial_products cp
+                  ON cp.company=p.company AND cp.product=p.id
+                WHERE p.company=%s AND p.active=1 ORDER BY p.name,p.id
+            """, company)
+            categories = pg.rows(db, """
+                SELECT id,name FROM product_categories WHERE company=%s ORDER BY name,id
+            """, company)
+            if rep is None:
+                stock = pg.rows(db, """
+                    SELECT 'main' AS rep,id AS product,stock::bigint,reserved::bigint
+                    FROM sales_main_stock_check WHERE company=%s
+                """, company)
+        return {
+            'mode': 'postgres_staging',
+            'company': {'id': company, 'name': identity['name']},
+            'branding': identity, 'role': role, 'access_config': access, 'flow': flow,
+            'customers': self.customers(db, company, rep), 'products': products,
+            'product_categories': categories, 'commercial_policy': policy,
+            'stock_custody': {'positions': stock},
+            'order_documents': self.order_documents(db, company, rep, role, access),
+        }
+
+    @staticmethod
+    def order_documents(db, company, rep, role, access):
+        records = pg.rows(db, """
+            SELECT d.id,d.number,d.customer,c.name AS customer_name,
+                   SUM(o.total)::bigint AS total,
+                   (array_agg(o.id ORDER BY l.position))[1] AS first_line,
+                   MIN(COALESCE(o.stage,o.status)) AS state,
+                   BOOL_AND(o.stock_rep IS NULL AND o.status='waiting') AS open_main,
+                   COUNT(DISTINCT (o.status,o.stage))=1 AS uniform,
+                   BOOL_AND(f.approval=1) AS approval,
+                   BOOL_AND(f.fulfillment=1) AS fulfillment
+            FROM sales_documents d JOIN customers c ON c.company=d.company AND c.id=d.customer
+            JOIN sales_document_lines l ON l.company=d.company AND l.document=d.id
+            JOIN orders o ON o.company=l.company AND o.id=l.order_id
+            JOIN flows f ON f.company=o.company AND f.version=o.version
+            WHERE d.company=%s AND d.kind='orders' AND (%s::text IS NULL OR c.rep=%s)
+            GROUP BY d.id,d.number,d.customer,c.name,d.created
+            ORDER BY d.created DESC,d.number DESC LIMIT 100
+        """, company, rep, rep)
+        can_write = access['write'] is None or 'sales' in access['write']
+        for record in records:
+            state = record['state'] if record.pop('uniform') else 'mixed'
+            open_main = record.pop('open_main')
+            approval, fulfillment = record.pop('approval'), record.pop('fulfillment')
+            actions = []
+            if can_write and open_main:
+                if state == 'waiting' and approval:
+                    actions.append('approve')
+                if fulfillment:
+                    actions.extend(action for action, (before, _) in core.FULFILLMENT.items() if state == before)
+                if state in ('waiting', 'preparing', 'ready'):
+                    actions.append('cancel')
+            record.update(state=state, actions=[action for action in actions
+                                                if role in transactions.ORDER_ACTION_ROLES[action]])
+        return records
+
+    @staticmethod
     def me(db, user):
         settings = pg.one(db, '''
             SELECT mode,light_theme,dark_theme,font_size,revision
@@ -102,6 +196,7 @@ class StagingRuntime:
         ''', user['id'])
         return {
             'email': user['email'],
+            'mode': 'postgres_staging',
             'appearance': settings if settings is not None else appearance.DEFAULT.copy(),
             'master': bool(user['master']),
             'companies': pg.rows(db, '''

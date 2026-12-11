@@ -970,7 +970,7 @@ function accountsPanel(path, customers, role, cash, refresh, shortcuts, access) 
   return {section:dialog,open};
 }
 
-function customerStatementPanel(endpoint, full, operational=null) {
+function customerStatementPanel(endpoint, full, operational=null, printable=true) {
   const labels = {invoice:'فاتورة بيع',receipt:'تحصيل',sale_return:'مرتجع بيع',customer_refund:'رد نقدي للعميل'};
   const saved = customerStatementPeriods.get(endpoint);
   const from = input('from','date',{value:saved?.from || ''});
@@ -983,13 +983,13 @@ function customerStatementPanel(endpoint, full, operational=null) {
   function render(data) {
     const period = data.period;
     const suffix = period ? '?' + new URLSearchParams({from:period.from,to:period.to}) : '';
-    const print = el('a',{href:endpoint+'/print'+suffix,target:'_blank',rel:'noopener',className:'quote-link'},
-      'طباعة كشف الحساب');
+    const print = printable ? el('a',{href:endpoint+'/print'+suffix,target:'_blank',rel:'noopener',className:'quote-link'},
+      'طباعة كشف الحساب') : '';
     const opening = period ? el('p',{className:'account-balance'},'رصيد أول الفترة ',
       el('strong',{},formatBalance(period.opening))) : '';
     const undated = period?.undated ? el('p',{},'فيه حركات من غير تاريخ ترحيل. أرصدة الفترة مش متاحة.') : '';
     const statement = table(['الوقت','الحركة','المرجع','مدين','دائن','الرصيد بعد الحركة'],data.entries.map(entry => [
-      entry.posted_at ? cairoTime.format(new Date(entry.posted_at.replace(' ','T')+'Z')) : '—',
+      entry.posted_at ? cairoTime.format(new Date(entry.posted_at.includes('T') ? entry.posted_at : entry.posted_at.replace(' ','T')+'Z')) : '—',
       labels[entry.kind],el('bdi',{title:entry.ref},entry.ref.slice(0,8)),
       entry.debit ? money.format(entry.debit/100) : '—',
       entry.credit ? money.format(entry.credit/100) : '—',
@@ -3027,7 +3027,11 @@ function salesComposer(path,data,locations,refresh,kind) {
     const detail=Array.from(basket.values()).map(x=>{cumulative+=BigInt(lineValue(x));const target=BigInt(docValue())*cumulative/BigInt(subtotal());const share=Number(target-allocated);allocated=target;return {name:x.p.name,paid_qty:paid(x),unit:x.unit,pack_size:x.unit==='carton'?x.p.pack_size:1,bonus_qty:x.bonus,list_price:unitPrice(x.p),discount_per_unit:x.discount,allocated_discount:share,total:lineValue(x)-share};});
     const render=(account,accountError='')=>reviewBody.replaceChildren(luxeInvoiceSummary({name:data.customers.find(c=>c.id===draft.customer)?.name||'',title:quote?'ملخص بيان السعر':'ملخص '+(direct?'الفاتورة':'الطلب'),lines:detail,date:cairoDate.format(new Date()),account,accountError,direct,receipt:draft.receipt_amount||0}),...(warnings.length?[el('p',{className:'error'},'المخزون المتاح غير كافٍ لبعض الأصناف. راجع الكميات.')]:[]));
     confirm.disabled=true;message.textContent='';render(null,'جارٍ تحميل حساب العميل…');review.showModal();
-    api(path+'/customers/'+draft.customer+'/profile').then(profile=>{if(ticket===reviewTicket&&review.open)render(profile.account);}).catch(e=>{if(ticket===reviewTicket&&review.open)render(null,'تعذر تحميل الحساب؛ لا يمكن تأكيد الأرصدة: '+errorMessage(e));}).finally(()=>{if(ticket===reviewTicket&&review.open)confirm.disabled=!!warnings.length;});
+    const customerPath=path+'/customers/'+draft.customer;
+    const account=data.mode==='postgres_staging'
+      ? api(customerPath+'/statement')
+      : api(customerPath+'/profile').then(profile=>profile.account);
+    account.then(statement=>{if(ticket===reviewTicket&&review.open)render(statement);}).catch(e=>{if(ticket===reviewTicket&&review.open)render(null,'تعذر تحميل الحساب؛ لا يمكن تأكيد الأرصدة: '+errorMessage(e));}).finally(()=>{if(ticket===reviewTicket&&review.open)confirm.disabled=!!warnings.length;});
   }
   confirm.onclick=async()=>{if(!pending||busy)return;busy=true;confirm.disabled=true;back.disabled=true;message.textContent='جارٍ الحفظ…';
     try{await refresh('/sales-documents/'+kind,pending,'تم حفظ المستند الموحد بنجاح.',true);review.close();basket.clear();pending=null;}
@@ -5777,6 +5781,49 @@ function luxeCompanyControl(path,data,refresh,teams,blocks,actions){
   queueMicrotask(load);return section;
 }
 
+function postgresStagingCompany(path, data, refresh, version) {
+  document.body.dataset.workspace = 'company';
+  const canSales = luxeActionAllowed(data.access_config, 'sales');
+  const canCollect = luxeActionAllowed(data.access_config, 'collections');
+  const labels = {
+    waiting:'بانتظار الاعتماد', preparing:'قيد التجهيز', ready:'جاهز للشحن',
+    shipped:'تم الشحن', delivered:'تم التسليم', invoiced:'تم إصدار الفاتورة',
+    cancelled:'ملغى', mixed:'حالات متعددة'
+  };
+  const actions = {
+    approve:['اعتماد','تم اعتماد الطلب.'], ready:['تم التجهيز','الطلب جاهز للشحن.'],
+    ship:['تسجيل الشحن','تم تسجيل شحن الطلب.'], cancel:['إلغاء الطلب','تم إلغاء الطلب.']
+  };
+  const orders = table(['رقم الطلب','العميل','الإجمالي','الحالة','الإجراءات'], data.order_documents.map(order => [
+    String(order.number), order.customer_name, money.format(order.total/100), labels[order.state] || order.state,
+    el('div',{className:'toolbar'},...order.actions.map(action => {
+      if (action === 'deliver') return deliveryForm(order.first_line, refresh, canCollect);
+      const [label, message] = actions[action];
+      return form([], label, () => refresh('/orders/'+order.first_line+'/'+action, {}, message, true));
+    }))
+  ]));
+  const customer = select('customer', data.customers.map(item => [item.id,item.name]));
+  const report = el('div');
+  let request = 0;
+  const accountForm = form([label('العميل',customer)], 'عرض كشف الحساب', async ({customer:id}) => {
+    const ticket = ++request;
+    const endpoint = path+'/customers/'+id;
+    const statement = await api(endpoint+'/statement');
+    if (ticket !== request || version !== viewVersion || customer.value !== id) return;
+    report.replaceChildren(el('h3',{},statement.customer.name),customerStatementPanel(endpoint,statement,null,false));
+    status();
+  });
+  customer.onchange = () => { request++; report.replaceChildren(); };
+  workspace.replaceChildren(
+    el('h1',{},data.branding.public_name),
+    el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزن الرئيسي والتحصيل وكشف الحساب'),
+    ...(canSales && data.flow ? [salesComposer(path,data,[['main','المخزن الرئيسي']],refresh,'orders')] : []),
+    panel('أحدث 100 طلب',orders),
+    ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
+    panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
+  );
+}
+
 async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
   const version = ++viewVersion;
   window.MadarLive?.setScope(null);
@@ -5791,18 +5838,23 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
     refresh:()=>{if(company===id&&version===viewVersion&&window.confirm('تحديث مساحة العمل؟ سيتم فقدان أي إدخال غير محفوظ.'))showCompany(id).catch(e=>status(errorMessage(e),true));},
     invalidate:()=>{if(company!==id||version!==viewVersion)return;viewVersion++;clearInterval(notificationTimer);company=null; user=null;clearCompanyCaches();workspace.replaceChildren(el('p',{},'تغيرت صلاحيات الجلسة. جارٍ إعادة التحقق…'));start().catch(e=>status(errorMessage(e),true));}});
   if(data.restricted){restrictedCompany(path,data);liveScope();return;}
+  const postgresStaging = data.mode === 'postgres_staging';
   const refresh = async (suffix, body, message, retryable = false, intent = body) => {
     const pendingKey = retryable ? JSON.stringify([user.email, path + suffix, intent]) : null;
     await api(path + suffix, body, retryable, intent);
     if (company === id) {
-      const reopen=luxePreview?ordersPanel.luxeOrderId?.():null;
-      const resume=!!(luxePreview&&visitUI?.recordOperation(suffix,body));
+      const reopen=!postgresStaging&&luxePreview?ordersPanel.luxeOrderId?.():null;
+      const resume=!!(!postgresStaging&&luxePreview&&visitUI?.recordOperation(suffix,body));
       if(resume){selectedCustomers.delete(path);customerViews.delete(path);}
       await showCompany(id,undefined,reopen,resume);
       status(message);
     }
     if (pendingKey) sessionStorage.removeItem(pendingKey);
   };
+  if (postgresStaging) {
+    postgresStagingCompany(path,data,refresh,version);
+    return;
+  }
   const blocks = [];
   if (data.role === 'owner') {
     const reps = data.members.filter(member => member.role === 'rep').map(member => [member.id,member.email]);
@@ -6135,7 +6187,7 @@ async function start() {
   }
   const logout = el('button', {className:'secondary', onclick:async () => {
     try {
-      const subscription = await currentPushSubscription().catch(() => null);
+      const subscription = user.mode === 'postgres_staging' ? null : await currentPushSubscription().catch(() => null);
       await api('/logout', subscription ? {push_endpoint:subscription.endpoint} : {});
       if (subscription) subscription.unsubscribe().catch(() => {});
       viewVersion++;
@@ -6151,8 +6203,10 @@ async function start() {
   }}, 'خروج');
   applyAppearance(user.appearance);
   const accountIdentity=el('bdi',{className:'v2-account-email'},user.email);
-  session.replaceChildren(luxePreview?el('div',{className:'luxe-account-chip'},el('span',{className:'luxe-account-glyph'},uiIcon('person')),el('div',{className:'luxe-account-copy'},accountIdentity,el('small',{},user.master?'إدارة المنصة':'الحساب الحالي'))):accountIdentity, experienceControl(), appearanceControls(user), logout);
-  if (user.master) {
+  session.replaceChildren(luxePreview?el('div',{className:'luxe-account-chip'},el('span',{className:'luxe-account-glyph'},uiIcon('person')),el('div',{className:'luxe-account-copy'},accountIdentity,el('small',{},user.master?'إدارة المنصة':'الحساب الحالي'))):accountIdentity, experienceControl(), ...(user.mode === 'postgres_staging' ? [] : [appearanceControls(user)]), logout);
+  if (user.master && user.mode === 'postgres_staging') {
+    workspace.replaceChildren(el('p',{},'إدارة المنصة خارج نطاق قبول PostgreSQL الحالي.'));
+  } else if (user.master) {
     await showMaster();
   } else if (user.companies.length) {
     const launch = new URLSearchParams(window.location.search);
