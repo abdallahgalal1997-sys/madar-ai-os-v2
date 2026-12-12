@@ -417,3 +417,24 @@ def write_staged(dsn,schema,company,actor,key,route,data,**scope):
     with closing(pg.connect(dsn,schema)) as db,pg.write(db):
         tx._lock_runtime(db,schema)
         return write_command(db,company,actor,key,route,data,**scope)
+
+
+def settings_command(db,company,actor,key,route,data,*,product=None):
+    from madar import core, inventory_valuation, master_access, postgres_storage as pg, postgres_transactions as tx, postgres_write, stock_custody
+    role=postgres_write._require_member(db,company,actor,'owner')
+    if not isinstance(data,dict):
+        raise core.Problem(400,'invalid_inventory_cost' if product else 'invalid_stock_transfer_settings')
+    master_access.require_command(tx.effective_access(db,company,actor,role),route,data)
+    user={'id':actor}
+    operation=(lambda: inventory_valuation.set_cost(db,company,user,product,data,postgres=True)) if product else (
+        lambda: stock_custody.configure(db,company,user,role,data,postgres=True))
+    return core.command(db,company,user,key,route,data,operation,backend=pg)
+
+
+def write_settings_staged(dsn,schema,company,actor,key,route,data,**scope):
+    from contextlib import closing
+    from madar import postgres_storage as pg, postgres_transactions as tx
+    tx._test_scope(dsn,schema)
+    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        tx._lock_runtime(db,schema)
+        return settings_command(db,company,actor,key,route,data,**scope)

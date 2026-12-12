@@ -1,4 +1,6 @@
 """Read-only reconciliation of source documents and current stock projections."""
+import re
+
 from madar import core, reports
 
 # The main warehouse is a derived view, not an independent stock record.
@@ -94,7 +96,21 @@ WITH business AS (
 """
 
 
-def report(db, company, role, query):
+# Derive the actual main balance from stored company/custody balances, not
+# from the reconstructed stock view (otherwise drift can be hidden).
+PG_CHECKS = CHECKS.replace("""SELECT product,'main' AS location,stock,reserved FROM main_stock WHERE company=:company""", """
+    SELECT p.id AS product,'main' AS location,p.stock-COALESCE(c.stock,0)-COALESCE(t.qty,0) AS stock,p.reserved-COALESCE(c.reserved,0) AS reserved
+    FROM products p LEFT JOIN (
+        SELECT company,product,SUM(stock) AS stock,SUM(reserved) AS reserved
+        FROM stock_custody GROUP BY company,product
+    ) c ON c.company=p.company AND c.product=p.id
+    LEFT JOIN sales_stock_transit_check t ON t.company=p.company AND t.product=p.id
+    WHERE p.company=:company""").replace("stock_dispatch_progress", "sales_dispatch_progress").replace(
+        "MIN(actual_stock,actual_reserved,actual_stock-actual_reserved)",
+        "LEAST(actual_stock,actual_reserved,actual_stock-actual_reserved)")
+
+
+def report(db, company, role, query, *, postgres=False):
     core.require_role(role, 'owner', 'accountant')
     try:
         fields = reports.query_fields(query, ('page',))
@@ -104,14 +120,27 @@ def report(db, company, role, query):
     except (ValueError, OverflowError):
         raise core.Problem(400, 'invalid_report_filter') from None
     params = dict(company=company, size=reports.PAGE_SIZE, offset=(page-1)*reports.PAGE_SIZE)
-    counts = dict(db.execute(CHECKS + 'SELECT kind,COUNT(*) FROM issues GROUP BY kind', params))
-    issues = [dict(row) for row in db.execute(CHECKS + '''
+    def execute(statement):
+        if postgres:
+            statement = re.sub(r':(company|size|offset)\b',r'%(\1)s',PG_CHECKS+statement)
+        else:
+            statement = CHECKS+statement
+        return db.execute(statement,params)
+    counts = {row['kind']:row['n'] for row in execute('SELECT kind,COUNT(*) AS n FROM issues GROUP BY kind')}
+    issues = [dict(row) for row in execute('''
         SELECT i.*,p.name AS product_name,u.email AS location_name FROM issues i
         JOIN products p ON p.company=:company AND p.id=i.product
         LEFT JOIN members m ON m.company=:company AND m.user_id=i.location
         LEFT JOIN users u ON u.id=m.user_id
-        ORDER BY i.kind,i.product,i.location,i.ref LIMIT :size OFFSET :offset''', params)]
-    checked = db.execute('SELECT COUNT(*) FROM products WHERE company=?', (company,)).fetchone()[0]
+        ORDER BY i.kind,i.product,i.location,i.ref LIMIT :size OFFSET :offset''')]
+    if postgres:
+        checked = db.execute('SELECT COUNT(*) AS n FROM products WHERE company=%s',(company,)).fetchone()['n']
+        for issue in issues:
+            for key in ('expected','actual'):
+                if issue[key] is not None:
+                    issue[key]=int(issue[key])
+    else:
+        checked = db.execute('SELECT COUNT(*) FROM products WHERE company=?', (company,)).fetchone()[0]
     unknown = counts.get('opening_unknown', 0)
     return {'checked_products':checked, 'unknown_openings':unknown,
             'difference_count':sum(counts.values())-unknown, 'count':sum(counts.values()),

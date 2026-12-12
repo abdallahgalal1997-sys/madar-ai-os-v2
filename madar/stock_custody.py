@@ -52,19 +52,27 @@ def change(db, company, product, rep, *, stock=0, reserved=0):
                    (stock, reserved, company, product, rep))
 
 
-def approval_required(db, company):
-    row = core.one(db, 'SELECT approval FROM stock_transfer_settings WHERE company=?', company)
+def approval_required(db, company, *, postgres=False):
+    if postgres:
+        row=db.execute('SELECT approval FROM stock_transfer_settings WHERE company=%s',(company,)).fetchone()
+    else:
+        row = core.one(db, 'SELECT approval FROM stock_transfer_settings WHERE company=?', company)
     return row is None or bool(row['approval'])
 
 
-def configure(db, company, user, role, data):
+def configure(db, company, user, role, data, *, postgres=False):
     core.require_role(role, 'owner')
     if set(data) != {'approval'} or type(data['approval']) is not bool:
         raise core.Problem(400, 'invalid_stock_transfer_settings')
-    if approval_required(db, company) != data['approval']:
-        db.execute("""INSERT INTO stock_transfer_settings VALUES(?,?)
-                      ON CONFLICT(company) DO UPDATE SET approval=excluded.approval""", (company, data['approval']))
-        core.audit(db, company, user['id'], 'stock_transfer.settings_changed', company, data)
+    if approval_required(db,company,postgres=postgres) != data['approval']:
+        if postgres:
+            from madar import postgres_storage as backend
+        else:
+            from madar import storage as backend
+        statement = """INSERT INTO stock_transfer_settings VALUES(?,?)
+                      ON CONFLICT(company) DO UPDATE SET approval=excluded.approval"""
+        db.execute(statement.replace('?','%s') if postgres else statement,(company,int(data['approval'])))
+        core.audit(db, company, user['id'], 'stock_transfer.settings_changed', company, data,backend=backend)
     return data
 
 

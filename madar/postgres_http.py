@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
-from madar import postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation
+from madar import postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -76,7 +76,7 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation'))):
+        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
@@ -93,6 +93,11 @@ class StagingRuntime:
                 return self.company_workspace(db, company, role, access, rep)
             if action == '/customers':
                 return self.customers(db, company, rep)
+            ledger = re.fullmatch(r'/products/([a-f0-9-]+)/inventory-ledger',action)
+            if ledger:
+                return inventory_ledger.report(db,company,role,ledger[1],query,user,postgres=True)
+            if action == '/stock-reconciliation':
+                return stock_reconciliation.report(db,company,role,query,postgres=True)
             if action == '/inventory-valuation':
                 return inventory_valuation.report(db,company,role,query,postgres=True)
             main_count = MAIN_COUNT.fullmatch(action)
@@ -296,6 +301,7 @@ class StagingRuntime:
             'customers': self.customers(db, company, rep), 'products': products,
             'product_categories': categories, 'commercial_policy': policy,
             'stock_custody': {'positions': stock},
+            'stock_transfer_approval': stock_custody.approval_required(db,company,postgres=True),
             'stock_transfers': postgres_stock_custody.staff_transfers(db,company,rep),
             'return_locations': pg.rows(db, """
                 SELECT m.user_id AS id,u.email
@@ -393,6 +399,12 @@ class StagingRuntime:
             return self._command(company, action, actor, key, data)
 
     def _command(self, company, action, actor, key, data):
+        cost = re.fullmatch(r'/products/([a-f0-9-]+)/reference-cost',action or '')
+        if cost or action == '/stock-transfer-settings':
+            scope = {'product':cost[1]} if cost else {}
+            if self.sales_writer is not None:
+                return self.sales_writer.inventory_settings(company,actor,key,action,data,**scope)
+            return postgres_inventory_counts.write_settings_staged(self.dsn,self.schema,company,actor,key,action,data,**scope)
         main_count = MAIN_COUNT.fullmatch(action or '')
         custody_count = CUSTODY_COUNT.fullmatch(action or '')
         if main_count or custody_count:

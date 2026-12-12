@@ -49,7 +49,7 @@ class PostgresHTTPGuardTests(unittest.TestCase):
                      os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
                      'independent disposable PostgreSQL staging clusters required')
 class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
-    def setUp(self, *, custody=False):
+    def setUp(self, *, custody=False, keep_snapshot=False):
         from psycopg import sql
         from madar import postgres_storage as pg
         from tools.run_staging_acceptance import preflight
@@ -111,6 +111,13 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.assertEqual(35,pg.initialize_affiliate(self.dsn,self.schema))
         self.assertEqual('imported',current_snapshot.rehearse(
             self.transfer_path,self.dsn,self.schema,synthetic=True)['status'])
+        if keep_snapshot:
+            import shutil
+            retained = tempfile.TemporaryDirectory()
+            self.addCleanup(retained.cleanup)
+            path = Path(retained.name)/'snapshot.sqlite3'
+            shutil.copyfile(self.transfer_path,path)
+            self.transfer_path = path
         fixture.doCleanups()
 
         tmp = tempfile.TemporaryDirectory()
@@ -1376,10 +1383,10 @@ class PostgresCustodyReturnTests(unittest.TestCase):
                      os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
                      'independent disposable PostgreSQL staging clusters required')
 class PostgresStockTransferTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, *, keep_snapshot=False):
         self.case=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
         self.addCleanup(self.case.doCleanups)
-        self.case.setUp(custody=True)
+        self.case.setUp(custody=True,keep_snapshot=keep_snapshot)
         self.writers=self.case.configure_sales_writers()
         self.company=self.case.company_b.rsplit('/',1)[-1]
         self.path=self.case.company_b+'/stock-transfers'
@@ -1715,7 +1722,7 @@ class PostgresInventoryCountTests(unittest.TestCase):
     def setUp(self):
         self.fixture = PostgresStockTransferTests()
         self.addCleanup(self.fixture.doCleanups)
-        self.fixture.setUp()
+        self.fixture.setUp(keep_snapshot=True)
         self.case = self.fixture.case
         self.company = self.fixture.company
         self.owner, self.rep, self.other = self.fixture.owner,self.fixture.rep,self.fixture.other
@@ -1808,6 +1815,8 @@ class PostgresInventoryCountTests(unittest.TestCase):
     def test_browser_count_and_review(self):
         from playwright.sync_api import sync_playwright, expect
         c=self.case
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("UPDATE products SET name='Synthetic Count Browser Product' WHERE company=%s AND id=%s",(self.company,c.rep_product))
         with sync_playwright() as playwright:
             browser=playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
             page=browser.new_page()
@@ -1826,9 +1835,107 @@ class PostgresInventoryCountTests(unittest.TestCase):
             ident=response.value.json()['id']
             panel.get_by_text('اعتماد تسوية الكمية',exact=True).first.click()
             panel.locator('details[open] input[name=reason]').fill('Verified synthetic count')
+            old_panel=panel.element_handle()
             with page.expect_response(lambda r:r.url.endswith('/'+ident+'/adjust') and r.request.method=='POST') as response:
                 panel.get_by_role('button',name='اعتماد تسوية الكمية',exact=True).click()
             self.assertTrue(response.value.ok,response.value.text())
+            page.wait_for_function('(node) => !node.isConnected',arg=old_panel)
             expect(page.get_by_role('heading',name='الجرد وتسوية الفروق',exact=True)).to_be_visible()
+            panel.locator('select[name=product]').select_option(c.rep_product)
+            panel.get_by_role('button',name='فتح كشف الحركة').click()
+            expect(panel.get_by_role('cell',name='تسوية جرد',exact=True)).to_be_visible()
+            reconciliation=page.locator('section').filter(has=page.get_by_role('heading',name='مطابقة أرصدة وحجوزات المخزون',exact=True))
+            reconciliation.get_by_role('button',name='فحص سلامة المخزون').click()
+            expect(reconciliation.get_by_text('لم تظهر فروق في نطاق الفحص.',exact=True)).to_be_visible()
+            product_name=panel.locator('select[name=product] option:checked').inner_text()
+            valuation=page.locator('section').filter(has=page.get_by_role('heading',name='تقييم المخزون بالتكلفة المرجعية',exact=True))
+            valuation.get_by_role('button',name='عرض التقييم').click()
+            row=valuation.get_by_role('row').filter(has=page.get_by_role('cell',name=product_name,exact=True))
+            row.get_by_text('تعديل التكلفة',exact=True).click()
+            row.locator('input[name=cost]').fill('12.50')
+            with page.expect_response(lambda r:r.url.endswith('/'+c.rep_product+'/reference-cost') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='حفظ التكلفة').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            transfer=page.locator('section').filter(has=page.get_by_role('heading',name='تحويلات المخزون والعهد',exact=True))
+            transfer.locator('select[name=approval]').select_option('no')
+            with page.expect_response(lambda r:r.url.endswith('/stock-transfer-settings') and r.request.method=='POST') as response:
+                transfer.get_by_role('button',name='حفظ طريقة الترحيل').click()
+            self.assertTrue(response.value.ok,response.value.text())
             browser.close()
         self.assertEqual((3,1,2,0),self.fixture.balances())
+
+    def test_stock_reconciliation_matches_legacy_and_detects_drift(self):
+        c=self.case
+        path=c.company_b+'/stock-reconciliation'
+        clean=c.request(path,self.owner)[0]
+        self.assertEqual((2,0),(clean['checked_products'],clean['difference_count']))
+        c.request(path,self.rep,status=403)
+        c.request(path,self.case.login('direct'),status=404)
+        c.request(path+'?page=0',self.owner,status=400)
+        count,_=self.record(self.main,self.owner,3)
+        c.request(self.main+'/'+count['id']+'/adjust',self.owner,key=uuid4(),data={'reason':'Verified'})
+        self.assertEqual(0,c.request(path,self.owner)[0]['difference_count'])
+        # Introduce a synthetic discrepancy in the materialized total, not in
+        # the source documents. Read-only reconciliation must detect it.
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute('UPDATE products SET stock=stock+2 WHERE company=%s AND id=%s',(self.company,c.rep_product))
+        report=c.request(path,self.owner)[0]
+        self.assertEqual({'location_stock':1,'total_stock':1},report['counts'])
+        self.assertEqual([(3,5),(5,7)],sorted((i['expected'],i['actual']) for i in report['issues']))
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            self.assertEqual(7,c.pg.one(db,'SELECT stock FROM products WHERE company=%s AND id=%s',self.company,c.rep_product)['stock'])
+
+    def test_inventory_ledger_snapshot_parity_and_adjustment(self):
+        c=self.case
+        endpoint=c.company_b+'/products/'+c.rep_product+'/inventory-ledger'
+        # The imported fixture contains the actual opening, transfer, receive
+        # and custody sale. Read the SQLite snapshot with the shared reporter.
+        import sqlite3
+        from madar import inventory_ledger
+        from datetime import datetime
+        from madar.reports import CAIRO
+        today=datetime.now(CAIRO).date().isoformat()
+        period='from='+today+'&to='+today
+        for location,actor in [('all',self.owner),('main',self.owner),(c.rep_id,self.rep)]:
+            query=period+'&location='+location
+            actual=c.request(endpoint+'?'+query,actor)[0]
+            with closing(sqlite3.connect(c.transfer_path.as_uri()+'?mode=ro',uri=True)) as sqlite:
+                sqlite.row_factory=sqlite3.Row
+                reference=inventory_ledger.report(sqlite,self.company,'rep' if actor==self.rep else 'owner',
+                                                c.rep_product,query,{'id':c.rep_id})
+            self.assertEqual(reference,actual)
+        c.request(endpoint+'?'+period,self.rep,status=403)
+        c.request(endpoint+'?'+period+'&location='+c.rep_id,self.other,status=404)
+        count,_=self.record(self.custody,self.rep,3)
+        c.request(self.custody+'/'+count['id']+'/adjust',self.owner,key=uuid4(),data={'reason':'Verified'})
+        after=c.request(endpoint+'?'+period+'&location='+c.rep_id,self.rep)[0]
+        self.assertEqual((3,0),(after['closing'],after['stock_difference']))
+        self.assertEqual('adjustment',after['entries'][-1]['kind'])
+        self.assertEqual(1,after['entries'][-1]['delta'])
+
+    def test_inventory_settings_cost_and_transfer_policy(self):
+        c=self.case
+        path=c.company_b+'/products/'+c.rep_product+'/reference-cost'
+        valuation=c.company_b+'/inventory-valuation'
+        item=next(p for p in c.request(valuation,self.owner)[0]['items'] if p['id']==c.rep_product)
+        key=uuid4()
+        body={'unit_cost':1234,'revision':item['revision']}
+        c.request(path,self.rep,key=uuid4(),data=body,status=403)
+        c.request(path,c.login('direct'),key=uuid4(),data=body,status=404)
+        cost=c.request(path,self.owner,key=key,data=body)[0]
+        self.assertEqual(cost,c.request(path,self.owner,key=key,data=body)[0])
+        self.assertEqual(item['revision']+1,cost['revision'])
+        c.request(path,self.owner,key=uuid4(),data=body,status=409)
+        item=next(p for p in c.request(valuation,self.owner)[0]['items'] if p['id']==c.rep_product)
+        self.assertEqual('4936',item['value'])
+        c.request(path,self.owner,key=uuid4(),data={'unit_cost':None,'revision':cost['revision']})
+        self.assertIsNone(next(p for p in c.request(valuation,self.owner)[0]['items'] if p['id']==c.rep_product)['value'])
+        settings=c.company_b+'/stock-transfer-settings'
+        c.request(settings,self.rep,key=uuid4(),data={'approval':False},status=403)
+        key=uuid4()
+        self.assertEqual({'approval':False},c.request(settings,self.owner,key=key,data={'approval':False})[0])
+        self.assertEqual({'approval':False},c.request(settings,self.owner,key=key,data={'approval':False})[0])
+        self.assertFalse(c.request(c.company_b,self.owner)[0]['stock_transfer_approval'])
+        transfer=c.request(self.fixture.path,self.owner,key=uuid4(),data={'product':c.rep_product,'rep':c.rep_id,'direction':'issue','qty':1})[0]
+        self.assertEqual('in_transit',transfer['status'])
+        self.assertEqual((4,1,2,1),self.fixture.balances())

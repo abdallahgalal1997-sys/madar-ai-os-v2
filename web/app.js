@@ -5798,6 +5798,9 @@ function postgresStagingTransfers(path, data, locations, refresh) {
   const repOnly = data.role === 'rep';
   const canWrite = luxeActionAllowed(data.access_config,'inventory');
   const controls = [];
+  if(canWrite && data.role==='owner') controls.push(form([label('تحويلات الإدارة',
+      select('approval',[['yes','بعد الاعتماد'],['no','مباشر']],data.stock_transfer_approval?'yes':'no'))],
+    'حفظ طريقة الترحيل',fields=>refresh('/stock-transfer-settings',{approval:fields.approval==='yes'},'تم حفظ طريقة الترحيل.',true)));
   if (canWrite && data.return_locations.length && data.products.length) {
     const direction = select('direction',repOnly ? [['return','رد للمخزن']] :
       [['issue','صرف للمندوب'],['return','رد للمخزن']]);
@@ -5880,18 +5883,28 @@ function postgresStagingCounts(path,data,locations,refresh) {
   const product = select('product',data.products.map(p=>[p.id,p.name]));
   const location = select('location',available);
   let pending;
+  const ledger = inventoryLedgerPanel(path);
+  const movementLocations = [['all','إجمالي الشركة'],...available].filter(([id])=>data.role!=='rep'||id!=='all');
+  const movementLocation = select('movement_location',movementLocations);
+  const movement = el('button',{type:'button',className:'secondary',onclick:()=>{
+    const item=data.products.find(p=>p.id===product.value);
+    if(item) ledger.open(item,movement,movementLocation.value==='all'?null:movementLocations.find(([id])=>id===movementLocation.value));
+  }},'فتح كشف الحركة');
+  movementLocation.onchange=()=>ledger.hide();
   const counts = inventoryCountsPanel(path,data.role,refresh,()=>pending?.load(),
     luxeActionAllowed(data.access_config,'inventory'));
   const open = el('button',{type:'button',className:'secondary',onclick:()=>{
     const item=data.products.find(p=>p.id===product.value);
     if(item) counts.open(item,open,location.value==='main'?null:available.find(([id])=>id===location.value));
   }},'فتح سجل الجرد');
-  product.onchange=location.onchange=()=>counts.hide();
+  product.onchange=()=>{counts.hide();ledger.hide();};
+  location.onchange=()=>counts.hide();
   if(data.role!=='rep') pending=pendingCustodyCounts(path,(item,button)=>{
     counts.open({id:item.product,name:item.product_name},button,[item.stock_rep,item.rep_email]);
   });
   return panel('الجرد وتسوية الفروق',el('div',{className:'toolbar'},label('الصنف',product),
-    label('المخزن أو العهدة',location),open),pending?.section||'',counts.section);
+    label('المخزن أو العهدة',location),open),pending?.section||'',counts.section,
+    el('div',{className:'toolbar'},label('نطاق الحركة',movementLocation),movement),ledger.section);
 }
 
 function postgresStagingCompany(path, data, refresh, version) {
@@ -5957,7 +5970,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     panel('أحدث 100 طلب',orders),
     postgresStagingTransfers(path,data,locations,refresh),
     ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
-    ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,false)] : []),
+    ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path)] : []),
     ...(!['owner','accountant'].includes(data.role)?[]:[dispatchIncidentReportPanel(path,
       {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
         const endpoint='/stock-transfers/'+id;

@@ -19,7 +19,7 @@ READ = {
     'flows': ('company','version','approval','fulfillment'),
     'products': ('company','id','name','price','stock','reserved'),
     'product_settings': ('company','product','active'),
-    'product_reference_costs': ('company','product','unit_cost'),
+    'product_reference_costs': ('company','product','unit_cost','revision'),
     'commercial_customers': ('company','customer','price_tier'),
     'commercial_policies': ('company','rep_discount_bps','rep_bonus_bps'),
     'commercial_products': ('company','product','pack_size','wholesale_price','retail_price','revision'),
@@ -47,6 +47,8 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'product_reference_costs': ('company','product','unit_cost','revision'),
+    'stock_transfer_settings': ('company','approval'),
     'inventory_counts': ('company','id','product','actor','expected','counted','movement_revision','note','created','stock_rep','source_sequence'),
     'inventory_count_reviews': ('company','count_id','reviewer','decision','reason','created','source_sequence'),
     'stock_transfers': ('company','id','product','rep','direction','qty','status','actor','created',
@@ -71,6 +73,8 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'product_reference_costs': ('unit_cost','revision'),
+    'stock_transfer_settings': ('approval',),
     'stock_dispatch_incidents': ('status','settled_qty','review_reason','reviewer','reviewed_at'),
     'stock_transfers': ('status','reviewer','reviewed_at'),
     'stock_custody': ('stock','reserved'),
@@ -230,6 +234,11 @@ SALE_EVENTS = {
             SELECT 1 FROM {schema}.stock_dispatch_incidents i WHERE i.company=audit.company AND i.id=audit.subject
               AND ((action='stock_dispatch.incident_reported' AND i.reporter=audit.actor AND i.status='pending')
                 OR (action='stock_dispatch.incident_'||i.status AND i.status<>'pending' AND i.reviewer=audit.actor))))
+        OR (action='stock_transfer.settings_changed' AND subject=audit.company AND EXISTS (
+            SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner'))
+        OR (action='product.reference_cost_changed' AND EXISTS (
+            SELECT 1 FROM {schema}.members m JOIN {schema}.product_reference_costs p ON p.company=m.company
+            WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner' AND p.product=audit.subject))
         OR (action='inventory_count.recorded' AND EXISTS (
             SELECT 1 FROM {schema}.inventory_counts c WHERE c.company=audit.company AND c.id=audit.subject AND c.actor=audit.actor))
         OR (action IN ('inventory_count.adjusted','inventory_count.closed') AND EXISTS (
@@ -262,6 +271,13 @@ SALE_EVENTS = {
             OR (a.action IN ('stock_dispatch.incident_reported','stock_dispatch.incident_approved','stock_dispatch.incident_dismissed') AND EXISTS (
                 SELECT 1 FROM {schema}.stock_dispatch_incidents i WHERE i.company=a.company AND i.id=a.subject
                     AND i.id=outbox.payload::jsonb->>'incident' AND i.transfer=outbox.payload::jsonb->>'transfer'))
+            OR (a.action='stock_transfer.settings_changed' AND a.subject=a.company AND EXISTS (
+                SELECT 1 FROM {schema}.stock_transfer_settings t WHERE t.company=a.company
+                  AND (t.approval=1)=(outbox.payload::jsonb->>'approval')::boolean))
+            OR (a.action='product.reference_cost_changed' AND a.subject=outbox.payload::jsonb->>'product' AND EXISTS (
+                SELECT 1 FROM {schema}.product_reference_costs c WHERE c.company=a.company AND c.product=a.subject
+                  AND c.unit_cost IS NOT DISTINCT FROM (outbox.payload::jsonb->>'unit_cost')::bigint
+                  AND c.revision=(outbox.payload::jsonb->>'revision')::bigint))
             OR (a.action IN ('inventory_count.adjusted','inventory_count.closed') AND EXISTS (
                 SELECT 1 FROM {schema}.inventory_counts c WHERE c.company=a.company AND c.id=a.subject
                   AND c.id=outbox.payload::jsonb->>'count' AND c.product=outbox.payload::jsonb->>'product'))
@@ -491,6 +507,11 @@ class SalesWriter:
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def inventory_settings(self,company,actor,key,route,data,**scope):
+        from madar import postgres_inventory_counts
+        with self.locked_company(company) as db:
+            return postgres_inventory_counts.settings_command(db,company,actor,key,route,data,**scope)
 
     def inventory_count(self,company,actor,key,route,data,**scope):
         from madar import postgres_inventory_counts

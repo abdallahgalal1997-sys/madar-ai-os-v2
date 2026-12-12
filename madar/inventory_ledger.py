@@ -1,3 +1,5 @@
+import re
+
 from madar import core, reports, stock_custody
 
 MOVEMENTS = """
@@ -94,7 +96,16 @@ SELECT ref,kind,delta,damaged,posted_at,note,
 """
 
 
-def report(db, company, role, product, query, user=None):
+def postgres_statement(statement):
+    """Translate only known placeholders and storage-specific expressions."""
+    statement = statement.replace('.rowid','.source_sequence').replace('rep IS :rep','rep IS NOT DISTINCT FROM :rep')
+    types = {'rep':'text','company':'text','product':'text','location':'text',
+             'start':'timestamptz','end':'timestamptz','created':'timestamptz',
+             'seed':'bigint','opening':'bigint','offset':'bigint','size':'bigint'}
+    return re.sub(r':([a-z_]+)\b',lambda m: f"%({m[1]})s::{types[m[1]]}",statement)
+
+
+def report(db, company, role, product, query, user=None, *, postgres=False):
     try:
         fields = reports.query_fields(query, ('from', 'to', 'page', 'location'))
         first, last, start, end = reports.cairo_period(fields)
@@ -108,34 +119,69 @@ def report(db, company, role, product, query, user=None):
         core.require_role(role, 'owner', 'accountant')
         rep = None
     else:
-        rep = stock_custody.validate_location(db, company, location, user['id'] if role == 'rep' else None)
-    item = core.one(db, """SELECT p.name,p.stock,p.reserved,p.stock-p.reserved-COALESCE(t.qty,0) AS available,
+        if postgres:
+            from madar import postgres_inventory_counts
+            rep = postgres_inventory_counts.location(db,company,user['id'],role,location)
+        else:
+            rep = stock_custody.validate_location(db, company, location, user['id'] if role == 'rep' else None)
+    statement = """SELECT p.name,p.stock,p.reserved,p.stock-p.reserved-COALESCE(t.qty,0) AS available,
                                   COALESCE(t.qty,0) AS in_transit,i.quantity,
                                   (SELECT MIN(created) FROM audit WHERE company=p.company
                                    AND action='product.created' AND subject=p.id) AS created
                              FROM products p LEFT JOIN inventory_openings i ON i.company=p.company AND i.product=p.id
                              LEFT JOIN stock_in_transit t ON t.company=p.company AND t.product=p.id
-                            WHERE p.company=? AND p.id=?""", company, product)
+                            WHERE p.company=? AND p.id=?"""
+    if postgres:
+        item = db.execute(statement.replace('stock_in_transit','sales_stock_transit_check').replace('?','%s'),
+                          (company,product)).fetchone()
+        if item:
+            for key in ('stock','reserved','available','in_transit','quantity'):
+                if item[key] is not None:
+                    item[key]=int(item[key])
+    else:
+        item = core.one(db,statement,company,product)
     if item is None:
         raise core.Problem(404, 'product_not_found')
     params = dict(company=company, product=product, start=start, end=end,
                   size=reports.PAGE_SIZE, offset=(page-1)*reports.PAGE_SIZE, location=location, rep=rep)
     inferred = rep is None and item['quantity'] is None
     if inferred:
-        movement = db.execute(MOVEMENTS + 'SELECT COALESCE(SUM(delta),0) FROM movements', params).fetchone()[0]
+        statement = MOVEMENTS + 'SELECT COALESCE(SUM(delta),0) AS movement FROM movements'
+        movement = (int(db.execute(postgres_statement(statement),params).fetchone()['movement']) if postgres
+                    else db.execute(statement,params).fetchone()[0])
         seed = item['stock'] - movement
     else:
         seed = item['quantity'] if rep is None else 0
     current = {key: item[key] for key in ('stock', 'reserved', 'available')}
     if location != 'all':
-        current = stock_custody.position(db, company, product, rep)
+        if postgres:
+            if rep is None:
+                # Actual balances, not the reconstructed ledger calculation.
+                custody = db.execute('SELECT COALESCE(SUM(stock),0) AS stock,COALESCE(SUM(reserved),0) AS reserved FROM stock_custody WHERE company=%s AND product=%s',
+                                     (company,product)).fetchone()
+                current = {'stock':item['stock']-int(custody['stock'])-item['in_transit'],
+                           'reserved':item['reserved']-int(custody['reserved'])}
+            else:
+                current = db.execute('SELECT stock,reserved FROM stock_custody WHERE company=%s AND product=%s AND rep=%s',
+                                     (company,product,rep)).fetchone() or {'stock':0,'reserved':0}
+        else:
+            current = stock_custody.position(db, company, product, rep)
         current['available'] = current['stock'] - current['reserved']
     params.update(seed=seed, created=item['created'])
-    totals = dict(db.execute(SUMMARY, params).fetchone())
+    totals = dict(db.execute(postgres_statement(SUMMARY) if postgres else SUMMARY,params).fetchone())
+    if postgres:
+        totals = {key:int(value) for key,value in totals.items()}
     reliable = seed >= 0 and not totals['undated']
     opening = totals['opening'] if reliable else None
     closing = opening + totals['incoming'] - totals['outgoing'] if reliable else None
-    entries = [dict(row) for row in db.execute(ENTRIES, {**params, 'opening': opening})]
+    entries = [dict(row) for row in db.execute(postgres_statement(ENTRIES) if postgres else ENTRIES,
+                                               {**params, 'opening':opening})]
+    if postgres:
+        for row in entries:
+            row['posted_at']=row['posted_at'].strftime('%Y-%m-%d %H:%M:%S')
+            for key in ('delta','damaged','balance'):
+                if row[key] is not None:
+                    row[key]=int(row[key])
     total_delta = totals.pop('total_delta')
     return {
         'product': {'id': product, 'name': item['name']}, 'from': first.isoformat(), 'to': last.isoformat(),
