@@ -203,14 +203,18 @@ def _reschedule(db,company,actor,record,data,*,scoped):
     return {'id':reference,'expected_on':expected,'revision':revision}
 
 
-def write_command(db,company,actor,key,route,data,*,reference=None,action=None,scoped=False):
+def write_command(db,company,actor,key,route,data,*,reference=None,action=None,incident=None,incident_route=False,scoped=False):
     from madar import postgres_transactions as tx, postgres_storage as pg, postgres_write
-    roles=('rep',) if action=='receive' else ('owner','accountant') if action else ('owner','accountant','rep')
+    roles=(('owner',) if action else ('owner','accountant','rep')) if incident_route else ('rep',) if action=='receive' else ('owner','accountant') if action else ('owner','accountant','rep')
     role=postgres_write._require_member(db,company,actor,*roles)
     if not isinstance(data,dict):
         raise core.Problem(400,'invalid_stock_transfer')
     master_access.require_command(tx.effective_access(db,company,actor,role),route,data)
-    if reference is None:
+    if incident_route:
+        from madar import postgres_dispatch_incidents
+        def execute():
+            return postgres_dispatch_incidents.execute(db,company,actor,role,reference,incident,action,data,scoped=scoped)
+    elif reference is None:
         batch=route.endswith('/batch')
         items=stock_custody.batch_details(role,data) if batch else [data]
         for item in items:
@@ -261,6 +265,8 @@ def staff_transfers(db,company,rep):
                COALESCE(d.received,CASE WHEN t.status='posted' AND t.direction='issue' THEN t.qty ELSE 0 END)::bigint AS received,
                COALESCE(d.recovered,0)::bigint AS recovered,COALESCE(d.lost,0)::bigint AS lost,
                COALESCE(d.remaining,0)::bigint AS remaining,t.expected_on::text,t.schedule_revision,
+               EXISTS(SELECT 1 FROM stock_dispatch_incidents i WHERE i.company=t.company AND i.transfer=t.id) AS has_incidents,
+               EXISTS(SELECT 1 FROM stock_dispatch_incidents i WHERE i.company=t.company AND i.transfer=t.id AND i.status='pending') AS pending_incident,
                CASE WHEN d.remaining>0 AND d.remaining=d.qty THEN 'in_transit'
                     WHEN d.remaining>0 THEN 'partial' WHEN d.recovered>0 OR d.lost>0 THEN 'closed'
                     ELSE t.status END AS status

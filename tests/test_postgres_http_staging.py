@@ -1515,6 +1515,64 @@ class PostgresStockTransferTests(unittest.TestCase):
         self.assertEqual(2,len(events))
         self.assertEqual(['2026-12-15','2026-12-16'],[json.loads(e['payload'])['previous_expected_on'] for e in events])
 
+    def test_company_bound_dispatch_incident_review_replay_and_report(self):
+        case=self.case
+        body={'product':case.rep_product,'rep':case.rep_id,'direction':'issue','qty':2}
+        ref=case.request(self.path,self.owner,key=uuid4(),data=body)[0]['id']
+        case.request(self.path+'/'+ref+'/approve',self.owner,key=uuid4(),data={})
+        endpoint=self.path+'/'+ref+'/incidents'
+        self.assertEqual((4,0,2,2),self.balances())
+        case.request(endpoint,self.other,key=uuid4(),data={'qty':1,'reason':'wrong rep'},status=404)
+        case.request(endpoint,self.rep,key=uuid4(),data={'qty':3,'reason':'over limit'},status=409)
+        key=uuid4()
+        body={'qty':2,'reason':'synthetic difference'}
+        first=case.request(endpoint,self.rep,key=key,data=body)[0]
+        self.assertEqual(first,case.request(endpoint,self.rep,key=key,data=body)[0])
+        case.request(endpoint,self.rep,key=uuid4(),data=body,status=409)
+        self.assertEqual((4,0,2,2),self.balances())
+        self.assertEqual(first['id'],case.request(endpoint+'?page=1',self.rep)[0]['items'][0]['id'])
+        case.request(endpoint,self.other,status=404)
+        detail=endpoint+'/'+first['id']
+        case.request(detail,self.other,status=404)
+        case.request(detail+'/approve',self.rep,key=uuid4(),data={'qty':1,'reason':'denied'},status=403)
+        case.request(self.path+'/'+ref+'/receive',self.rep,key=uuid4(),data={'qty':1})
+        case.request(detail+'/approve',self.owner,key=uuid4(),data={'qty':2,'reason':'too much'},status=409)
+        key=uuid4()
+        body={'qty':1,'reason':'confirmed loss'}
+        from psycopg import sql
+        writer=sql.Identifier(self.writers[self.company]['user'])
+        outbox=sql.Identifier(case.schema,'outbox')
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,writer))
+        before=self.balances()
+        case.request(detail+'/approve',self.owner,key=key,data=body,status=503)
+        self.assertEqual(before,self.balances())
+        self.assertEqual('pending',case.request(detail,self.owner)[0]['item']['status'])
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,writer))
+        result=case.request(detail+'/approve',self.owner,key=key,data=body)[0]
+        self.assertEqual(result,case.request(detail+'/approve',self.owner,key=key,data=body)[0])
+        case.request(detail+'/approve',self.owner,key=uuid4(),data=body,status=409)
+        self.assertEqual((3,0,3,0),self.balances())
+        self.assertEqual('approved',case.request(detail,self.owner)[0]['item']['status'])
+        report=case.company_b+'/stock-dispatch-incident-report'
+        case.request(report,self.rep,status=403)
+        report_data=case.request(report+'?status=approved',self.owner)[0]
+        self.assertEqual(1,report_data['totals']['settled_qty'])
+        # A second dispatch can be dismissed after its remaining quantity reaches zero.
+        # Use a return to replenish main stock first.
+        ret=case.request(self.path,self.rep,key=uuid4(),data={'product':case.rep_product,'rep':case.rep_id,'direction':'return','qty':1})[0]['id']
+        case.request(self.path+'/'+ret+'/approve',self.owner,key=uuid4(),data={})
+        ref2=case.request(self.path,self.owner,key=uuid4(),data={'product':case.rep_product,'rep':case.rep_id,'direction':'issue','qty':1})[0]['id']
+        case.request(self.path+'/'+ref2+'/approve',self.owner,key=uuid4(),data={})
+        endpoint2=self.path+'/'+ref2+'/incidents'
+        second=case.request(endpoint2,self.rep,key=uuid4(),data={'qty':1,'reason':'late'})[0]['id']
+        case.request(self.path+'/'+ref2+'/receive',self.rep,key=uuid4(),data={'qty':1})
+        before=self.balances()
+        dismissed=case.request(endpoint2+'/'+second+'/dismiss',self.owner,key=uuid4(),data={'reason':'arrived'})[0]
+        self.assertEqual(('dismissed',0,0),(dismissed['status'],dismissed['settled_qty'],dismissed['remaining']))
+        self.assertEqual(before,self.balances())
+
     def test_company_bound_stock_batch_is_atomic_and_direct_policy_dispatches(self):
         case=self.case
         with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):

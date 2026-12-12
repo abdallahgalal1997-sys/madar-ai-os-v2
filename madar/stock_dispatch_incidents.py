@@ -135,14 +135,38 @@ def csv_chunks(rows):
         yield buffer.getvalue().encode('utf-8')
 
 
-def create(db, company, user, role, transfer, data):
-    if set(data) != {'qty', 'reason'}:
+def report_details(dispatch, data):
+    if not isinstance(data, dict) or set(data) != {'qty', 'reason'}:
         raise core.Problem(400, 'invalid_stock_incident')
-    dispatch = stock_custody.permitted_dispatch(db, company, user, role, transfer)
     qty = core.integer(data, 'qty')
     reason = core.field(data, 'reason', 250)
     if qty > dispatch['remaining']:
         raise core.Problem(409, 'stock_dispatch_quantity_exceeded')
+    return qty, reason
+
+
+def review_details(dispatch, record, action, data):
+    if action not in ('approve', 'dismiss') or not isinstance(data, dict):
+        raise core.Problem(400, 'invalid_stock_incident')
+    approved = action == 'approve'
+    if set(data) != ({'qty', 'reason'} if approved else {'reason'}):
+        raise core.Problem(400, 'invalid_stock_incident')
+    reason = core.field(data, 'reason', 250)
+    if record is None:
+        raise core.Problem(404, 'stock_incident_not_found')
+    if record['status'] != 'pending':
+        raise core.Problem(409, 'stock_incident_reviewed')
+    qty = core.integer(data, 'qty') if approved else 0
+    if qty > min(record['qty'], dispatch['remaining']):
+        raise core.Problem(409, 'stock_incident_quantity_exceeded')
+    return ('approved' if approved else 'dismissed'), qty, reason
+
+
+def create(db, company, user, role, transfer, data):
+    if set(data) != {'qty', 'reason'}:
+        raise core.Problem(400, 'invalid_stock_incident')
+    dispatch = stock_custody.permitted_dispatch(db, company, user, role, transfer)
+    qty, reason = report_details(dispatch, data)
     if core.one(db, """SELECT 1 FROM stock_dispatch_incidents
                         WHERE company=? AND transfer=? AND status='pending'""", company, transfer):
         raise core.Problem(409, 'stock_incident_pending')
@@ -162,14 +186,7 @@ def review(db, company, user, role, transfer, incident, action, data):
     dispatch = stock_custody.permitted_dispatch(db, company, user, role, transfer)
     record = core.one(db, """SELECT qty,status FROM stock_dispatch_incidents
                               WHERE company=? AND transfer=? AND id=?""", company, transfer, incident)
-    if record is None:
-        raise core.Problem(404, 'stock_incident_not_found')
-    if record['status'] != 'pending':
-        raise core.Problem(409, 'stock_incident_reviewed')
-    qty = core.integer(data, 'qty') if approved else 0
-    if qty > min(record['qty'], dispatch['remaining']):
-        raise core.Problem(409, 'stock_incident_quantity_exceeded')
-    status = 'approved' if approved else 'dismissed'
+    status, qty, reason = review_details(dispatch, record, action, data)
     if approved:
         db.execute('UPDATE products SET stock=stock-? WHERE company=? AND id=?',
                    (qty, company, dispatch['product']))

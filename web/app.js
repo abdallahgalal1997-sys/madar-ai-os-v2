@@ -5794,7 +5794,7 @@ function luxeCompanyControl(path,data,refresh,teams,blocks,actions){
   queueMicrotask(load);return section;
 }
 
-function postgresStagingTransfers(data, locations, refresh) {
+function postgresStagingTransfers(path, data, locations, refresh) {
   const repOnly = data.role === 'rep';
   const canWrite = luxeActionAllowed(data.access_config,'inventory');
   const controls = [];
@@ -5836,6 +5836,12 @@ function postgresStagingTransfers(data, locations, refresh) {
       actions.push(form(fields,repOnly?'تأكيد الاستلام':'استرداد للمخزن',
         values=>refresh(endpoint+'/'+action,{qty:Number(values.qty),note:values.note||''},'تم تسجيل الحركة.',true)));
     }
+    if(canWrite && item.remaining>0 && !item.pending_incident){
+      actions.push(form([label('الكمية اللي ماوصلتش',input('qty','number',{min:1,max:item.remaining,step:1})),
+        label('تفاصيل الفرق',input('reason','text',{maxLength:250}))], 'إرسال البلاغ',fields=>
+        refresh(endpoint+'/incidents',{qty:Number(fields.qty),reason:fields.reason},'تم إرسال البلاغ لمراجعة المالك.',true)));
+    }
+    if(item.has_incidents) actions.push(dispatchIncidents(path,endpoint,canWrite?data.role:'reader',refresh,item.pending_incident,null));
     return [item.id.slice(0,8),item.product_name,names.get(item.rep)||'—',item.direction==='issue'?'صرف':'رد',
       String(item.qty),String(item.received),String(item.remaining),String(item.recovered),String(item.lost),
       item.expected_on||'—',states[item.status],el('div',{className:'toolbar'},actions)];
@@ -5905,7 +5911,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
     ...(canSales && data.flow ? [salesComposer(path,data,locations,refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
-    postgresStagingTransfers(data,locations,refresh),
+    postgresStagingTransfers(path,data,locations,refresh),
     returnsPanel(path,data.sales_returns,data.role,locations,refresh,canSales),
     ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),

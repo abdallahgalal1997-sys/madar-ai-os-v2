@@ -28,7 +28,7 @@ READ = {
                         'created','reviewed_at','expected_on','schedule_revision','source_sequence'),
     'stock_dispatches': ('company','transfer'),
     'stock_dispatch_movements': ('company','id','transfer','kind','qty','actor','source_sequence'),
-    'stock_dispatch_incidents': ('company','transfer','status','settled_qty'),
+    'stock_dispatch_incidents': ('company','id','transfer','qty','status','settled_qty','reporter','reviewer','source_sequence'),
     'sales_dispatch_progress': ('company','id','product','rep','received','recovered','lost','remaining','qty'),
     'journal': ('debit','credit'),
     'sales_returns': ('company','id','order_id','actor','status','qty','amount','stock_rep','source_sequence'),
@@ -48,6 +48,7 @@ INSERT = {
                         'expected_on','schedule_revision','source_sequence'),
     'stock_dispatches': ('company','transfer'),
     'stock_dispatch_movements': ('company','id','transfer','kind','qty','actor','note','created','source_sequence'),
+    'stock_dispatch_incidents': ('company','id','transfer','qty','reason','reporter','created','status','settled_qty','source_sequence'),
     'stock_custody': ('company','product','rep','stock','reserved'),
     'sales_returns': ('company','id','order_id','actor','qty','amount','status','created','source_sequence'),
     'customer_refunds': ('company','id','customer','actor','amount','reason','created','source_sequence'),
@@ -65,6 +66,7 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'stock_dispatch_incidents': ('status','settled_qty','review_reason','reviewer','reviewed_at'),
     'stock_transfers': ('status','reviewer','reviewed_at'),
     'stock_custody': ('stock','reserved'),
     'sales_returns': ('status','sellable_qty','stock_rep','received_at'),
@@ -131,6 +133,7 @@ FUNCTIONS = """
           WHEN 'customer_refunds' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.customer_refunds);
           WHEN 'stock_transfers' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_transfers);
           WHEN 'stock_dispatch_movements' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_dispatch_movements);
+          WHEN 'stock_dispatch_incidents' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_dispatch_incidents);
           ELSE RAISE EXCEPTION 'unknown sales sequence' USING ERRCODE='22023';
         END CASE;
     END;
@@ -194,6 +197,10 @@ SALE_EVENTS = {
         OR (action IN ('stock_dispatch.receive','stock_dispatch.recover') AND EXISTS (
             SELECT 1 FROM {schema}.stock_dispatch_movements m WHERE m.company=audit.company
               AND m.id=audit.subject AND m.actor=audit.actor AND action='stock_dispatch.'||m.kind))
+        OR (action IN ('stock_dispatch.incident_reported','stock_dispatch.incident_approved','stock_dispatch.incident_dismissed') AND EXISTS (
+            SELECT 1 FROM {schema}.stock_dispatch_incidents i WHERE i.company=audit.company AND i.id=audit.subject
+              AND ((action='stock_dispatch.incident_reported' AND i.reporter=audit.actor AND i.status='pending')
+                OR (action='stock_dispatch.incident_'||i.status AND i.status<>'pending' AND i.reviewer=audit.actor))))
         OR (action='affiliate.commission.updated' AND EXISTS (
         SELECT 1 FROM {schema}.affiliate_attributions t
         WHERE t.company=audit.company AND t.document=audit.subject))""",
@@ -218,6 +225,9 @@ SALE_EVENTS = {
             OR (a.action IN ('stock_dispatch.receive','stock_dispatch.recover') AND EXISTS (
                 SELECT 1 FROM {schema}.stock_dispatch_movements m WHERE m.company=a.company AND m.id=a.subject
                     AND m.id=outbox.payload::jsonb->>'movement' AND m.transfer=outbox.payload::jsonb->>'transfer'))
+            OR (a.action IN ('stock_dispatch.incident_reported','stock_dispatch.incident_approved','stock_dispatch.incident_dismissed') AND EXISTS (
+                SELECT 1 FROM {schema}.stock_dispatch_incidents i WHERE i.company=a.company AND i.id=a.subject
+                    AND i.id=outbox.payload::jsonb->>'incident' AND i.transfer=outbox.payload::jsonb->>'transfer'))
             OR (a.action='affiliate.commission.updated' AND EXISTS (
                 SELECT 1 FROM {schema}.affiliate_attributions t WHERE t.company=a.company
                   AND t.document=a.subject AND t.document=outbox.payload::jsonb->>'document'
@@ -238,6 +248,11 @@ RETURN_CHECKS = {
 }
 
 TRANSFER_CHECKS = {
+    'stock_dispatch_incidents': """status='pending' AND settled_qty=0 AND EXISTS (
+        SELECT 1 FROM {schema}.sales_dispatch_progress d JOIN {schema}.members m ON m.company=d.company
+        WHERE d.company=stock_dispatch_incidents.company AND d.id=stock_dispatch_incidents.transfer
+          AND stock_dispatch_incidents.qty<=d.remaining AND m.user_id=stock_dispatch_incidents.reporter
+          AND (m.role IN ('owner','accountant') OR (m.role='rep' AND d.rep=m.user_id)))""",
     'stock_transfers': """status='pending' AND EXISTS (
         SELECT 1 FROM {schema}.members m JOIN {schema}.members r ON r.company=m.company
         WHERE m.company=stock_transfers.company AND m.user_id=stock_transfers.actor
@@ -357,6 +372,14 @@ def _extend(db, schema, login, oid):
         WITH CHECK (EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=stock_custody.company
                         AND m.user_id=stock_custody.rep AND m.role='rep'))
     """).format(sql.Identifier('staff_return_custody_update_'+str(oid)),sql.Identifier(schema,'stock_custody'),
+                login,schema=namespace))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {}
+        USING (status='pending')
+        WITH CHECK (status IN ('approved','dismissed') AND EXISTS (
+            SELECT 1 FROM {schema}.members m WHERE m.company=stock_dispatch_incidents.company
+              AND m.user_id=stock_dispatch_incidents.reviewer AND m.role='owner'))
+    """).format(sql.Identifier('staff_incident_review_'+str(oid)),sql.Identifier(schema,'stock_dispatch_incidents'),
                 login,schema=namespace))
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(

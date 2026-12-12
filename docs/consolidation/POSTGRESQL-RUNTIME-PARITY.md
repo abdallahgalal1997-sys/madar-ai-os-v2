@@ -117,3 +117,6 @@ The same staging sales login now handles the single/batch stock-transfer routes 
 
 ### Local schedule continuation (baseline 0145b85)
 Schedule revision API and staging UI implemented, native PostgreSQL acceptance pending. The shared contract and SQLite HTTP regression passed. The scoped function requires a fresh staging sales binding; no production activation. Incident reporting, loss settlement, detailed history, overdue worker and full regression remain open.
+
+### Local incident continuation (baseline bc6e4b8)
+Implemented staging incident creation and review, stock reconciliation, scoped history/detail and filtered JSON report, plus existing staging transfer UI actions. Native PostgreSQL and browser acceptance remain pending; fresh company writer binding required. Dedicated report UI/CSV, overdue processing, full transfer history and production cutover remain open. Local contract/SQLite HTTP tests only; M280 remains blocked.
