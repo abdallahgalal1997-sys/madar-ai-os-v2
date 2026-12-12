@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
-from madar import postgres_stock_custody, postgres_dispatch_incidents
+from madar import postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -25,6 +25,10 @@ STOCK_ACTION = re.compile(r'/stock-transfers/([a-f0-9-]+)/(approve|reject|receiv
 
 INCIDENT_READ = re.compile(r'/stock-transfers/([a-f0-9-]+)/incidents(?:/([a-f0-9-]+))?')
 INCIDENT_WRITE = re.compile(r'/stock-transfers/([a-f0-9-]+)/incidents(?:/([a-f0-9-]+)/(approve|dismiss))?')
+
+
+MAIN_COUNT = re.compile(r'/products/([a-f0-9-]+)/inventory-counts(?:/([a-f0-9-]+)/(adjust|close))?')
+CUSTODY_COUNT = re.compile(r'/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/counts(?:/([a-f0-9-]+)/(adjust|close))?')
 
 
 class StagingRuntime:
@@ -72,7 +76,7 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history')):
+        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
@@ -89,6 +93,18 @@ class StagingRuntime:
                 return self.company_workspace(db, company, role, access, rep)
             if action == '/customers':
                 return self.customers(db, company, rep)
+            if action == '/inventory-valuation':
+                return inventory_valuation.report(db,company,role,query,postgres=True)
+            main_count = MAIN_COUNT.fullmatch(action)
+            custody_count = CUSTODY_COUNT.fullmatch(action)
+            if action == '/stock-custody-counts' or main_count or custody_count:
+                if action == '/stock-custody-counts':
+                    return postgres_inventory_counts.pending_custody(db,company,role,query)
+                if main_count and main_count[2] is None:
+                    return postgres_inventory_counts.workspace(db,company,actor,role,main_count[1],query,None)
+                if custody_count and custody_count[3] is None:
+                    return postgres_inventory_counts.workspace(db,company,actor,role,custody_count[2],query,custody_count[1])
+                raise core.Problem(404,'not_found')
             if action == '/stock-transfers/history':
                 return postgres_stock_custody.staff_history(db,company,actor,role,query)
             if action == '/stock-transfers':
@@ -377,6 +393,14 @@ class StagingRuntime:
             return self._command(company, action, actor, key, data)
 
     def _command(self, company, action, actor, key, data):
+        main_count = MAIN_COUNT.fullmatch(action or '')
+        custody_count = CUSTODY_COUNT.fullmatch(action or '')
+        if main_count or custody_count:
+            scope = (dict(product=main_count[1],count_id=main_count[2],decision=main_count[3]) if main_count
+                else dict(rep=custody_count[1],product=custody_count[2],count_id=custody_count[3],decision=custody_count[4]))
+            if self.sales_writer is not None:
+                return self.sales_writer.inventory_count(company,actor,key,action,data,**scope)
+            return postgres_inventory_counts.write_staged(self.dsn,self.schema,company,actor,key,action,data,**scope)
         incident = INCIDENT_WRITE.fullmatch(action or '')
         if incident:
             scope=dict(reference=incident[1],incident=incident[2],action=incident[3],incident_route=True)

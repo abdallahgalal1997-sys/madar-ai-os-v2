@@ -87,7 +87,7 @@ def workspace(db, company, role, product, query, rep=None):
     return {'position': snapshot,'items': items,'count': count,'page': page,'page_size': reports.PAGE_SIZE}
 
 
-def record(db, company, user, product, data, rep=None):
+def count_details(data):
     if set(data) != {'counted', 'expected', 'movement_revision', 'note'}:
         raise core.Problem(400, 'invalid_inventory_count')
     counted, expected, revision, note = (data[key] for key in ('counted','expected','movement_revision','note'))
@@ -95,6 +95,11 @@ def record(db, company, user, product, data, rep=None):
             or type(expected) is not int or expected < 0 or type(revision) is not int or revision < 0
             or not isinstance(note, str) or len(note.strip()) > 250):
         raise core.Problem(400, 'invalid_inventory_count')
+    return counted, expected, revision, note.strip()
+
+
+def record(db, company, user, product, data, rep=None):
+    counted, expected, revision, note = count_details(data)
     snapshot = position(db, company, product, rep)
     if (snapshot['movement_revision'], snapshot['expected']) != (revision, expected):
         raise core.Problem(409, 'inventory_count_changed')
@@ -105,10 +110,14 @@ def record(db, company, user, product, data, rep=None):
     return {'id': count_id,'expected': expected,'counted': counted,'difference': counted-expected}
 
 
-def review(db, company, user, product, count_id, decision, data, rep=None):
+def review_reason(data):
     if set(data) != {'reason'}:
         raise core.Problem(400, 'invalid_inventory_count_review')
-    reason = core.field(data, 'reason', 250)
+    return core.field(data, 'reason', 250)
+
+
+def review(db, company, user, product, count_id, decision, data, rep=None):
+    reason = review_reason(data)
     count = core.one(db, f"""SELECT c.expected,c.counted,c.movement_revision,r.decision,
                                    {LATEST} AS latest
                               FROM inventory_counts c LEFT JOIN inventory_count_reviews r

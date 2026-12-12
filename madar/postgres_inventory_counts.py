@@ -257,3 +257,163 @@ def target_documents(db, company, history, *, custody_sales=False):
     if documents.keys() != history.keys():
         raise ValueError('PostgreSQL inventory count documents are missing from the reconciliation view.')
     return documents
+
+
+# The main revision intentionally includes all sales/returns, including custody
+# sales; representative revisions count only movements of their own stock.
+REVISION = """
+WITH scope AS (SELECT {company}::text AS company,{product}::text AS product,{rep}::text AS rep)
+SELECT
+    (SELECT count(*) FROM {schema}orders o JOIN {schema}moves m ON m.company=o.company AND m.order_id=o.id
+      WHERE o.company=s.company AND o.product=s.product AND (s.rep IS NULL OR o.stock_rep=s.rep))
+  + (SELECT count(*) FROM {schema}orders o JOIN {schema}sales_returns r ON r.company=o.company AND r.order_id=o.id
+      WHERE o.company=s.company AND o.product=s.product AND r.status='received' AND (s.rep IS NULL OR r.stock_rep=s.rep))
+  + (SELECT count(*) FROM {schema}inventory_counts c JOIN {schema}inventory_count_reviews r
+      ON r.company=c.company AND r.count_id=c.id WHERE c.company=s.company AND c.product=s.product
+        AND c.stock_rep IS NOT DISTINCT FROM s.rep AND r.decision='adjust')
+  + (SELECT count(*) FROM {schema}supplier_receipts r WHERE s.rep IS NULL AND r.company=s.company AND r.product=s.product)
+  + (SELECT count(*) FROM {schema}supplier_returns t JOIN {schema}supplier_receipts r ON r.company=t.company AND r.id=t.receipt
+      WHERE s.rep IS NULL AND r.company=s.company AND r.product=s.product)
+  + (SELECT count(*) FROM {schema}unbilled_supplier_returns t JOIN {schema}supplier_receipts r ON r.company=t.company AND r.id=t.receipt
+      WHERE s.rep IS NULL AND r.company=s.company AND r.product=s.product)
+  + (SELECT count(*) FROM {schema}stock_transfers t WHERE t.company=s.company AND t.product=s.product AND t.status='posted'
+       AND (s.rep IS NULL OR (t.rep=s.rep AND NOT EXISTS (
+         SELECT 1 FROM {schema}stock_dispatches d WHERE d.company=t.company AND d.transfer=t.id))))
+  + (SELECT count(*) FROM {schema}stock_dispatch_movements m JOIN {schema}stock_transfers t
+      ON t.company=m.company AND t.id=m.transfer WHERE t.company=s.company AND t.product=s.product
+      AND ((s.rep IS NULL AND m.kind='recover') OR (t.rep=s.rep AND m.kind='receive'))) AS revision
+FROM scope s
+"""
+
+LATEST = """c.source_sequence=(SELECT MAX(prior.source_sequence) FROM inventory_counts prior
+    WHERE prior.company=c.company AND prior.product=c.product AND prior.stock_rep IS NOT DISTINCT FROM c.stock_rep)"""
+
+
+def location(db, company, actor, role, rep):
+    from madar import core, postgres_stock_custody
+    if rep in (None, 'main'):
+        if rep == 'main' and role == 'rep':
+            raise core.Problem(404, 'stock_location_not_found')
+        core.require_role(role, 'owner', 'accountant')
+        return None
+    core.require_role(role, 'owner', 'accountant', 'rep')
+    return postgres_stock_custody._rep(db,company,actor,role,rep)
+
+
+def position(db, company, product, rep, *, scoped=False):
+    from madar import core, postgres_storage as pg, postgres_transactions as tx
+    if not pg.one(db,'SELECT 1 FROM products WHERE company=%s AND id=%s',company,product):
+        raise core.Problem(404,'product_not_found')
+    balance = tx._sale_location_balance(db,company,{'product':product,'stock_rep':rep},scoped=scoped)
+    statement = 'SELECT staff_inventory_revision(%s,%s,%s) AS revision' if scoped else REVISION.format(
+        schema='',company='%s',product='%s',rep='%s')
+    revision = pg.one(db,statement,company,product,rep)['revision']
+    return {'expected':int(balance['stock']),'reserved':int(balance['reserved']),'movement_revision':revision}
+
+
+def workspace(db, company, actor, role, product, query, rep):
+    from madar import inventory_counts, postgres_storage as pg, reports
+    rep = location(db,company,actor,role,rep)
+    page = inventory_counts.page_number(query)
+    snapshot = position(db,company,product,rep)
+    items = pg.rows(db,f"""SELECT c.id,c.expected,c.counted,c.counted-c.expected AS difference,c.note,
+        to_char(c.created AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS created,u.email,
+        c.movement_revision,{LATEST} AS latest,r.decision,r.reason AS review_reason,
+        to_char(r.created AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS reviewed_at,reviewer.email AS reviewer
+        FROM inventory_counts c JOIN users u ON u.id=c.actor
+        LEFT JOIN inventory_count_reviews r ON r.company=c.company AND r.count_id=c.id
+        LEFT JOIN users reviewer ON reviewer.id=r.reviewer
+        WHERE c.company=%s AND c.product=%s AND c.stock_rep IS NOT DISTINCT FROM %s
+        ORDER BY c.source_sequence DESC LIMIT %s OFFSET %s""",company,product,rep,reports.PAGE_SIZE,(page-1)*reports.PAGE_SIZE)
+    count = pg.one(db,'SELECT count(*) AS count FROM inventory_counts WHERE company=%s AND product=%s AND stock_rep IS NOT DISTINCT FROM %s',
+                   company,product,rep)['count']
+    for item in items:
+        if (role=='owner' or rep is not None) and item['difference'] and item['decision'] is None:
+            item['adjustment_block'] = inventory_counts.adjustment_block(item,snapshot)
+        item.pop('latest')
+        item.pop('movement_revision')
+    return {'position':snapshot,'items':items,'count':count,'page':page,'page_size':reports.PAGE_SIZE}
+
+
+def pending_custody(db,company,role,query):
+    from madar import core, inventory_counts, postgres_storage as pg, reports
+    core.require_role(role,'owner','accountant')
+    page = inventory_counts.page_number(query)
+    pending = f""" FROM inventory_counts c
+        LEFT JOIN inventory_count_reviews r ON r.company=c.company AND r.count_id=c.id
+        JOIN products p ON p.company=c.company AND p.id=c.product JOIN users rep ON rep.id=c.stock_rep
+        WHERE c.company=%s AND c.expected<>c.counted AND r.decision IS NULL AND {LATEST}"""
+    items = pg.rows(db,"""SELECT c.product,c.stock_rep,to_char(c.created AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS') AS created,
+        c.expected,c.counted,c.counted-c.expected AS difference,p.name AS product_name,rep.email AS rep_email"""
+        +pending+' ORDER BY c.source_sequence DESC LIMIT %s OFFSET %s',company,reports.PAGE_SIZE,(page-1)*reports.PAGE_SIZE)
+    count = pg.one(db,'SELECT count(*) AS count'+pending,company)['count']
+    return {'items':items,'count':count,'page':page,'page_size':reports.PAGE_SIZE}
+
+
+def write_command(db,company,actor,key,route,data,*,product,rep=None,count_id=None,decision=None,scoped=False):
+    from madar import core, inventory_counts, master_access, postgres_storage as pg, postgres_transactions as tx, postgres_write
+    roles = ('owner',) if decision else ('owner','accountant') if rep is None else ('owner','accountant','rep')
+    role = postgres_write._require_member(db,company,actor,*roles)
+    if not isinstance(data,dict):
+        raise core.Problem(400,'invalid_inventory_count')
+    master_access.require_command(tx.effective_access(db,company,actor,role),route,data)
+    rep = location(db,company,actor,role,rep)
+    if not pg.one(db,'SELECT 1 FROM products WHERE company=%s AND id=%s',company,product):
+        raise core.Problem(404,'product_not_found')
+
+    def sequence(table):
+        return tx._sale_sequence(db,company,table,scoped) or pg.one(
+            db,'SELECT COALESCE(MAX(source_sequence),0)+1 AS seq FROM '+table)['seq']
+
+    def execute():
+        if decision is None:
+            counted, expected, revision, note = inventory_counts.count_details(data)
+            snapshot = position(db,company,product,rep,scoped=scoped)
+            if (expected,revision)!=(snapshot['expected'],snapshot['movement_revision']):
+                raise core.Problem(409,'inventory_count_changed')
+            ident = core.identifier()
+            db.execute("""INSERT INTO inventory_counts(company,id,product,actor,expected,counted,movement_revision,note,created,stock_rep,source_sequence)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),%s,%s)""",
+                (company,ident,product,actor,expected,counted,revision,note,rep,sequence('inventory_counts')))
+            core.audit(db,company,actor,'inventory_count.recorded',ident,backend=pg)
+            return {'id':ident,'expected':expected,'counted':counted,'difference':counted-expected}
+
+        reason = inventory_counts.review_reason(data)
+        count = pg.one(db,f"""SELECT c.expected,c.counted,c.movement_revision,r.decision,{LATEST} AS latest
+            FROM inventory_counts c LEFT JOIN inventory_count_reviews r ON r.company=c.company AND r.count_id=c.id
+            WHERE c.company=%s AND c.product=%s AND c.id=%s AND c.stock_rep IS NOT DISTINCT FROM %s""",
+            company,product,count_id,rep)
+        if count is None:
+            raise core.Problem(404,'inventory_count_not_found')
+        difference = count['counted']-count['expected']
+        if not difference or count['decision'] is not None:
+            raise core.Problem(409,'inventory_count_reviewed')
+        if decision=='adjust':
+            blocked = inventory_counts.adjustment_block(count,position(db,company,product,rep,scoped=scoped))
+            if blocked:
+                raise core.Problem(409,blocked)
+            if rep is not None and difference>0:
+                db.execute("""INSERT INTO stock_custody(company,product,rep,stock,reserved)
+                    VALUES (%s,%s,%s,%s,0) ON CONFLICT(company,product,rep)
+                    DO UPDATE SET stock=stock_custody.stock+EXCLUDED.stock""",(company,product,rep,difference))
+                tx._change_sale_stock(db,company,{'product':product},difference,0)
+            else:
+                tx._change_sale_stock(db,company,{'product':product,'stock_rep':rep},difference,0)
+        db.execute("""INSERT INTO inventory_count_reviews(company,count_id,reviewer,decision,reason,created,source_sequence)
+            VALUES (%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),%s)""",
+            (company,count_id,actor,decision,reason,sequence('inventory_count_reviews')))
+        if decision=='adjust':
+            tx._reconciled_position(db,company,product,scoped=scoped)
+        event = 'inventory_count.adjusted' if decision=='adjust' else 'inventory_count.closed'
+        core.audit(db,company,actor,event,count_id,{'count':count_id,'product':product,'reason':reason,'difference':difference},backend=pg)
+        return {'id':count_id,'decision':decision,'difference':difference}
+    return core.command(db,company,{'id':actor},key,route,data,execute,backend=pg)
+
+
+def write_staged(dsn,schema,company,actor,key,route,data,**scope):
+    from contextlib import closing
+    from madar import postgres_storage as pg, postgres_transactions as tx
+    tx._test_scope(dsn,schema)
+    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        tx._lock_runtime(db,schema)
+        return write_command(db,company,actor,key,route,data,**scope)

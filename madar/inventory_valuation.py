@@ -10,7 +10,7 @@ SELECT p.id,p.name,p.stock,p.reserved,COALESCE(s.active,1) AS active,
 """
 
 
-def report(db, company, role, query):
+def report(db, company, role, query, *, postgres=False):
     core.require_role(role, 'owner', 'accountant')
     try:
         fields = reports.query_fields(query, ('page', 'search'))
@@ -24,7 +24,9 @@ def report(db, company, role, query):
     items = []
     value = reserved_value = missing_products = missing_units = count = 0
     start = (page-1)*reports.PAGE_SIZE
-    for row in db.execute(PRODUCTS + ' AND instr(lower(p.name),lower(?))>0 ORDER BY p.name,p.id', (company, search)):
+    statement = (PRODUCTS.replace('?', '%s') + ' AND strpos(lower(p.name),lower(%s))>0 ORDER BY p.name,p.id'
+                 if postgres else PRODUCTS + ' AND instr(lower(p.name),lower(?))>0 ORDER BY p.name,p.id')
+    for row in db.execute(statement, (company, search)):
         cost, stock, reserved = row['unit_cost'], row['stock'], row['reserved']
         line_value = None if cost is None else stock*cost
         if cost is None:

@@ -5875,6 +5875,25 @@ function postgresStagingTransfers(path, data, locations, refresh) {
   return panel('تحويلات المخزون والعهد',...controls,table(columns,data.stock_transfers.map(record)),history);
 }
 
+function postgresStagingCounts(path,data,locations,refresh) {
+  const available = locations.filter(([id])=>data.role !== 'rep' || id !== 'main');
+  const product = select('product',data.products.map(p=>[p.id,p.name]));
+  const location = select('location',available);
+  let pending;
+  const counts = inventoryCountsPanel(path,data.role,refresh,()=>pending?.load(),
+    luxeActionAllowed(data.access_config,'inventory'));
+  const open = el('button',{type:'button',className:'secondary',onclick:()=>{
+    const item=data.products.find(p=>p.id===product.value);
+    if(item) counts.open(item,open,location.value==='main'?null:available.find(([id])=>id===location.value));
+  }},'فتح سجل الجرد');
+  product.onchange=location.onchange=()=>counts.hide();
+  if(data.role!=='rep') pending=pendingCustodyCounts(path,(item,button)=>{
+    counts.open({id:item.product,name:item.product_name},button,[item.stock_rep,item.rep_email]);
+  });
+  return panel('الجرد وتسوية الفروق',el('div',{className:'toolbar'},label('الصنف',product),
+    label('المخزن أو العهدة',location),open),pending?.section||'',counts.section);
+}
+
 function postgresStagingCompany(path, data, refresh, version) {
   document.body.dataset.workspace = 'company';
   const canSales = luxeActionAllowed(data.access_config, 'sales');
@@ -5937,6 +5956,8 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(canSales && data.flow ? [salesComposer(path,data,locations,refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
     postgresStagingTransfers(path,data,locations,refresh),
+    ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
+    ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,false)] : []),
     ...(!['owner','accountant'].includes(data.role)?[]:[dispatchIncidentReportPanel(path,
       {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
         const endpoint='/stock-transfers/'+id;

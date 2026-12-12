@@ -1709,3 +1709,126 @@ class PostgresStockTransferTests(unittest.TestCase):
             'direction':'return','rep':case.rep_id,'product':case.rep_product,'qty':2,
         },status=409)
         self.assertEqual((4,1,3,0),self.balances())
+
+
+class PostgresInventoryCountTests(unittest.TestCase):
+    def setUp(self):
+        self.fixture = PostgresStockTransferTests()
+        self.addCleanup(self.fixture.doCleanups)
+        self.fixture.setUp()
+        self.case = self.fixture.case
+        self.company = self.fixture.company
+        self.owner, self.rep, self.other = self.fixture.owner,self.fixture.rep,self.fixture.other
+        self.main = self.case.company_b+'/products/'+self.case.rep_product+'/inventory-counts'
+        self.custody = self.case.company_b+'/stock-custody/'+self.case.rep_id+'/products/'+self.case.rep_product+'/counts'
+
+    def record(self,path,actor,counted,key=None):
+        snapshot = self.case.request(path,actor)[0]['position']
+        body = {'expected':snapshot['expected'],'movement_revision':snapshot['movement_revision'],
+                'counted':counted,'note':'Synthetic count'}
+        ident = self.case.request(path,actor,key=key or uuid4(),data=body)[0]
+        return ident,body
+
+    def test_count_adjust_close_replay_and_scope(self):
+        from psycopg import sql
+        c=self.case
+        self.assertEqual((4,2,2,0),self.fixture.balances())
+        self.assertEqual({'expected':2,'reserved':0,'movement_revision':2},c.request(self.main,self.owner)[0]['position'])
+        self.assertEqual({'expected':2,'reserved':0,'movement_revision':2},c.request(self.custody,self.rep)[0]['position'])
+        c.request(self.main,self.rep,status=403)
+        c.request(self.custody,self.other,status=404)
+        c.request(self.custody,self.rep,key=uuid4(),data={'counted':3},status=400)
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute('INSERT INTO product_reference_costs(company,product,unit_cost,revision) VALUES (%s,%s,1250,1) ON CONFLICT(company,product) DO UPDATE SET unit_cost=1250',
+                       (self.company,c.rep_product))
+        valuation=c.company_b+'/inventory-valuation'
+        c.request(valuation,self.rep,status=403)
+        self.assertEqual('5000',next(p['value'] for p in c.request(valuation,self.owner)[0]['items'] if p['id']==c.rep_product))
+        key=uuid4()
+        count,body=self.record(self.custody,self.rep,3,key)
+        self.assertEqual(count,c.request(self.custody,self.rep,key=key,data=body)[0])
+        c.request(self.custody+'/'+count['id']+'/adjust',self.rep,key=uuid4(),data={'reason':'No'},status=403)
+        pending=c.request(c.company_b+'/stock-custody-counts',self.owner)[0]
+        self.assertEqual(1,pending['count'])
+        c.request(c.company_b+'/stock-custody-counts',self.rep,status=403)
+        review=self.custody+'/'+count['id']+'/adjust'
+        writer=sql.Identifier(self.fixture.writers[self.company]['user'])
+        outbox=sql.Identifier(c.schema,'outbox')
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,writer))
+        key=uuid4()
+        c.request(review,self.owner,key=key,data={'reason':'Verified count'},status=503)
+        self.assertEqual((4,2,2,0),self.fixture.balances())
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,writer))
+        result=c.request(review,self.owner,key=key,data={'reason':'Verified count'})[0]
+        self.assertEqual(result,c.request(review,self.owner,key=key,data={'reason':'Verified count'})[0])
+        self.assertEqual((5,2,3,0),self.fixture.balances())
+        self.assertEqual(0,c.request(c.company_b+'/stock-custody-counts',self.owner)[0]['count'])
+        self.assertEqual(3,c.request(self.custody,self.rep)[0]['position']['movement_revision'])
+        old,_=self.record(self.main,self.owner,1)
+        latest,_=self.record(self.main,self.owner,3)
+        c.request(self.main+'/'+old['id']+'/adjust',self.owner,key=uuid4(),data={'reason':'Old'},status=409)
+        c.request(self.main+'/'+old['id']+'/close',self.owner,key=uuid4(),data={'reason':'Superseded'})
+        c.request(self.main+'/'+latest['id']+'/adjust',self.owner,key=uuid4(),data={'reason':'Verified'})
+        self.assertEqual((6,3,3,0),self.fixture.balances())
+        self.assertEqual('7500',next(p['value'] for p in c.request(valuation,self.owner)[0]['items'] if p['id']==c.rep_product))
+        matched,_=self.record(self.main,self.owner,3)
+        c.request(self.main+'/'+matched['id']+'/close',self.owner,key=uuid4(),data={'reason':'Matched'},status=409)
+        c.request(self.main+'/'+count['id']+'/close',self.owner,key=uuid4(),data={'reason':'Wrong location'},status=404)
+        c.request(self.main,self.case.login('direct'),status=404)
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            self.assertEqual(3,c.pg.one(db,"SELECT count(*) AS n FROM outbox WHERE event IN ('inventory_count.adjusted','inventory_count.closed') AND payload::jsonb->>'company'=%s",self.company)['n'])
+            self.assertEqual(2,c.pg.one(db,"SELECT count(*) AS n FROM inventory_count_reviews WHERE company=%s AND decision='adjust'",self.company)['n'])
+
+    def test_stale_snapshot_and_reserved_guard(self):
+        c=self.case
+        old,body=self.record(self.main,self.owner,0)
+        transfer=c.request(self.fixture.path,self.owner,key=uuid4(),data={'product':c.rep_product,'rep':c.rep_id,'direction':'issue','qty':1})[0]
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=[pool.submit(c.request,self.fixture.path+'/'+transfer['id']+'/approve',self.owner,key=uuid4(),data={},status=(200,409)),
+                pool.submit(c.request,self.main+'/'+old['id']+'/adjust',self.owner,key=uuid4(),data={'reason':'Count'},status=(200,409))]
+            outcomes=[r.result()[0] for r in results]
+        self.assertEqual(1,sum('error' in r for r in outcomes))
+        c.request(self.main,self.owner,key=uuid4(),data=body,status=409)
+        # Exercise a reservation at the representative location: adjustment
+        # must not consume stock reserved by a newly approved order.
+        count,_=self.record(self.custody,self.rep,0)
+        order=c.request(c.company_b+'/sales-documents/orders',self.rep,key=uuid4(),data={'customer':c.rep_customer,
+             'stock_source':c.rep_id,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750}]})[0]
+        c.request(c.company_b+'/orders/'+order['lines'][0]['id']+'/approve',self.owner,key=uuid4(),data={})
+        snapshot=c.request(self.custody,self.rep)[0]
+        self.assertEqual(1,snapshot['position']['reserved'])
+        self.assertEqual('inventory_count_reserved',snapshot['items'][0]['adjustment_block'])
+        self.assertEqual('inventory_count_reserved',c.request(self.custody+'/'+count['id']+'/adjust',self.owner,
+            key=uuid4(),data={'reason':'Blocked'},status=409)[0]['error'])
+        c.request(self.custody+'/'+count['id']+'/close',self.owner,key=uuid4(),data={'reason':'Count without settlement'})
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST')=='1','opt-in native Chromium test')
+    def test_browser_count_and_review(self):
+        from playwright.sync_api import sync_playwright, expect
+        c=self.case
+        with sync_playwright() as playwright:
+            browser=playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('section').filter(has=page.get_by_role('heading',name='الجرد وتسوية الفروق',exact=True))
+            panel.locator('select[name=product]').select_option(c.rep_product)
+            panel.get_by_role('button',name='فتح سجل الجرد').click()
+            panel.get_by_role('button',name='بدء الجرد').click()
+            panel.locator('input[name=counted]').fill('1')
+            with page.expect_response(lambda r:r.url.endswith(self.main) and r.request.method=='POST') as response:
+                panel.get_by_role('button',name='حفظ نتيجة الجرد').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            ident=response.value.json()['id']
+            panel.get_by_text('اعتماد تسوية الكمية',exact=True).first.click()
+            panel.locator('details[open] input[name=reason]').fill('Verified synthetic count')
+            with page.expect_response(lambda r:r.url.endswith('/'+ident+'/adjust') and r.request.method=='POST') as response:
+                panel.get_by_role('button',name='اعتماد تسوية الكمية',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            expect(page.get_by_role('heading',name='الجرد وتسوية الفروق',exact=True)).to_be_visible()
+            browser.close()
+        self.assertEqual((3,1,2,0),self.fixture.balances())

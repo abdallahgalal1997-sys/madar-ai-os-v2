@@ -8,10 +8,13 @@ from psycopg import sql
 
 from madar import core, postgres_receipt_writer as receipts, postgres_storage as pg
 from madar import postgres_tenant, postgres_transactions as transactions
+from madar.postgres_inventory_counts import REVISION
 from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'inventory_counts': ('company','id','product','actor','expected','counted','movement_revision','stock_rep','source_sequence'),
+    'inventory_count_reviews': ('company','count_id','reviewer','decision','source_sequence'),
     'customers': ('name',),
     'flows': ('company','version','approval','fulfillment'),
     'products': ('company','id','name','price','stock','reserved'),
@@ -44,6 +47,8 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'inventory_counts': ('company','id','product','actor','expected','counted','movement_revision','note','created','stock_rep','source_sequence'),
+    'inventory_count_reviews': ('company','count_id','reviewer','decision','reason','created','source_sequence'),
     'stock_transfers': ('company','id','product','rep','direction','qty','status','actor','created',
                         'expected_on','schedule_revision','source_sequence'),
     'stock_dispatches': ('company','transfer'),
@@ -149,8 +154,17 @@ FUNCTIONS = """
           WHEN 'stock_transfers' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_transfers);
           WHEN 'stock_dispatch_movements' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_dispatch_movements);
           WHEN 'stock_dispatch_incidents' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_dispatch_incidents);
+          WHEN 'inventory_counts' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.inventory_counts);
+          WHEN 'inventory_count_reviews' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.inventory_count_reviews);
           ELSE RAISE EXCEPTION 'unknown sales sequence' USING ERRCODE='22023';
         END CASE;
+    END;
+    $body$;
+    CREATE OR REPLACE FUNCTION {schema}.staff_inventory_revision(company_id text, product_id text, rep_id text)
+    RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
+    BEGIN
+        PERFORM {schema}.lock_staff_sale(company_id);
+        RETURN ({inventory_revision});
     END;
     $body$;
     CREATE OR REPLACE FUNCTION {schema}.staff_sale_stock(company_id text, product_id text)
@@ -216,6 +230,11 @@ SALE_EVENTS = {
             SELECT 1 FROM {schema}.stock_dispatch_incidents i WHERE i.company=audit.company AND i.id=audit.subject
               AND ((action='stock_dispatch.incident_reported' AND i.reporter=audit.actor AND i.status='pending')
                 OR (action='stock_dispatch.incident_'||i.status AND i.status<>'pending' AND i.reviewer=audit.actor))))
+        OR (action='inventory_count.recorded' AND EXISTS (
+            SELECT 1 FROM {schema}.inventory_counts c WHERE c.company=audit.company AND c.id=audit.subject AND c.actor=audit.actor))
+        OR (action IN ('inventory_count.adjusted','inventory_count.closed') AND EXISTS (
+            SELECT 1 FROM {schema}.inventory_count_reviews r WHERE r.company=audit.company AND r.count_id=audit.subject
+              AND r.reviewer=audit.actor AND action=CASE WHEN r.decision='adjust' THEN 'inventory_count.adjusted' ELSE 'inventory_count.closed' END))
         OR (action='affiliate.commission.updated' AND EXISTS (
         SELECT 1 FROM {schema}.affiliate_attributions t
         WHERE t.company=audit.company AND t.document=audit.subject))""",
@@ -243,6 +262,9 @@ SALE_EVENTS = {
             OR (a.action IN ('stock_dispatch.incident_reported','stock_dispatch.incident_approved','stock_dispatch.incident_dismissed') AND EXISTS (
                 SELECT 1 FROM {schema}.stock_dispatch_incidents i WHERE i.company=a.company AND i.id=a.subject
                     AND i.id=outbox.payload::jsonb->>'incident' AND i.transfer=outbox.payload::jsonb->>'transfer'))
+            OR (a.action IN ('inventory_count.adjusted','inventory_count.closed') AND EXISTS (
+                SELECT 1 FROM {schema}.inventory_counts c WHERE c.company=a.company AND c.id=a.subject
+                  AND c.id=outbox.payload::jsonb->>'count' AND c.product=outbox.payload::jsonb->>'product'))
             OR (a.action='affiliate.commission.updated' AND EXISTS (
                 SELECT 1 FROM {schema}.affiliate_attributions t WHERE t.company=a.company
                   AND t.document=a.subject AND t.document=outbox.payload::jsonb->>'document'
@@ -263,6 +285,15 @@ RETURN_CHECKS = {
 }
 
 TRANSFER_CHECKS = {
+    'inventory_counts': """EXISTS (
+        SELECT 1 FROM {schema}.members m WHERE m.company=inventory_counts.company AND m.user_id=inventory_counts.actor
+        AND (m.role IN ('owner','accountant') OR (m.role='rep' AND m.user_id=inventory_counts.stock_rep)))
+        AND (stock_rep IS NULL OR EXISTS (SELECT 1 FROM {schema}.members m
+          WHERE m.company=inventory_counts.company AND m.user_id=inventory_counts.stock_rep AND m.role='rep'))""",
+    'inventory_count_reviews': """EXISTS (
+        SELECT 1 FROM {schema}.members m JOIN {schema}.inventory_counts c ON c.company=m.company
+        WHERE m.company=inventory_count_reviews.company AND m.user_id=inventory_count_reviews.reviewer
+          AND m.role='owner' AND c.id=inventory_count_reviews.count_id AND c.counted<>c.expected)""",
     'stock_dispatch_incidents': """status='pending' AND settled_qty=0 AND
         {schema}.staff_dispatch_can_report(company,transfer,reporter,qty)""",
     'stock_transfers': """status='pending' AND EXISTS (
@@ -287,10 +318,12 @@ def _extend(db, schema, login, oid):
     namespace = sql.Identifier(schema)
     custody_match = sql.SQL(transactions.CUSTODY_MATCH).format(
         schema=sql.SQL('{}.').format(namespace),company=sql.SQL('company_id'),product=sql.SQL('product_id'))
-    db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,custody_match=custody_match,locks=sql.SQL(', ').join(
+    db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,custody_match=custody_match,
+        inventory_revision=sql.SQL(REVISION).format(schema=sql.SQL('{}.').format(namespace),
+            company=sql.SQL('company_id'),product=sql.SQL('product_id'),rep=sql.SQL('rep_id')),locks=sql.SQL(', ').join(
         sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
-                            ('staff_sale_stock','text,text'),('staff_return_custody_matches','text,text'),
+                            ('staff_sale_stock','text,text'),('staff_inventory_revision','text,text,text'),('staff_return_custody_matches','text,text'),
                             ('staff_dispatch_can_report','text,text,text,bigint'),
                             ('staff_reschedule_dispatch','text,text,text,bigint,date')):
         qualified = sql.Identifier(schema,name)
@@ -424,6 +457,7 @@ class SalesWriter:
         if not pg.one(db, """
             SELECT bool_and(row_security_active(name::regclass))
               AND has_function_privilege('lock_staff_sale(text)','EXECUTE')
+              AND has_function_privilege('staff_inventory_revision(text,text,text)','EXECUTE')
               AND has_function_privilege('staff_reschedule_dispatch(text,text,text,bigint,date)','EXECUTE')
               AND NOT EXISTS (
                   SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -457,6 +491,11 @@ class SalesWriter:
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def inventory_count(self,company,actor,key,route,data,**scope):
+        from madar import postgres_inventory_counts
+        with self.locked_company(company) as db:
+            return postgres_inventory_counts.write_command(db,company,actor,key,route,data,scoped=True,**scope)
 
     def transfer(self,company,actor,key,route,data,**scope):
         from madar import postgres_stock_custody
