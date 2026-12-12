@@ -5820,6 +5820,10 @@ function postgresStagingTransfers(data, locations, refresh) {
   const records=data.stock_transfers.map(item=>{
     const endpoint='/stock-transfers/'+item.id;
     const actions=[];
+    if(canWrite && !repOnly && item.direction==='issue' && (item.status==='pending'||item.remaining>0)){
+      actions.push(form([label('موعد الاستلام المتوقع',input('expected_on','date',{required:false,value:item.expected_on||''}))],
+        'حفظ الموعد',fields=>refresh(endpoint+'/schedule',{expected_on:fields.expected_on||null,revision:item.schedule_revision},'تم حفظ الموعد.',true)));
+    }
     if(canWrite && !repOnly && item.status==='pending'){
       actions.push(form([],item.direction==='issue'?'اعتماد وتسجيل الخروج':'اعتماد وترحيل',
         ()=>refresh(endpoint+'/approve',{},'تم اعتماد التحويل.',true)));
@@ -5834,10 +5838,10 @@ function postgresStagingTransfers(data, locations, refresh) {
     }
     return [item.id.slice(0,8),item.product_name,names.get(item.rep)||'—',item.direction==='issue'?'صرف':'رد',
       String(item.qty),String(item.received),String(item.remaining),String(item.recovered),String(item.lost),
-      states[item.status],el('div',{className:'toolbar'},actions)];
+      item.expected_on||'—',states[item.status],el('div',{className:'toolbar'},actions)];
   });
   return panel('تحويلات المخزون والعهد',...controls,table(
-    ['مرجع التحويل','الصنف','العهدة','الاتجاه','الكمية','استلم','في الطريق','رجع','فقد','الحالة','الإجراءات'],records));
+    ['مرجع التحويل','الصنف','العهدة','الاتجاه','الكمية','استلم','في الطريق','رجع','فقد','الموعد','الحالة','الإجراءات'],records));
 }
 
 function postgresStagingCompany(path, data, refresh, version) {

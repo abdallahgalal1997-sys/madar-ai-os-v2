@@ -113,3 +113,7 @@ Use a fresh staging sales login with the current binding to pick up the addition
 ### Company-bound stock transfer writes
 
 The same staging sales login now handles the single/batch stock-transfer routes and approval, rejection, receive and recover actions under the existing inventory action policy. The representative can request a return and receive their own dispatch. The office can issue or recover shipments and review requests. The fixed transaction lock includes transfer policy settings and the ledger relations. New transfers, movements, audit and outbox share one transaction; the total company stock is conserved across main, transit and representative positions. The bounded browser list and forms exercise requests and receipt. The approved policy already stored in PostgreSQL controls automatic dispatch; editing that setting, schedule revisions, detailed history, incident loss settlement and background overdue processing still require acceptance.
+
+
+### Local schedule continuation (baseline 0145b85)
+Schedule revision API and staging UI implemented, native PostgreSQL acceptance pending. The shared contract and SQLite HTTP regression passed. The scoped function requires a fresh staging sales binding; no production activation. Incident reporting, loss settlement, detailed history, overdue worker and full regression remain open.

@@ -20,7 +20,7 @@ RETURN_ACTION = re.compile(r'/returns/([a-f0-9-]+)/(approve|reject|receive)')
 CUSTOMER_REFUND = re.compile(r'/customers/([a-f0-9-]+)/refunds')
 QUOTE_ROUTE = re.compile(r'/quotations(?:/([a-f0-9-]+))?')
 QUOTE_ACTION = re.compile(r'/quotations/([a-f0-9-]+)/(convert|void)')
-STOCK_ACTION = re.compile(r'/stock-transfers/([a-f0-9-]+)/(approve|reject|receive|recover)')
+STOCK_ACTION = re.compile(r'/stock-transfers/([a-f0-9-]+)/(approve|reject|receive|recover|schedule)')
 
 
 class StagingRuntime:

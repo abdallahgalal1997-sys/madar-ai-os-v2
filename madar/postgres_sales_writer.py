@@ -91,6 +91,34 @@ FUNCTIONS = """
         LOCK TABLE {locks} IN SHARE ROW EXCLUSIVE MODE;
     END;
     $body$;
+    CREATE OR REPLACE FUNCTION {schema}.staff_reschedule_dispatch(company_id text, actor_id text,
+          transfer_id text, expected_revision bigint, new_date date)
+    RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
+    DECLARE previous_date date; event_id bigint;
+    BEGIN
+        PERFORM {schema}.lock_staff_sale(company_id);
+        IF NOT EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=company_id
+                        AND m.user_id=actor_id AND m.role IN ('owner','accountant')) THEN
+            RAISE EXCEPTION 'dispatch schedule actor denied' USING ERRCODE='42501';
+        END IF;
+        SELECT t.expected_on INTO previous_date FROM {schema}.stock_transfers t
+          WHERE t.company=company_id AND t.id=transfer_id;
+        UPDATE {schema}.stock_transfers t SET expected_on=new_date,schedule_revision=t.schedule_revision+1
+        WHERE t.company=company_id AND t.id=transfer_id AND t.direction='issue'
+          AND t.schedule_revision=expected_revision AND t.expected_on IS DISTINCT FROM new_date
+          AND (t.status='pending' OR (t.status='posted' AND EXISTS (
+              SELECT 1 FROM {schema}.sales_dispatch_progress d
+              WHERE d.company=t.company AND d.id=t.id AND d.remaining>0)));
+        IF NOT FOUND THEN RETURN false; END IF;
+        -- The narrow privileged write must not be callable without its audit/outbox.
+        INSERT INTO {schema}.audit(company,actor,action,subject)
+          VALUES (company_id,actor_id,'stock_dispatch.rescheduled',transfer_id) RETURNING id INTO event_id;
+        INSERT INTO {schema}.outbox(id,event,payload) VALUES (event_id,'stock_dispatch.rescheduled',
+          json_build_object('company',company_id,'transfer',transfer_id,
+                            'previous_expected_on',previous_date,'expected_on',new_date)::text);
+        RETURN true;
+    END;
+    $body$;
     CREATE OR REPLACE FUNCTION {schema}.staff_sale_sequence(company_id text, relation text)
     RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
     BEGIN
@@ -235,7 +263,8 @@ def _extend(db, schema, login, oid):
     db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,custody_match=custody_match,locks=sql.SQL(', ').join(
         sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
-                            ('staff_sale_stock','text,text'),('staff_return_custody_matches','text,text')):
+                            ('staff_sale_stock','text,text'),('staff_return_custody_matches','text,text'),
+                            ('staff_reschedule_dispatch','text,text,text,bigint,date')):
         qualified = sql.Identifier(schema,name)
         db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}({}) FROM PUBLIC').format(qualified,sql.SQL(signature)))
         db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {}({}) TO {}').format(qualified,sql.SQL(signature),login))
@@ -359,6 +388,7 @@ class SalesWriter:
         if not pg.one(db, """
             SELECT bool_and(row_security_active(name::regclass))
               AND has_function_privilege('lock_staff_sale(text)','EXECUTE')
+              AND has_function_privilege('staff_reschedule_dispatch(text,text,text,bigint,date)','EXECUTE')
               AND NOT EXISTS (
                   SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                   WHERE n.nspname=current_schema() AND c.relkind IN ('r','p','v','m','f')

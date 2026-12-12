@@ -178,6 +178,31 @@ def _move_dispatch(db,company,actor,record,action,data,*,scoped):
     return stock_custody.movement_result(reference,dispatch,action,qty)
 
 
+def _reschedule(db,company,actor,record,data,*,scoped):
+    from madar import postgres_storage as pg
+    stock_custody.schedule_details(data)
+    reference=record['id']
+    if record['direction']!='issue':
+        raise core.Problem(404,'stock_dispatch_not_found')
+    progress=pg.one(db,'SELECT remaining FROM sales_dispatch_progress WHERE company=%s AND id=%s',company,reference)
+    previous,expected,revision=stock_custody.schedule_change(
+        {**record,'remaining':progress['remaining'] if progress else 0},data)
+    if previous!=expected:
+        if scoped:
+            changed=pg.one(db,'SELECT staff_reschedule_dispatch(%s,%s,%s,%s::bigint,%s::date) AS changed',
+                           company,actor,reference,data['revision'],expected)['changed']
+        else:
+            changed=db.execute("""UPDATE stock_transfers SET expected_on=%s,schedule_revision=%s
+                                  WHERE company=%s AND id=%s AND schedule_revision=%s""",
+                               (expected,revision,company,reference,data['revision'])).rowcount==1
+        if not changed:
+            raise core.Problem(409,'stock_schedule_changed')
+        if not scoped:  # Scoped SQL function writes the audit/outbox atomically.
+            core.audit(db,company,actor,'stock_dispatch.rescheduled',reference,
+                       {'transfer':reference,'previous_expected_on':previous,'expected_on':expected},backend=pg)
+    return {'id':reference,'expected_on':expected,'revision':revision}
+
+
 def write_command(db,company,actor,key,route,data,*,reference=None,action=None,scoped=False):
     from madar import postgres_transactions as tx, postgres_storage as pg, postgres_write
     roles=('rep',) if action=='receive' else ('owner','accountant') if action else ('owner','accountant','rep')
@@ -203,6 +228,8 @@ def write_command(db,company,actor,key,route,data,*,reference=None,action=None,s
         record=_transfer_record(db,company,reference,actor,role)
 
         def execute():
+            if action=='schedule':
+                return _reschedule(db,company,actor,record,data,scoped=scoped)
             if action in ('receive','recover'):
                 return _move_dispatch(db,company,actor,record,action,data,scoped=scoped)
             if action not in ('approve','reject') or data:
@@ -233,7 +260,7 @@ def staff_transfers(db,company,rep):
     return pg.rows(db,"""SELECT t.id,t.rep,t.product,p.name AS product_name,t.direction,t.qty,
                COALESCE(d.received,CASE WHEN t.status='posted' AND t.direction='issue' THEN t.qty ELSE 0 END)::bigint AS received,
                COALESCE(d.recovered,0)::bigint AS recovered,COALESCE(d.lost,0)::bigint AS lost,
-               COALESCE(d.remaining,0)::bigint AS remaining,t.expected_on::text,
+               COALESCE(d.remaining,0)::bigint AS remaining,t.expected_on::text,t.schedule_revision,
                CASE WHEN d.remaining>0 AND d.remaining=d.qty THEN 'in_transit'
                     WHEN d.remaining>0 THEN 'partial' WHEN d.recovered>0 OR d.lost>0 THEN 'closed'
                     ELSE t.status END AS status

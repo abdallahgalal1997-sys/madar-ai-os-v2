@@ -165,14 +165,14 @@ def expected_date(value):
         raise core.Problem(400, 'invalid_stock_expected_date') from None
 
 
-def reschedule(db, company, user, role, transfer_id, data):
-    core.require_role(role, 'owner', 'accountant')
+def schedule_details(data):
     if set(data) != {'expected_on', 'revision'} or type(data['revision']) is not int or data['revision'] < 0:
         raise core.Problem(400, 'invalid_stock_expected_date')
-    expected_on = expected_date(data['expected_on'])
-    record = core.one(db, """SELECT t.expected_on,t.schedule_revision,t.status,COALESCE(d.remaining,0) AS remaining
-                               FROM stock_transfers t LEFT JOIN stock_dispatch_progress d ON d.company=t.company AND d.id=t.id
-                              WHERE t.company=? AND t.id=? AND t.direction='issue'""", company, transfer_id)
+    return expected_date(data['expected_on'])
+
+
+def schedule_change(record, data):
+    expected_on = schedule_details(data)
     if record is None:
         raise core.Problem(404, 'stock_dispatch_not_found')
     if record['status'] != 'pending' and record['remaining'] == 0:
@@ -180,12 +180,22 @@ def reschedule(db, company, user, role, transfer_id, data):
     revision = record['schedule_revision']
     if revision != data['revision']:
         raise core.Problem(409, 'stock_schedule_changed')
-    if record['expected_on'] != expected_on:
-        revision += 1
+    previous = str(record['expected_on']) if record['expected_on'] is not None else None
+    return previous, expected_on, revision + (previous != expected_on)
+
+
+def reschedule(db, company, user, role, transfer_id, data):
+    core.require_role(role, 'owner', 'accountant')
+    schedule_details(data)
+    record = core.one(db, """SELECT t.expected_on,t.schedule_revision,t.status,COALESCE(d.remaining,0) AS remaining
+                               FROM stock_transfers t LEFT JOIN stock_dispatch_progress d ON d.company=t.company AND d.id=t.id
+                              WHERE t.company=? AND t.id=? AND t.direction='issue'""", company, transfer_id)
+    previous, expected_on, revision = schedule_change(record, data)
+    if previous != expected_on:
         db.execute('UPDATE stock_transfers SET expected_on=?,schedule_revision=? WHERE company=? AND id=?',
                    (expected_on, revision, company, transfer_id))
         core.audit(db, company, user['id'], 'stock_dispatch.rescheduled', transfer_id,
-                   {'previous_expected_on':record['expected_on'], 'expected_on':expected_on})
+                   {'previous_expected_on':previous, 'expected_on':expected_on})
     return {'id':transfer_id, 'expected_on':expected_on, 'revision':revision}
 
 

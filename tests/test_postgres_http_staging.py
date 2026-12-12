@@ -1484,6 +1484,37 @@ class PostgresStockTransferTests(unittest.TestCase):
             db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
             self.assertIsNone(case.pg.one(db,'SELECT id FROM stock_transfers WHERE id=%s',returned['id']))
 
+    def test_company_bound_schedule_revision_and_replay(self):
+        case=self.case
+        body={'product':case.rep_product,'rep':case.rep_id,'direction':'issue','qty':2,
+              'expected_on':'2026-12-15'}
+        initial=self.balances()
+        ref=case.request(self.path,self.owner,key=uuid4(),data=body)[0]['id']
+        endpoint=self.path+'/'+ref+'/schedule'
+        data={'expected_on':'2026-12-16','revision':0}
+        case.request(endpoint,self.rep,key=uuid4(),data=data,status=403)
+        key=uuid4()
+        changed=case.request(endpoint,self.owner,key=key,data=data)[0]
+        self.assertEqual({'id':ref,'expected_on':'2026-12-16','revision':1},changed)
+        self.assertEqual(changed,case.request(endpoint,self.owner,key=key,data=data)[0])
+        case.request(endpoint,self.owner,key=uuid4(),data=data,status=409)
+        self.assertEqual(initial,self.balances())
+        case.request(self.path+'/'+ref+'/approve',self.owner,key=uuid4(),data={})
+        case.request(self.path+'/'+ref+'/receive',self.rep,key=uuid4(),data={'qty':1})
+        partial=self.balances()
+        cleared=case.request(endpoint,self.owner,key=uuid4(),data={'expected_on':None,'revision':1})[0]
+        self.assertEqual(2,cleared['revision'])
+        self.assertIsNone(cleared['expected_on'])
+        self.assertEqual(partial,self.balances())
+        case.request(self.path+'/'+ref+'/receive',self.rep,key=uuid4(),data={'qty':1})
+        case.request(endpoint,self.owner,key=uuid4(),data={'expected_on':'2026-12-17','revision':2},status=409)
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+            events=case.pg.rows(db,"""SELECT o.payload FROM audit a JOIN outbox o ON o.id=a.id
+                 WHERE a.company=%s AND a.subject=%s AND a.action='stock_dispatch.rescheduled' ORDER BY a.id""",
+                 self.company,ref)
+        self.assertEqual(2,len(events))
+        self.assertEqual(['2026-12-15','2026-12-16'],[json.loads(e['payload'])['previous_expected_on'] for e in events])
+
     def test_company_bound_stock_batch_is_atomic_and_direct_policy_dispatches(self):
         case=self.case
         with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):
