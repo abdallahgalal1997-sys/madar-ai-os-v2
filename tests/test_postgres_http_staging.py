@@ -1453,7 +1453,7 @@ class PostgresStockTransferTests(unittest.TestCase):
             page.get_by_role('button',name='دخول',exact=True).click()
             panel=page.locator('section').filter(has=page.get_by_role('heading',name='تحويلات المخزون والعهد',exact=True))
             row=panel.get_by_role('row').filter(has=page.get_by_role('cell',name=refs[winner][:8],exact=True))
-            row.locator('input[name=qty]').fill('1')
+            row.get_by_role('spinbutton',name='الكمية',exact=True).fill('1')
             with page.expect_response(lambda r:r.url.endswith(endpoint+'/receive') and r.request.method=='POST') as response:
                 row.get_by_role('button',name='تأكيد الاستلام',exact=True).click()
             self.assertTrue(response.value.ok,response.value.text())
@@ -1593,6 +1593,23 @@ class PostgresStockTransferTests(unittest.TestCase):
         with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
             alerts=case.pg.rows(db,'SELECT a.event_id,o.event FROM stock_dispatch_overdue_alerts a JOIN outbox o ON o.id=a.event_id WHERE a.company=%s AND a.transfer=%s',self.company,ref)
             self.assertEqual(['stock_dispatch.overdue'],[a['event'] for a in alerts])
+        # Exercise the actual server worker, with a new overdue schedule revision.
+        changed=(datetime.now(reports.CAIRO).date()-timedelta(days=2)).isoformat()
+        case.request(self.path+'/'+ref+'/schedule',self.owner,key=uuid4(),
+                     data={'expected_on':changed,'revision':0})
+        case.stop()
+        with patch.dict(os.environ,{'MADAR_STAGING_DISPATCH_OVERDUE':'1'}):
+            case.start(sales_write_config=case.database.parent/'company-sales.json')
+            deadline=monotonic()+8
+            while monotonic()<deadline:
+                with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+                    alert=case.pg.one(db,'SELECT event_id FROM stock_dispatch_overdue_alerts WHERE company=%s AND transfer=%s AND schedule_revision=1',
+                                      self.company,ref)
+                if alert is not None:
+                    break
+                sleep(0.1)
+            self.assertIsNotNone(alert)
+        self.assertEqual(before,self.balances())
         case.request(self.path+'/'+ref+'/incidents',self.rep,key=uuid4(),data={'qty':1,'reason':'=synthetic'})
         report=case.company_b+'/stock-dispatch-incident-report.csv'
         case.request(report,self.rep,status=403)
@@ -1602,6 +1619,61 @@ class PostgresStockTransferTests(unittest.TestCase):
         case.request(self.path+'/'+ref+'/receive',self.rep,key=uuid4(),data={'qty':2})
         self.assertNotIn(ref,[r['id'] for r in case.request(path,self.owner)[0]['items']])
         self.assertEqual(0,postgres_dispatch_overdue.collect(case.dsn,case.schema))
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST')=='1','opt-in native Chromium test')
+    def test_browser_dispatch_schedule_incident_and_report(self):
+        from playwright.sync_api import expect, sync_playwright
+        case=self.case
+        ref=case.request(self.path,self.owner,key=uuid4(),data={
+            'product':case.rep_product,'rep':case.rep_id,'direction':'issue','qty':2,
+        })[0]['id']
+        case.request(self.path+'/'+ref+'/approve',self.owner,key=uuid4(),data={})
+        origin=f'http://127.0.0.1:{case.server.server_port}/'
+        with sync_playwright() as playwright:
+            browser=playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
+                                                args=['--no-sandbox','--no-proxy-server'])
+            errors=[]
+            def login(name):
+                page=browser.new_page()
+                page.on('pageerror',lambda error:errors.append(str(error)))
+                page.goto(origin)
+                page.locator('input[name=email]').fill(name+'@example.test')
+                page.locator('input[name=password]').fill(PASSWORD)
+                page.get_by_role('button',name='دخول',exact=True).click()
+                return page
+            def transfer_row(page):
+                panel=page.locator('section').filter(has=page.get_by_role('heading',name='تحويلات المخزون والعهد',exact=True))
+                return panel.get_by_role('row').filter(has=page.get_by_role('cell',name=ref[:8],exact=True)).filter(visible=True)
+            owner=login('approval')
+            row=transfer_row(owner)
+            row.locator('input[name=expected_on]').fill('2026-12-20')
+            with owner.expect_response(lambda r:r.url.endswith('/schedule') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='حفظ الموعد',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            expect(row.get_by_role('cell',name='2026-12-20',exact=True)).to_be_visible()
+            owner.close()
+            rep=login('rep')
+            row=transfer_row(rep)
+            row.get_by_role('spinbutton',name='الكمية اللي ماوصلتش',exact=True).fill('1')
+            row.get_by_label('تفاصيل الفرق',exact=True).fill('Synthetic browser incident')
+            with rep.expect_response(lambda r:r.url.endswith('/incidents') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='إرسال البلاغ',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            incident=response.value.json()['id']
+            rep.close()
+            owner=login('approval')
+            report=owner.locator('section').filter(has=owner.get_by_role('heading',name='تقرير فروق الاستلام',exact=True))
+            report.get_by_role('row').filter(has_text='Synthetic browser incident').get_by_role('button',name='فتح البلاغ',exact=True).click()
+            dialog=owner.get_by_role('dialog')
+            dialog.get_by_label('سبب اعتماد التسوية',exact=True).fill('Synthetic loss confirmed')
+            with owner.expect_response(lambda r:r.url.endswith('/incidents/'+incident+'/approve') and r.request.method=='POST') as response:
+                dialog.get_by_role('button',name='اعتماد التسوية',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            expect(report.get_by_role('row').filter(has_text='Synthetic browser incident')).to_contain_text('Synthetic loss confirmed')
+            expect(report.get_by_role('link',name='تصدير CSV')).to_be_visible()
+            self.assertEqual([],errors)
+            browser.close()
+        self.assertEqual((3,0,2,1),self.balances())
 
     def test_company_bound_stock_batch_is_atomic_and_direct_policy_dispatches(self):
         case=self.case

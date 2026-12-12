@@ -93,6 +93,21 @@ FUNCTIONS = """
         LOCK TABLE {locks} IN SHARE ROW EXCLUSIVE MODE;
     END;
     $body$;
+    CREATE OR REPLACE FUNCTION {schema}.staff_dispatch_can_report(company_id text,
+          transfer_id text, reporter_id text, quantity bigint)
+    RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
+    BEGIN
+        PERFORM {schema}.lock_staff_sale(company_id);
+        -- The progress view reads incidents, so including it directly in the
+        -- incident INSERT policy would recursively expand that policy.
+        RETURN EXISTS (
+            SELECT 1 FROM {schema}.sales_dispatch_progress d
+            JOIN {schema}.members m ON m.company=d.company
+            WHERE d.company=company_id AND d.id=transfer_id AND quantity BETWEEN 1 AND d.remaining
+              AND m.user_id=reporter_id
+              AND (m.role IN ('owner','accountant') OR (m.role='rep' AND d.rep=m.user_id)));
+    END;
+    $body$;
     CREATE OR REPLACE FUNCTION {schema}.staff_reschedule_dispatch(company_id text, actor_id text,
           transfer_id text, expected_revision bigint, new_date date)
     RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
@@ -248,11 +263,8 @@ RETURN_CHECKS = {
 }
 
 TRANSFER_CHECKS = {
-    'stock_dispatch_incidents': """status='pending' AND settled_qty=0 AND EXISTS (
-        SELECT 1 FROM {schema}.sales_dispatch_progress d JOIN {schema}.members m ON m.company=d.company
-        WHERE d.company=stock_dispatch_incidents.company AND d.id=stock_dispatch_incidents.transfer
-          AND stock_dispatch_incidents.qty<=d.remaining AND m.user_id=stock_dispatch_incidents.reporter
-          AND (m.role IN ('owner','accountant') OR (m.role='rep' AND d.rep=m.user_id)))""",
+    'stock_dispatch_incidents': """status='pending' AND settled_qty=0 AND
+        {schema}.staff_dispatch_can_report(company,transfer,reporter,qty)""",
     'stock_transfers': """status='pending' AND EXISTS (
         SELECT 1 FROM {schema}.members m JOIN {schema}.members r ON r.company=m.company
         WHERE m.company=stock_transfers.company AND m.user_id=stock_transfers.actor
@@ -279,6 +291,7 @@ def _extend(db, schema, login, oid):
         sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
                             ('staff_sale_stock','text,text'),('staff_return_custody_matches','text,text'),
+                            ('staff_dispatch_can_report','text,text,text,bigint'),
                             ('staff_reschedule_dispatch','text,text,text,bigint,date')):
         qualified = sql.Identifier(schema,name)
         db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}({}) FROM PUBLIC').format(qualified,sql.SQL(signature)))
