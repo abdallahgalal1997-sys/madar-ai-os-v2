@@ -2314,3 +2314,226 @@ class PostgresProcurementSnapshotTests(unittest.TestCase):
         result=c.request(path+'/suppliers/'+supplier+'/payments',owner,data={'amount':500},key=uuid4())[0]
         self.assertEqual('0',result['balance'])
         self.assertEqual(0,c.request(path+'/stock-reconciliation',owner)[0]['difference_count'])
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresFinanceTests(unittest.TestCase):
+    def setUp(self):
+        self.case=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(self.case.doCleanups)
+        self.case.setUp(procurement_staff=True)
+        self.writers=self.case.configure_sales_writers()
+        self.company=self.case.company_b.rsplit('/',1)[-1]
+        self.path=self.case.company_b
+        self.owner=self.case.login('approval')
+        self.accountant=self.case.login('procurement-accountant')
+        self.rep=self.case.login('rep')
+
+    def post(self,route,data,actor=None,key=None,status=200):
+        return self.case.request(self.path+route,actor or self.owner,data=data,key=key or uuid4(),status=status)[0]
+
+    def get(self,route,actor=None,status=200):
+        return self.case.request(self.path+route,actor or self.owner,status=status)[0]
+
+    def test_wallet_allocation_custody_expenses_and_refund(self):
+        c=self.case
+        wallet=self.post('/financial-wallets',{'name':'Bank','kind':'bank'})['id']
+        self.post('/financial-wallets',{'name':'bank','kind':'cash'},status=409)
+        self.post('/financial-wallets',{'name':'No','kind':'cash'},self.accountant,status=403)
+        self.get('/financial-wallets',self.rep,status=403)
+        cat=self.post('/expense-categories',{'name':'Travel'})['id']
+        child=self.post('/expense-categories',{'name':'Fuel','parent':cat})['id']
+        self.post('/expense-categories',{'name':'fuel','parent':cat},status=409)
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':6000},self.rep)
+        expense=self.post('/expenses',{'category':child,'amount':1000,'note':'Fuel'},self.rep)['id']
+        handover=self.post('/handovers',{'amount':4000},self.rep)['id']
+        self.post('/handovers',{'amount':1001},self.rep,status=409)
+        view=self.get('',self.rep)
+        self.assertEqual((6000,5000),(view['treasury']['balances'][0]['custody'],view['treasury']['balances'][0]['pending']))
+        self.post('/expenses/'+expense+'/approve',{},self.accountant)
+        self.post('/financial-wallets/handovers',{'handover':handover,'wallet':wallet},self.accountant)
+        self.assertEqual(1000,self.get('',self.rep)['treasury']['balances'][0]['custody'])
+        self.assertEqual({wallet:4000,'main':0},{w['id']:w['balance'] for w in self.get('/financial-wallets')['wallets']})
+        self.post('/expenses',{'category':child,'amount':100,'note':'Not main cash'},self.accountant,status=409)
+        self.post('/financial-wallets/transfers',{'source':wallet,'destination':'main','amount':1500,'reason':'Cash funding'},self.accountant)
+        self.post('/expenses',{'category':child,'amount':1000,'note':'Office fuel'},self.accountant)
+        self.post('/customers/'+c.rep_customer+'/refunds',{'amount':1000,'reason':'Above main'},self.accountant,status=409)
+        key=uuid4()
+        body={'customer':c.rep_customer,'wallet':wallet,'amount':2000,'reason':'Selected wallet'}
+        refunded=self.post('/financial-wallets/refunds',body,self.accountant,key)
+        self.assertEqual(refunded,self.post('/financial-wallets/refunds',body,self.accountant,key))
+        balances=self.get('/financial-wallets')
+        self.assertEqual(1000,balances['total'])
+        self.assertEqual({'main':500,wallet:500},{w['id']:w['balance'] for w in balances['wallets']})
+        self.assertEqual(3,self.get('/financial-wallets/'+wallet+'/movements')['count'])
+        self.assertEqual(1,len(self.get('',self.rep)['expenses']['items']))
+        self.assertEqual(2,len(self.get('',self.owner)['expenses']['items']))
+        self.assertNotIn('cash',self.get('',self.rep)['treasury'])
+        c.request(self.path+'/financial-wallets',c.login('direct'),status=404)
+
+    def test_cash_counts_and_posting_period(self):
+        c=self.case
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':5000},self.accountant)
+        snapshot=self.get('/cash-counts')['position']
+        count=self.post('/cash-counts',{'counted':4500,'journal_revision':snapshot['journal_revision'],'note':'Shortage'},self.accountant)
+        self.assertEqual(-500,count['difference'])
+        self.post('/cash-counts/'+count['id']+'/adjust',{'reason':'No'},self.accountant,status=403)
+        self.post('/cash-counts/'+count['id']+'/adjust',{'reason':'Verified'},self.owner)
+        self.assertEqual(4500,self.get('/cash-counts')['position']['expected'])
+        snapshot=self.get('/cash-counts')['position']
+        stale=self.post('/cash-counts',{'counted':4600,'journal_revision':snapshot['journal_revision'],'note':''})
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':100})
+        self.post('/cash-counts/'+stale['id']+'/adjust',{'reason':'Stale'},status=409)
+        self.post('/cash-counts/'+stale['id']+'/close',{'reason':'No adjustment'})
+        state=self.get('/posting-period')
+        key=uuid4()
+        body={'revision':state['revision'],'through':state['today'],'reason':'Test lock'}
+        closed=self.post('/posting-period/close',body,key=key)
+        self.assertEqual(closed,self.post('/posting-period/close',body,key=key))
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':100},status=409)
+        self.post('/posting-period/reopen',{'revision':closed['revision'],'reason':'Reopen'})
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':100})
+        self.assertEqual(4700,self.get('/cash-counts')['position']['expected'])
+
+    def test_finance_concurrency_wallet_receipt_rollback_and_isolation(self):
+        from psycopg import sql, errors
+        from psycopg.conninfo import make_conninfo
+        c=self.case
+        wallet=self.post('/financial-wallets',{'name':'Concurrent bank','kind':'bank'})['id']
+        receipt_body={'customer':c.rep_customer,'wallet':wallet,'amount':5000}
+        key=uuid4()
+        receipt=self.post('/financial-wallets/receipts',receipt_body,self.accountant,key)
+        self.assertEqual(receipt,self.post('/financial-wallets/receipts',receipt_body,self.accountant,key))
+        self.assertEqual(5000,self.get('/financial-wallets')['total'])
+        pos=self.get('/cash-counts')['position']
+        self.assertEqual('wallet_count_unsupported',self.post('/cash-counts',{'counted':5000,'journal_revision':pos['journal_revision'],'note':''},status=409)['error'])
+        transfer={'source':wallet,'destination':'main','amount':3000,'reason':'Concurrent'}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=[f.result() for f in [pool.submit(self.post,'/financial-wallets/transfers',transfer,self.accountant,uuid4(),(200,409)) for _ in range(2)]]
+        self.assertEqual(1,sum('id' in r for r in outcomes))
+        before=self.get('/financial-wallets')
+        outbox=sql.Identifier(c.schema,'outbox')
+        role=sql.Identifier(self.writers[self.company]['user'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,role))
+        retry_key=uuid4()
+        self.post('/financial-wallets/receipts',receipt_body,self.accountant,retry_key,503)
+        self.assertEqual(before,self.get('/financial-wallets'))
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,role))
+        self.post('/financial-wallets/receipts',receipt_body,self.accountant,retry_key)
+        self.assertEqual(10000,self.get('/financial-wallets')['total'])
+        cat=self.post('/expense-categories',{'name':'Concurrent expense'})['id']
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':4000},self.rep)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=[f.result() for f in (
+                pool.submit(self.post,'/handovers',{'amount':3000},self.rep,uuid4(),(200,409)),
+                pool.submit(self.post,'/expenses',{'category':cat,'amount':3000,'note':'Concurrent'},self.rep,uuid4(),(200,409)))]
+        self.assertEqual(1,sum('id' in r for r in results))
+        self.assertEqual(3000,self.get('',self.rep)['treasury']['balances'][0]['pending'])
+        if 'id' in results[0]:
+            self.post('/handovers/'+results[0]['id']+'/reject',{},self.accountant)
+        else:
+            self.post('/expenses/'+results[1]['id']+'/reject',{},self.accountant)
+        self.assertEqual(0,self.get('',self.rep)['treasury']['balances'][0]['pending'])
+        foreign=self.writers[c.company]
+        dsn=make_conninfo(c.dsn,user=foreign['user'],password=foreign['password'])
+        with closing(c.pg.connect(dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+            self.assertIsNone(c.pg.one(db,'SELECT id FROM financial_wallets WHERE company=%s AND id=%s',self.company,wallet))
+        with self.assertRaises(errors.InsufficientPrivilege):
+            with closing(c.pg.connect(dsn,c.schema)) as db,c.pg.write(db):
+                db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+                db.execute("INSERT INTO financial_wallets(company,id,name,kind) VALUES (%s,%s,'Foreign','bank')",(self.company,str(uuid4())))
+        config=master_access.defaults()
+        config['profiles']['sales-only']={'name':'Sales only','base':'accountant','write':['sales']}
+        config['assignments'][c.accountant_id]='sales-only'
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                SELECT company,COALESCE((SELECT max(version) FROM access_releases WHERE company=m.company),0)+1,%s,user_id
+                FROM members m WHERE company=%s AND role='owner'""",(json.dumps(config),self.company))
+        self.assertEqual('profile_write_denied',self.post('/financial-wallets/receipts',receipt_body,self.accountant,key,403)['error'])
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST')=='1','opt-in native Chromium test')
+    def test_browser_rep_handover_and_office_wallet_cash_count(self):
+        from playwright.sync_api import sync_playwright,expect
+        c=self.case
+        cat=self.post('/expense-categories',{'name':'Browser category'})['id']
+        wallet=self.post('/financial-wallets',{'name':'Browser bank','kind':'bank'})['id']
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':6000},self.rep)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            rep=browser.new_page()
+            def login(page,email):
+                page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+                page.locator('input[name=email]').fill(email+'@example.test')
+                page.locator('input[name=password]').fill(PASSWORD)
+                page.get_by_role('button',name='دخول',exact=True).click()
+            login(rep,'rep')
+            expense_panel=rep.locator('section').filter(has=rep.get_by_role('heading',name='مصروف من العهدة',exact=True)).last
+            expense_panel.locator('select[name=category]').select_option(cat)
+            expense_panel.locator('input[name=amount]').fill('10')
+            expense_panel.locator('input[name=note]').fill('Browser fuel')
+            old=expense_panel.element_handle()
+            with rep.expect_response(lambda r:r.url.endswith('/expenses') and r.request.method=='POST') as response:
+                expense_panel.get_by_role('button',name='إرسال للمراجعة').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            expense=response.value.json()['id']
+            rep.wait_for_function('(node)=>!node.isConnected',arg=old)
+            treasury=rep.locator('section').filter(has=rep.get_by_role('heading',name='عهدة التحصيل',exact=True)).last
+            treasury.locator('input[name=amount]').fill('40')
+            with rep.expect_response(lambda r:r.url.endswith('/handovers') and r.request.method=='POST') as response:
+                treasury.get_by_role('button',name='طلب تسليم').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            handover=response.value.json()['id']
+            rep.close()
+            office=browser.new_page()
+            login(office,'approval')
+            expenses=office.locator('section').filter(has=office.get_by_role('heading',name='المصروفات',exact=True)).last
+            row=expenses.get_by_role('row').filter(has=office.get_by_role('cell',name='Browser fuel',exact=True))
+            old=expenses.element_handle()
+            with office.expect_response(lambda r:r.url.endswith('/expenses/'+expense+'/approve') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='اعتماد',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            office.wait_for_function('(node)=>!node.isConnected',arg=old)
+            office.locator('[data-wallet-id="'+wallet+'"]').click()
+            dialog=office.get_by_role('dialog',name='ملف الحساب المالي الشامل')
+            dialog.locator('[data-view=handover]').click()
+            dialog.locator('select[name=handover]').select_option(handover)
+            old=dialog.element_handle()
+            with office.expect_response(lambda r:r.url.endswith('/financial-wallets/handovers') and r.request.method=='POST') as response:
+                dialog.get_by_role('button',name='اعتماد الاستلام').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            office.wait_for_function('(node)=>!node.isConnected',arg=old)
+            expect(dialog).to_be_visible()
+            dialog.locator('[data-view=transfer]').click()
+            transfer=dialog
+            transfer.locator('select[name=destination]').select_option('main')
+            transfer.locator('input[name=amount]').fill('40')
+            transfer.locator('input[name=reason]').fill('Browser main funding')
+            old=transfer.element_handle()
+            with office.expect_response(lambda r:r.url.endswith('/financial-wallets/transfers') and r.request.method=='POST') as response:
+                transfer.get_by_role('button',name='تأكيد التحويل').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            office.wait_for_function('(node)=>!node.isConnected',arg=old)
+            expect(dialog).to_be_visible()
+            dialog.get_by_role('button',name='إغلاق الملف').click()
+            count=office.locator('section').filter(has=office.get_by_role('heading',name='جرد الخزينة',exact=True)).last
+            count.get_by_role('button',name='بدء الجرد').click()
+            count.locator('input[name=counted]').fill('41')
+            old=count.element_handle()
+            with office.expect_response(lambda r:r.url.endswith('/cash-counts') and r.request.method=='POST') as response:
+                count.get_by_role('button',name='حفظ نتيجة الجرد').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            ident=response.value.json()['id']
+            office.wait_for_function('(node)=>!node.isConnected',arg=old)
+            count.get_by_text('اعتماد قيد التسوية',exact=True).first.click()
+            count.locator('details[open] input[name=reason]').fill('Browser verified surplus')
+            with office.expect_response(lambda r:r.url.endswith('/cash-counts/'+ident+'/adjust') and r.request.method=='POST') as response:
+                count.get_by_role('button',name='اعتماد قيد التسوية',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            browser.close()
+        self.assertEqual(4100,self.get('/cash-counts')['position']['expected'])
+        self.assertEqual(1000,self.get('',self.rep)['treasury']['balances'][0]['custody'])

@@ -1,13 +1,13 @@
-from madar import core
+from madar import core, procurement_storage as st
 
 
-def balances(db, company, rep=None):
+def balances(db, company, rep=None, *, postgres=False):
     scope = ' AND m.user_id=?' if rep is not None else ''
     params = (company, rep) if rep is not None else (company,)
-    return core.rows(db, """WITH collected AS (
+    return st.rows(db, """WITH collected AS (
         SELECT r.company,r.actor,SUM(j.amount) AS total FROM receipts r JOIN journal j
             ON j.company=r.company AND j.kind='receipt' AND j.ref=r.id AND j.debit='REP_CUSTODY'
-        WHERE r.company=? GROUP BY r.actor
+        WHERE r.company=? GROUP BY r.company,r.actor
     ), debit_custody AS (
         SELECT h.company,h.rep,j.amount FROM cash_handovers h JOIN journal j
             ON j.company=h.company AND j.kind='handover' AND j.ref=h.id
@@ -32,34 +32,36 @@ def balances(db, company, rep=None):
       LEFT JOIN transferred t ON t.company=m.company AND t.rep=m.user_id
       LEFT JOIN pending p ON p.company=m.company AND p.rep=m.user_id
      WHERE m.company=? AND m.role='rep'""" + scope + ' ORDER BY u.email',
-                     company, company, company, company, company, *params)
+                     (company, company, company, company, company, *params),postgres=postgres)
 
 
-def workspace(db, company, user, role):
+def workspace(db, company, user, role, *, postgres=False):
     rep = user['id'] if role == 'rep' else None
     params = (company, rep) if rep is not None else (company,)
     scope = ' AND h.rep=?' if rep is not None else ''
     result = {
-        'balances': balances(db, company, rep),
-        'handovers': core.rows(db, """SELECT h.id,h.amount,h.status,h.created,h.reviewed_at,
+        'balances': balances(db, company, rep,postgres=postgres),
+        'handovers': st.rows(db, """SELECT h.id,h.amount,h.status,h.created,h.reviewed_at,
                                             u.email,reviewer.email AS reviewer
                                        FROM cash_handovers h JOIN users u ON u.id=h.rep
                                        LEFT JOIN users reviewer ON reviewer.id=h.reviewed_by
-                                      WHERE h.company=?""" + scope + ' ORDER BY h.rowid DESC', *params),
+                                      WHERE h.company=?""" + scope + ' ORDER BY h.rowid DESC', params,postgres=postgres),
     }
     if rep is None:
-        result['cash'] = cash_balance(db, company)
+        result['cash'] = cash_balance(db, company,postgres=postgres)
     return result
 
 
-def cash_position(db, company):
-    return dict(core.one(db, """SELECT COALESCE(SUM(CASE WHEN debit='CASH' THEN amount ELSE -amount END),0) AS expected,
+def cash_position(db, company, *, postgres=False):
+    statement = """SELECT COALESCE(SUM(CASE WHEN debit='CASH' THEN amount ELSE -amount END),0) AS expected,
                                       COALESCE(MAX(rowid),0) AS journal_revision
-                               FROM journal WHERE company=? AND (debit='CASH' OR credit='CASH')""", company))
+                               FROM journal WHERE company=? AND (debit='CASH' OR credit='CASH')"""
+    if postgres: statement=statement.replace('MAX(rowid)','MAX(source_sequence)')
+    return st.one(db,statement,(company,),postgres=postgres)
 
 
-def cash_balance(db, company):
-    return cash_position(db, company)['expected']
+def cash_balance(db, company, *, postgres=False):
+    return cash_position(db, company,postgres=postgres)['expected']
 
 
 def refund_details(data):

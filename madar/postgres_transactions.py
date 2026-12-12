@@ -14,8 +14,8 @@ from madar import core, fieldwork, master_access, postgres_commercial, postgres_
 # A single fixed lock order for this adapter; legacy pilot writers may deadlock,
 # in which case PostgreSQL aborts one transaction, not a partial sale.
 LOCK_TABLES = (
-    'access_releases', 'commercial_customers', 'commercial_policies',
-    'commercial_products', 'customers', 'financial_allocations', 'financial_wallets', 'flows', 'inventory_count_reviews',
+    'access_releases', 'cash_count_reviews', 'cash_counts', 'cash_handovers', 'commercial_customers', 'commercial_policies',
+    'commercial_products', 'customers', 'expense_categories', 'expenses', 'financial_allocations', 'financial_wallets', 'flows', 'inventory_count_reviews',
     'inventory_counts', 'inventory_openings', 'journal', 'members', 'moves',
     'order_delivery_details', 'order_reference_costs', 'order_sales_teams', 'orders', 'posting_period_locks', 'product_reference_costs',
     'product_settings', 'products', 'purchase_document_lines', 'purchase_documents', 'purchase_order_receipts', 'purchase_orders', 'quotations', 'receipts',
@@ -549,7 +549,7 @@ def run_customer_refund(run,company,actor,customer,key,data,*,scoped=False):
 
     def operation(db,c,a,r,u,d):
         sequences = tuple(_sale_sequence(db,c,relation,True) for relation in ('customer_refunds','journal')) if scoped else None
-        return postgres_write._post_refund(db,c,a,u,amount,reason,sequences=sequences)
+        return postgres_write._post_refund(db,c,a,u,amount,reason,sequences=sequences,wallet_guard=True)
 
     return run(company,actor,key,f'/customers/{customer}/refunds',data,operation,
                customer_lookup=lambda db,c:customer,roles=('owner','accountant'))

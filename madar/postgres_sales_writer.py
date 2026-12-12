@@ -13,6 +13,13 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'cash_handovers': ('company','id','rep','amount','status','reviewed_by'),
+    'expenses': ('company','id','actor','amount','source','status','reviewed_by'),
+    'expense_categories': ('company','id','name','parent'),
+    'sales_custody_check': ('company','rep','custody','pending'),
+    'cash_counts': ('company','id','actor','expected','counted','journal_revision','source_sequence'),
+    'cash_count_reviews': ('company','count_id','reviewer','decision'),
+    'posting_period_locks': ('company','closed_through','cutoff_utc','revision','reason','changed_by','changed_at'),
     'suppliers': ('company','id','name'),
     'supplier_receipts': ('company','id','supplier','product','actor','qty','unit_cost'),
     'supplier_invoices': ('company','receipt','actor','amount','invoice_ref','created'),
@@ -23,7 +30,7 @@ READ = {
     'supplier_payments': ('company','id','supplier','actor','amount','note','created'),
     'supplier_refunds': ('company','id','supplier','actor','amount','note','created'),
     'financial_wallets': ('company','id','name','kind'),
-    'financial_allocations': ('company','source','destination','amount'),
+    'financial_allocations': ('company','id','source','destination','amount','actor','receipt'),
     'sales_supplier_return_check': ('company','receipt','qty','state'),
     'purchase_orders': ('company','id','supplier','product','actor','qty','note','created','cancelled_at','cancel_reason','expected_on','schedule_revision'),
     'purchase_order_receipts': ('company','purchase_order','receipt'),
@@ -63,6 +70,14 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'cash_handovers': ('company','id','rep','amount','status','created','source_sequence'),
+    'expenses': ('company','id','category','actor','source','amount','note','status','created','reviewed_by','reviewed_at','source_sequence'),
+    'expense_categories': ('company','id','name','parent'),
+    'financial_wallets': ('company','id','name','kind'),
+    'financial_allocations': ('company','id','source','destination','amount','actor','reason','receipt'),
+    'cash_counts': ('company','id','actor','expected','counted','journal_revision','note','created','source_sequence'),
+    'cash_count_reviews': ('company','count_id','reviewer','decision','reason','created'),
+    'posting_period_locks': ('company','closed_through','cutoff_utc','revision','reason','changed_by','changed_at'),
     'supplier_payments': ('company','id','supplier','actor','amount','note','created','source_sequence'),
     'supplier_refunds': ('company','id','supplier','actor','amount','note','created','source_sequence'),
     'supplier_returns': ('company','id','receipt','actor','qty','amount','credit_ref','created','source_sequence'),
@@ -101,6 +116,9 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'cash_handovers': ('status','reviewed_by','reviewed_at'),
+    'expenses': ('status','reviewed_by','reviewed_at'),
+    'posting_period_locks': ('closed_through','cutoff_utc','revision','reason','changed_by','changed_at'),
     'purchase_orders': ('cancelled_at','cancel_reason','expected_on','schedule_revision'),
     'purchase_documents': ('expected_on','schedule_revision'),
     'product_reference_costs': ('unit_cost','revision'),
@@ -197,6 +215,9 @@ FUNCTIONS = """
           WHEN 'supplier_refunds' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.supplier_refunds);
           WHEN 'supplier_returns' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.supplier_returns);
           WHEN 'unbilled_supplier_returns' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.unbilled_supplier_returns);
+          WHEN 'cash_handovers' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.cash_handovers);
+          WHEN 'expenses' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.expenses);
+          WHEN 'cash_counts' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.cash_counts);
           ELSE RAISE EXCEPTION 'unknown sales sequence' USING ERRCODE='22023';
         END CASE;
     END;
@@ -206,6 +227,16 @@ FUNCTIONS = """
     BEGIN
         PERFORM {schema}.lock_staff_sale(company_id);
         RETURN ({inventory_revision});
+    END;
+    $body$;
+    CREATE OR REPLACE FUNCTION {schema}.staff_period_state(company_id text)
+    RETURNS TABLE(closed_through date,revision bigint,reason text,changed_at timestamptz,changed_by text)
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
+    BEGIN
+        PERFORM {schema}.lock_staff_sale(company_id);
+        RETURN QUERY SELECT p.closed_through,p.revision,p.reason,p.changed_at,u.email
+        FROM {schema}.posting_period_locks p JOIN {schema}.users u ON u.id=p.changed_by
+        WHERE p.company=company_id;
     END;
     $body$;
     CREATE OR REPLACE FUNCTION {schema}.staff_sale_stock(company_id text, product_id text)
@@ -251,6 +282,16 @@ SALE_EVENTS = {
             SELECT 1 FROM {schema}.supplier_refunds t WHERE t.company=journal.company AND t.id=journal.ref AND t.amount=journal.amount))
         OR (kind='supplier_return' AND debit='AP' AND credit='PURCHASES_CLEARING' AND EXISTS (
             SELECT 1 FROM {schema}.supplier_returns t WHERE t.company=journal.company AND t.id=journal.ref AND t.amount=journal.amount))
+        OR (kind='handover' AND debit='CASH' AND credit='REP_CUSTODY' AND EXISTS (
+            SELECT 1 FROM {schema}.cash_handovers h WHERE h.company=journal.company AND h.id=journal.ref AND h.amount=journal.amount AND h.status='pending'))
+        OR (kind='expense' AND debit='OPERATING_EXPENSE' AND EXISTS (
+            SELECT 1 FROM {schema}.expenses e WHERE e.company=journal.company AND e.id=journal.ref AND e.amount=journal.amount
+              AND ((e.source='cash' AND e.status='approved' AND credit='CASH') OR (e.source='custody' AND e.status='pending' AND credit='REP_CUSTODY'))))
+        OR (kind IN ('cash_shortage','cash_surplus') AND EXISTS (
+            SELECT 1 FROM {schema}.cash_counts c JOIN {schema}.cash_count_reviews r ON r.company=c.company AND r.count_id=c.id
+            WHERE c.company=journal.company AND c.id=journal.ref AND r.decision='adjust'
+              AND ((kind='cash_shortage' AND c.expected-c.counted=journal.amount AND debit='CASH_SHORTAGE' AND credit='CASH')
+                OR (kind='cash_surplus' AND c.counted-c.expected=journal.amount AND debit='CASH' AND credit='CASH_SURPLUS'))))
         OR (kind='supplier_invoice' AND debit='PURCHASES_CLEARING' AND credit='AP' AND EXISTS (
             SELECT 1 FROM {schema}.supplier_invoices i WHERE i.company=journal.company AND i.receipt=journal.ref AND i.amount=journal.amount))
         OR (kind='customer_refund' AND debit='AR' AND credit='CASH' AND EXISTS (
@@ -284,6 +325,24 @@ SALE_EVENTS = {
         OR (action='product.reference_cost_changed' AND EXISTS (
             SELECT 1 FROM {schema}.members m JOIN {schema}.product_reference_costs p ON p.company=m.company
             WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner' AND p.product=audit.subject))
+        OR (action IN ('handover.requested','handover.approved','handover.rejected') AND EXISTS (
+            SELECT 1 FROM {schema}.cash_handovers h WHERE h.company=audit.company AND h.id=audit.subject
+              AND ((h.status='pending' AND action='handover.requested' AND h.rep=audit.actor)
+                OR (h.status<>'pending' AND action='handover.'||h.status AND h.reviewed_by=audit.actor))))
+        OR (action IN ('expense.pending','expense.approved','expense.rejected') AND EXISTS (
+            SELECT 1 FROM {schema}.expenses e WHERE e.company=audit.company AND e.id=audit.subject AND action='expense.'||e.status
+              AND ((e.status='pending' AND e.actor=audit.actor) OR (e.status<>'pending' AND e.reviewed_by=audit.actor))))
+        OR (action IN ('expense_category.created','wallet.created') AND EXISTS (
+            SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner')
+            AND ((action='expense_category.created' AND EXISTS (SELECT 1 FROM {schema}.expense_categories c WHERE c.company=audit.company AND c.id=audit.subject))
+              OR (action='wallet.created' AND EXISTS (SELECT 1 FROM {schema}.financial_wallets w WHERE w.company=audit.company AND w.id=audit.subject))))
+        OR (action='wallet.allocated' AND EXISTS (SELECT 1 FROM {schema}.financial_allocations a WHERE a.company=audit.company AND a.id=audit.subject AND a.actor=audit.actor))
+        OR (action='wallet.customer_refund' AND EXISTS (SELECT 1 FROM {schema}.customer_refunds r WHERE r.company=audit.company AND r.id=audit.subject AND r.actor=audit.actor))
+        OR (action='cash_count.recorded' AND EXISTS (SELECT 1 FROM {schema}.cash_counts c WHERE c.company=audit.company AND c.id=audit.subject AND c.actor=audit.actor))
+        OR (action='cash_count.reviewed' AND EXISTS (SELECT 1 FROM {schema}.cash_count_reviews r WHERE r.company=audit.company AND r.count_id=audit.subject AND r.reviewer=audit.actor))
+        OR (action IN ('ledger.period_closed','ledger.period_reopened') AND subject=audit.company AND EXISTS (
+            SELECT 1 FROM {schema}.posting_period_locks p WHERE p.company=audit.company AND p.changed_by=audit.actor
+              AND ((action='ledger.period_closed' AND p.closed_through IS NOT NULL) OR (action='ledger.period_reopened' AND p.closed_through IS NULL))))
         OR (action='supplier.created' AND EXISTS (
             SELECT 1 FROM {schema}.suppliers s JOIN {schema}.members m ON m.company=s.company
             WHERE s.company=audit.company AND s.id=audit.subject AND m.user_id=audit.actor AND m.role='owner'))
@@ -352,6 +411,21 @@ SALE_EVENTS = {
             OR (a.action='unbilled_supplier_return.posted' AND EXISTS (
                 SELECT 1 FROM {schema}.unbilled_supplier_returns t WHERE t.company=a.company AND t.id=a.subject
                   AND t.receipt=outbox.payload::jsonb->>'receipt' AND t.qty=(outbox.payload::jsonb->>'qty')::bigint))
+            OR (a.action IN ('handover.requested','handover.approved','handover.rejected') AND EXISTS (
+                SELECT 1 FROM {schema}.cash_handovers h WHERE h.company=a.company AND h.id=a.subject
+                  AND h.id=outbox.payload::jsonb->>'handover' AND h.rep=outbox.payload::jsonb->>'rep'))
+            OR (a.action IN ('expense.pending','expense.approved','expense.rejected') AND a.subject=outbox.payload::jsonb->>'expense')
+            OR (a.action='wallet.allocated' AND EXISTS (
+                SELECT 1 FROM {schema}.financial_allocations t WHERE t.company=a.company AND t.id=a.subject
+                  AND t.source=outbox.payload::jsonb->>'source' AND t.destination=outbox.payload::jsonb->>'destination'
+                  AND t.amount=(outbox.payload::jsonb->>'amount')::bigint))
+            OR (a.action='wallet.customer_refund' AND EXISTS (
+                SELECT 1 FROM {schema}.customer_refunds r WHERE r.company=a.company AND r.id=a.subject
+                  AND r.customer=outbox.payload::jsonb->>'customer' AND r.amount=(outbox.payload::jsonb->>'amount')::bigint))
+            OR (a.action='cash_count.reviewed' AND EXISTS (SELECT 1 FROM {schema}.cash_count_reviews r
+                WHERE r.company=a.company AND r.count_id=a.subject AND r.decision=outbox.payload::jsonb->>'decision'))
+            OR (a.action IN ('ledger.period_closed','ledger.period_reopened') AND EXISTS (
+                SELECT 1 FROM {schema}.posting_period_locks p WHERE p.company=a.company AND p.revision=(outbox.payload::jsonb->>'revision')::bigint))
             OR (a.action='supplier_receipt.posted' AND EXISTS (
                 SELECT 1 FROM {schema}.supplier_receipts r WHERE r.company=a.company AND r.id=a.subject
                   AND r.product=outbox.payload::jsonb->>'product' AND r.supplier=outbox.payload::jsonb->>'supplier'))
@@ -380,6 +454,25 @@ RETURN_CHECKS = {
     'customer_refunds': """EXISTS (
         SELECT 1 FROM {schema}.members m WHERE m.company=customer_refunds.company
           AND m.user_id=customer_refunds.actor AND m.role IN ('owner','accountant'))""",
+}
+
+FINANCE_CHECKS = {
+    'cash_handovers': """status='pending' AND EXISTS (SELECT 1 FROM {schema}.members m
+        WHERE m.company=cash_handovers.company AND m.user_id=cash_handovers.rep AND m.role='rep')""",
+    'expenses': """EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=expenses.company AND m.user_id=expenses.actor
+        AND ((m.role='rep' AND source='custody' AND status='pending') OR
+            (m.role IN ('owner','accountant') AND source='cash' AND status='approved' AND reviewed_by=expenses.actor)))""",
+    'financial_wallets': "id<>'main'",
+    'financial_allocations': """EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=financial_allocations.company
+        AND m.user_id=financial_allocations.actor AND m.role IN ('owner','accountant'))
+        AND (source='main' OR EXISTS (SELECT 1 FROM {schema}.financial_wallets w WHERE w.company=financial_allocations.company AND w.id=financial_allocations.source))
+        AND (destination='main' OR EXISTS (SELECT 1 FROM {schema}.financial_wallets w WHERE w.company=financial_allocations.company AND w.id=financial_allocations.destination))
+        AND (receipt IS NULL OR (source='main' AND destination<>'main' AND EXISTS (
+          SELECT 1 FROM {schema}.receipts r WHERE r.company=financial_allocations.company AND r.id=financial_allocations.receipt
+            AND r.actor=financial_allocations.actor AND r.amount=financial_allocations.amount)))""",
+    'cash_counts': """EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=cash_counts.company AND m.user_id=cash_counts.actor AND m.role IN ('owner','accountant'))""",
+    'cash_count_reviews': """EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=cash_count_reviews.company AND m.user_id=cash_count_reviews.reviewer AND m.role='owner') AND EXISTS (SELECT 1 FROM {schema}.cash_counts c WHERE c.company=cash_count_reviews.company AND c.id=cash_count_reviews.count_id AND c.counted<>c.expected)""",
+    'posting_period_locks': """EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=posting_period_locks.company AND m.user_id=posting_period_locks.changed_by AND m.role='owner')""",
 }
 
 PROCUREMENT_CHECKS = {
@@ -445,7 +538,7 @@ def _extend(db, schema, login, oid):
             company=sql.SQL('company_id'),product=sql.SQL('product_id'),rep=sql.SQL('rep_id')),locks=sql.SQL(', ').join(
         sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
-                            ('staff_sale_stock','text,text'),('staff_inventory_revision','text,text,text'),('staff_return_custody_matches','text,text'),
+                            ('staff_sale_stock','text,text'),('staff_period_state','text'),('staff_inventory_revision','text,text,text'),('staff_return_custody_matches','text,text'),
                             ('staff_dispatch_can_report','text,text,text,bigint'),
                             ('staff_reschedule_dispatch','text,text,text,bigint,date')):
         qualified = sql.Identifier(schema,name)
@@ -504,7 +597,7 @@ def _extend(db, schema, login, oid):
                   AND m.user_id=orders.stock_rep AND m.role='rep')))
     """).format(sql.Identifier('staff_order_insert_'+str(oid)),sql.Identifier(schema,'orders'),
                 login,schema=namespace))
-    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS|PROCUREMENT_CHECKS).items():
+    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS|PROCUREMENT_CHECKS|FINANCE_CHECKS).items():
         db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK ({})').format(
             sql.Identifier('staff_return_insert_'+str(oid)),sql.Identifier(schema,relation),login,
             sql.SQL(rule).format(schema=namespace)))
@@ -549,6 +642,14 @@ def _extend(db, schema, login, oid):
               AND m.user_id=stock_dispatch_incidents.reviewer AND m.role='owner'))
     """).format(sql.Identifier('staff_incident_review_'+str(oid)),sql.Identifier(schema,'stock_dispatch_incidents'),
                 login,schema=namespace))
+    for table in ('cash_handovers','expenses'):
+        db.execute(sql.SQL("""CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {} USING (status='pending') WITH CHECK
+            (status IN ('approved','rejected') AND EXISTS (SELECT 1 FROM {}.members m
+             WHERE m.company={}.company AND m.user_id={}.reviewed_by AND m.role IN ('owner','accountant')))""").format(
+            sql.Identifier('staff_finance_review_'+str(oid)),sql.Identifier(schema,table),login,namespace,sql.Identifier(table),sql.Identifier(table)))
+    db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {} WITH CHECK ({})').format(
+        sql.Identifier('staff_period_change_'+str(oid)),sql.Identifier(schema,'posting_period_locks'),login,
+        sql.SQL(FINANCE_CHECKS['posting_period_locks']).format(schema=namespace)))
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(
             sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(
@@ -579,6 +680,7 @@ class SalesWriter:
         if not pg.one(db, """
             SELECT bool_and(row_security_active(name::regclass))
               AND has_function_privilege('lock_staff_sale(text)','EXECUTE')
+              AND has_function_privilege('staff_period_state(text)','EXECUTE')
               AND has_function_privilege('staff_inventory_revision(text,text,text)','EXECUTE')
               AND has_function_privilege('staff_reschedule_dispatch(text,text,text,bigint,date)','EXECUTE')
               AND NOT EXISTS (
@@ -593,7 +695,7 @@ class SalesWriter:
             FROM unnest(%s::text[]) AS tables(name)
         """,sorted(receipts.READ_COLUMNS.keys()|READ.keys()),sorted(receipts.INSERT_COLUMNS.keys()|INSERT.keys()),
             list(UPDATE),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|READ.keys()|INSERT.keys())-
-                                {'sales_account_entries','sales_dispatch_progress','sales_purchase_receipt_check','sales_supplier_return_check'}))['safe']:
+                                {'sales_account_entries','sales_dispatch_progress','sales_purchase_receipt_check','sales_supplier_return_check','sales_custody_check'}))['safe']:
             raise PermissionError('Sales writer has missing or unsafe privileges.')
 
     @contextmanager
@@ -613,6 +715,11 @@ class SalesWriter:
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def finance(self,company,actor,key,route,data):
+        from madar import postgres_finance
+        with self.locked_company(company) as db:
+            return postgres_finance.command(db,company,actor,key,route,data,scoped=True)
 
     def procurement(self,company,actor,key,route,data):
         from madar import postgres_procurement

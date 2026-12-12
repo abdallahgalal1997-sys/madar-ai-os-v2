@@ -1719,13 +1719,13 @@ function postingPeriodPanel(path, role, refresh, canWrite=true) {
             el('p',{},'لو اخترت تاريخ النهارده، أي ترحيل جديد هيتوقف لحد بداية بكرة أو إعادة الفتح.'),
             form([label('آخر يوم مقفول',input('through','date',{max:state.today,value:state.today})),reason()],
               'تأكيد الإقفال',fields=>refresh('/posting-period/close',
-                {...fields,revision:state.revision},'تم إقفال الترحيل لغاية التاريخ المحدد.'))));
+                {...fields,revision:state.revision},'تم إقفال الترحيل لغاية التاريخ المحدد.',true))));
         }
         if (state.closed_through) {
           elements.push(el('details',{},el('summary',{},'رفع الإقفال'),
             el('p',{},'إعادة الفتح ترفع الإقفال الحالي عن كل الأيام اللي بيغطيها.'),
             form([reason()],'تأكيد إعادة الفتح',fields=>refresh('/posting-period/reopen',
-              {...fields,revision:state.revision},'تم فتح الترحيل.'))));
+              {...fields,revision:state.revision},'تم فتح الترحيل.',true))));
         }
       }
       result.replaceChildren(...elements);
@@ -5963,6 +5963,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     status();
   });
   customer.onchange = () => { request++; report.replaceChildren(); };
+  const wallets=data.role!=='rep'?financialWalletsPanel(path,data,refresh):null;
   workspace.replaceChildren(
     el('h1',{},data.branding.public_name),
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
@@ -5972,6 +5973,11 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
     ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path)] : []),
     ...(data.role !== 'rep' && data.access_config.modules.procurement ? [procurementPanel(path,data,refresh)] : []),
+    treasuryPanel(data.treasury,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
+    expensesPanel(data.expenses,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
+    ...(data.role !== 'rep' ? [panel('الحسابات والمحافظ المالية',wallets[0]),
+      cashCountsPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
+      postingPeriodPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance'))] : []),
     ...(!['owner','accountant'].includes(data.role)?[]:[dispatchIncidentReportPanel(path,
       {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
         const endpoint='/stock-transfers/'+id;
@@ -5986,6 +5992,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
   );
+  if(wallets)wallets[1]();
 }
 
 async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {

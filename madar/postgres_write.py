@@ -83,7 +83,7 @@ def refund_customer(dsn, schema, bundle, company, actor, customer, key, data):
                             backend=postgres)
 
 
-def _post_refund(db, company, actor, customer, amount, reason, *, sequences=None):
+def _post_refund(db, company, actor, customer, amount, reason, *, sequences=None, wallet_guard=False):
     # Hold the journal stable while checking the cash and credit used by the refund.
     if sequences is None:
         db.execute('LOCK TABLE customer_refunds,journal IN SHARE ROW EXCLUSIVE MODE')
@@ -93,6 +93,9 @@ def _post_refund(db, company, actor, customer, amount, reason, *, sequences=None
         raise core.Problem(409,'insufficient_customer_credit')
     if amount > _cash_balance(db,company):
         raise core.Problem(409,'insufficient_cash')
+    if wallet_guard:
+        from madar import financial_wallets
+        financial_wallets.guard_cash_credit(db,company,amount,postgres=True)
     reference = core.identifier()
     db.execute("""INSERT INTO customer_refunds(company,id,customer,actor,amount,reason,created,source_sequence)
                   VALUES (%s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
@@ -123,9 +126,9 @@ def create_expense(dsn, schema, bundle, company, actor, key, data):
         return core.command(db,company,{'id':actor},key,'/expenses',data,create,backend=postgres)
 
 
-def _create_expense(db, company, actor, role, category, amount, note):
+def _create_expense(db, company, actor, role, category, amount, note, *, staging=False, scoped=False):
     # Lock the journal while evaluating the available funds for either source.
-    db.execute('LOCK TABLE expenses,journal IN SHARE ROW EXCLUSIVE MODE')
+    if not staging: db.execute('LOCK TABLE expenses,journal IN SHARE ROW EXCLUSIVE MODE')
     if role=='rep':
         account = _custody(db,company,actor)
         if amount > account['custody']-account['pending']:
@@ -134,16 +137,19 @@ def _create_expense(db, company, actor, role, category, amount, note):
     else:
         if amount > _cash_balance(db,company):
             raise core.Problem(409,'insufficient_cash')
+        if staging:
+            from madar import financial_wallets
+            financial_wallets.guard_cash_credit(db,company,amount,postgres=True)
         source,status,reviewer = 'cash','approved',actor
     reference = core.identifier()
     db.execute("""INSERT INTO expenses(company,id,category,actor,source,amount,note,status,created,
                                        reviewed_by,reviewed_at,source_sequence)
                   SELECT %s,%s,%s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),%s,
                          CASE WHEN %s='approved' THEN date_trunc('second',clock_timestamp()) END,
-                         COALESCE(MAX(source_sequence),0)+1 FROM expenses""",
-               (company,reference,category,actor,source,amount,note,status,reviewer,status))
+                         COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM expenses))""",
+               (company,reference,category,actor,source,amount,note,status,reviewer,status,_staging_sequence(db,company,'expenses',scoped)))
     if status=='approved':
-        _post_journal(db,company,'expense',reference,'OPERATING_EXPENSE','CASH',amount)
+        _post_journal(db,company,'expense',reference,'OPERATING_EXPENSE','CASH',amount,sequence=_staging_sequence(db,company,'journal',scoped))
     core.audit(db,company,actor,'expense.'+status,reference,{'expense':reference},backend=postgres)
     return {'id':reference,'status':status}
 
@@ -162,7 +168,7 @@ def review_expense(dsn, schema, bundle, company, actor, reference, key, decision
                             {},review,backend=postgres)
 
 
-def _review_expense(db, company, actor, reference, decision):
+def _review_expense(db, company, actor, reference, decision, *, staging=False, scoped=False):
     entry = postgres.one(db,"""SELECT actor,amount,status FROM expenses
                                WHERE company=%s AND id=%s FOR UPDATE""",company,reference)
     if entry is None:
@@ -170,10 +176,10 @@ def _review_expense(db, company, actor, reference, decision):
     if entry['status']!='pending':
         raise core.Problem(409,'expense_reviewed')
     if decision=='approved':
-        db.execute('LOCK TABLE journal IN SHARE ROW EXCLUSIVE MODE')
+        if not staging: db.execute('LOCK TABLE journal IN SHARE ROW EXCLUSIVE MODE')
         if entry['amount'] > _custody(db,company,entry['actor'])['custody']:
             raise core.Problem(409,'insufficient_custody')
-        _post_journal(db,company,'expense',reference,'OPERATING_EXPENSE','REP_CUSTODY',entry['amount'])
+        _post_journal(db,company,'expense',reference,'OPERATING_EXPENSE','REP_CUSTODY',entry['amount'],sequence=_staging_sequence(db,company,'journal',scoped))
     db.execute("""UPDATE expenses SET status=%s,reviewed_by=%s,reviewed_at=date_trunc('second',clock_timestamp())
                   WHERE company=%s AND id=%s""",(decision,actor,company,reference))
     core.audit(db,company,actor,'expense.'+decision,reference,{'expense':reference},backend=postgres)
@@ -190,16 +196,16 @@ def request_handover(dsn, schema, bundle, company, actor, key, data):
         return core.command(db,company,{'id':actor},key,'/handovers',data,request,backend=postgres)
 
 
-def _request_handover(db, company, rep, amount):
-    db.execute('LOCK TABLE cash_handovers IN SHARE ROW EXCLUSIVE MODE')
+def _request_handover(db, company, rep, amount, *, staging=False, scoped=False):
+    if not staging: db.execute('LOCK TABLE cash_handovers IN SHARE ROW EXCLUSIVE MODE')
     account = _custody(db,company,rep)
     if amount > account['custody']-account['pending']:
         raise core.Problem(409,'insufficient_custody')
     handover = core.identifier()
     db.execute("""INSERT INTO cash_handovers(company,id,rep,amount,status,created,source_sequence)
                   SELECT %s,%s,%s,%s,'pending',date_trunc('second',clock_timestamp()),
-                         COALESCE(MAX(source_sequence),0)+1 FROM cash_handovers""",
-               (company,handover,rep,amount))
+                         COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM cash_handovers))""",
+               (company,handover,rep,amount,_staging_sequence(db,company,'cash_handovers',scoped)))
     core.audit(db,company,rep,'handover.requested',handover,{'handover':handover,'rep':rep},backend=postgres)
     return {'id':handover,'status':'pending'}
 
@@ -218,7 +224,7 @@ def review_handover(dsn, schema, bundle, company, actor, handover, key, decision
                             {},review,backend=postgres)
 
 
-def _review_handover(db, company, actor, handover, decision):
+def _review_handover(db, company, actor, handover, decision, *, staging=False, scoped=False):
     entry = postgres.one(db,"""SELECT rep,amount,status FROM cash_handovers
                                WHERE company=%s AND id=%s FOR UPDATE""",company,handover)
     if entry is None:
@@ -226,15 +232,20 @@ def _review_handover(db, company, actor, handover, decision):
     if entry['status']!='pending':
         raise core.Problem(409,'handover_reviewed')
     if decision=='approved':
-        db.execute('LOCK TABLE journal IN SHARE ROW EXCLUSIVE MODE')
+        if not staging: db.execute('LOCK TABLE journal IN SHARE ROW EXCLUSIVE MODE')
         if entry['amount'] > _custody(db,company,entry['rep'])['custody']:
             raise core.Problem(409,'insufficient_custody')
-        _post_journal(db,company,'handover',handover,'CASH','REP_CUSTODY',entry['amount'])
+        _post_journal(db,company,'handover',handover,'CASH','REP_CUSTODY',entry['amount'],sequence=_staging_sequence(db,company,'journal',scoped))
     db.execute("""UPDATE cash_handovers SET status=%s,reviewed_by=%s,reviewed_at=date_trunc('second',clock_timestamp())
                   WHERE company=%s AND id=%s""",(decision,actor,company,handover))
     core.audit(db,company,actor,'handover.'+decision,handover,
                {'handover':handover,'rep':entry['rep']},backend=postgres)
     return {'id':handover,'status':decision}
+
+
+def _staging_sequence(db,company,relation,scoped):
+    from madar import postgres_transactions as tx
+    return tx._sale_sequence(db,company,relation,scoped)
 
 
 def _custody(db, company, rep):
