@@ -2537,3 +2537,132 @@ class PostgresFinanceTests(unittest.TestCase):
             browser.close()
         self.assertEqual(4100,self.get('/cash-counts')['position']['expected'])
         self.assertEqual(1000,self.get('',self.rep)['treasury']['balances'][0]['custody'])
+
+    def test_accounting_reports_ledger_chart_and_receivables(self):
+        from madar import reports
+        from datetime import datetime
+        today=datetime.now(reports.CAIRO).date().isoformat()
+        query='?from='+today+'&to='+today
+        c=self.case
+        before=self.get('/trial-balance'+query)
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':6000},self.rep)
+        handover=self.post('/handovers',{'amount':4000},self.rep)['id']
+        self.post('/handovers/'+handover+'/approve',{},self.accountant)
+        category=self.post('/expense-categories',{'name':'Account expense'})['id']
+        self.post('/expenses',{'category':category,'amount':1000,'note':'Account expense'},self.accountant)
+        result=self.get('/trial-balance'+query,self.accountant)
+        self.assertEqual(result['totals']['debit'],result['totals']['credit'])
+        account=lambda data,code:next(r for r in data['accounts'] if r['account']==code)
+        self.assertEqual(3000,account(result,'CASH')['closing_debit']-account(before,'CASH')['closing_debit'])
+        ledger=self.get('/account-ledger'+query+'&account=CASH')
+        self.assertEqual(account(result,'CASH')['closing_debit']-account(result,'CASH')['closing_credit'],ledger['closing'])
+        self.assertEqual(0,self.get('/reconciliation')['count'])
+        for route in ('/trial-balance'+query,'/account-ledger'+query+'&account=CASH','/reconciliation','/chart-of-accounts'):
+            self.get(route,self.rep,status=403)
+        self.get('/account-ledger'+query+'&account=UNKNOWN_ACCOUNT',status=404)
+        self.get('/trial-balance?from=bad&to=bad',status=400)
+        chart=self.get('/chart-of-accounts')
+        cash=next(a for a in chart['accounts'] if a['code']=='CASH')
+        key=uuid4()
+        data={'display_name':'Central Cash Test','revision':cash['revision']}
+        self.post('/chart-of-accounts/CASH',data,self.accountant,status=403)
+        changed=self.post('/chart-of-accounts/CASH',data,key=key)
+        self.assertEqual(changed,self.post('/chart-of-accounts/CASH',data,key=key))
+        self.post('/chart-of-accounts/CASH',data,status=409)
+        self.assertEqual('Central Cash Test',self.get('/account-ledger'+query+'&account=CASH')['name'])
+        self.assertEqual('Central Cash Test',account(self.get('/trial-balance'+query),'CASH')['name'])
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            jobs=[pool.submit(self.post,'/chart-of-accounts/CASH',
+                  {'display_name':name,'revision':changed['revision']},self.owner,uuid4(),(200,409))
+                  for name in ('One','Two')]
+            outcomes=[job.result() for job in jobs]
+        self.assertEqual(1,sum('error' not in r for r in outcomes))
+        self.post('/chart-of-accounts/CASH',{'display_name':'','revision':changed['revision']+1})
+
+        rows=self.get('/receivables?status=all&operational=1',self.rep)
+        self.assertIn(c.rep_customer,[r['id'] for r in rows['items']])
+        self.assertEqual(rows['summary']['credit'],self.get('/finance-receivables',self.rep)['credit'])
+        self.get('/receivables?rep='+c.rep_id,self.rep,status=403)
+        office=self.get('/receivables?status=all&search=missing-search')
+        self.assertEqual(0,office['count'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("UPDATE journal SET amount=amount+1 WHERE company=%s AND kind='handover' AND ref=%s",(self.company,handover))
+        report=self.get('/reconciliation')
+        self.assertEqual(1,report['counts']['mismatch'])
+        self.assertEqual(handover,report['issues'][0]['ref'])
+
+    def test_browser_chart_trial_ledger_reconciliation(self):
+        from playwright.sync_api import sync_playwright,expect
+        c=self.case
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':5000},self.accountant)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            chart=page.locator('section').filter(has=page.get_by_role('heading',name='دليل الحسابات التشغيلية',exact=True)).last
+            cash=chart.get_by_role('row').filter(has=page.get_by_role('cell',name='CASH',exact=True))
+            cash.get_by_text('تعديل الاسم',exact=True).click()
+            cash.locator('input[name=display_name]').fill('Browser ledger cash')
+            old=chart.element_handle()
+            with page.expect_response(lambda r:r.url.endswith('/chart-of-accounts/CASH') and r.request.method=='POST') as response:
+                cash.get_by_role('button',name='حفظ الاسم').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            page.wait_for_function('(node)=>!node.isConnected',arg=old)
+            trial=page.locator('section').filter(has=page.get_by_role('heading',name='ميزان مراجعة القيود التشغيلية',exact=True)).last
+            with page.expect_response(lambda r:'/account-ledger?' in r.url) as response:
+                trial.get_by_role('button',name='Browser ledger cash',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            expect(page.get_by_text('كشف حركة Browser ledger cash',exact=False)).to_be_visible()
+            with page.expect_response(lambda r:'/reconciliation?' in r.url) as response:
+                page.get_by_role('button',name='فحص المطابقة',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            self.assertEqual(0,response.value.json()['count'])
+            directory=page.locator('section').filter(has=page.get_by_role('heading',name='الأواجل وأرصدة العملاء',exact=True)).last
+            with page.expect_response(lambda r:r.url.endswith('/customers/'+c.rep_customer+'/account')) as response:
+                directory.locator('[data-customer-id="'+c.rep_customer+'"]').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            browser.close()
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresAccountingSnapshotTests(unittest.TestCase):
+    def test_migrated_financial_reports_match_sqlite(self):
+        import sqlite3
+        from madar import account_ledger, trial_balance, chart_accounts, reconciliation, finance_workspace, receivables, reports
+        from datetime import datetime,timedelta
+        c=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(c.doCleanups)
+        c.setUp(keep_snapshot=True,procurement_history=True,procurement_staff=True)
+        company=c.company_b.rsplit('/',1)[-1]
+        owner=c.login('approval')
+        today=datetime.now(reports.CAIRO).date()
+        day=today.isoformat()
+        period='from='+day+'&to='+day
+        prev='from='+(today-timedelta(days=1)).isoformat()+'&to='+day
+        with closing(sqlite3.connect(c.transfer_path)) as db:
+            db.row_factory=sqlite3.Row
+            tests=[
+                ('/chart-of-accounts',chart_accounts.report(db,company,'owner')),
+                ('/trial-balance?'+period,trial_balance.report(db,company,'owner',period)),
+                ('/trial-balance?'+prev,trial_balance.report(db,company,'owner',prev)),
+                ('/account-ledger?'+period+'&account=CASH',account_ledger.report(db,company,'owner',period+'&account=CASH')),
+                ('/account-ledger?'+period+'&account=AP',account_ledger.report(db,company,'owner',period+'&account=AP')),
+                ('/reconciliation',reconciliation.report(db,company,'owner','')),
+                ('/receivables?status=all&operational=1',receivables.workspace(db,company,{},'owner','status=all&operational=1')),
+                ('/finance-receivables',finance_workspace.workspace(db,company,{},'owner')),
+            ]
+            for route,reference in tests:
+                self.assertEqual(reference,c.request(c.company_b+route,owner)[0],route)
+        c.configure_sales_writers()
+        owner=c.login('approval')
+        result=c.request(c.company_b+'/chart-of-accounts/CASH',owner,data={'display_name':'Migrated treasury','revision':0},key=uuid4())[0]
+        self.assertEqual('Migrated treasury',result['name'])
+        other=c.login('direct')
+        foreign=c.request(c.company_a+'/chart-of-accounts',other)[0]
+        self.assertNotIn('Migrated treasury',[a['name'] for a in foreign['accounts']])

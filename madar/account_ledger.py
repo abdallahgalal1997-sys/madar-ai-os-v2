@@ -30,7 +30,7 @@ SELECT ref,kind,posted_at,customer,other_account,debit_amount,credit_amount,
 """
 
 
-def report(db, company, role, query):
+def report(db, company, role, query, *, postgres=False):
     core.require_role(role, 'owner', 'accountant')
     try:
         fields = reports.query_fields(query, ('account', 'from', 'to', 'page'))
@@ -41,6 +41,9 @@ def report(db, company, role, query):
             raise ValueError()
     except (ValueError, OverflowError):
         raise core.Problem(400, 'invalid_report_filter') from None
+    if postgres:
+        from madar import postgres_finance_reports
+        return postgres_finance_reports.ledger_report(db,company,{'account':account,'from':first.isoformat(),'to':last.isoformat(),'page':page},staff=True)
     params = dict(company=company, account=account, start=start, end=end,
                   size=reports.PAGE_SIZE, offset=(page-1)*reports.PAGE_SIZE)
     names = {row['code']: row['name'] for row in chart_accounts.accounts(db, company)}

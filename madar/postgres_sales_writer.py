@@ -13,6 +13,8 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'operating_accounts': ('code','standard_name','category','normal_side','display_order'),
+    'company_account_names': ('company','account','display_name','revision'),
     'cash_handovers': ('company','id','rep','amount','status','reviewed_by'),
     'expenses': ('company','id','actor','amount','source','status','reviewed_by'),
     'expense_categories': ('company','id','name','parent'),
@@ -70,6 +72,7 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'company_account_names': ('company','account','display_name','revision'),
     'cash_handovers': ('company','id','rep','amount','status','created','source_sequence'),
     'expenses': ('company','id','category','actor','source','amount','note','status','created','reviewed_by','reviewed_at','source_sequence'),
     'expense_categories': ('company','id','name','parent'),
@@ -116,6 +119,7 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'company_account_names': ('display_name','revision'),
     'cash_handovers': ('status','reviewed_by','reviewed_at'),
     'expenses': ('status','reviewed_by','reviewed_at'),
     'posting_period_locks': ('closed_through','cutoff_utc','revision','reason','changed_by','changed_at'),
@@ -340,6 +344,9 @@ SALE_EVENTS = {
         OR (action='wallet.customer_refund' AND EXISTS (SELECT 1 FROM {schema}.customer_refunds r WHERE r.company=audit.company AND r.id=audit.subject AND r.actor=audit.actor))
         OR (action='cash_count.recorded' AND EXISTS (SELECT 1 FROM {schema}.cash_counts c WHERE c.company=audit.company AND c.id=audit.subject AND c.actor=audit.actor))
         OR (action='cash_count.reviewed' AND EXISTS (SELECT 1 FROM {schema}.cash_count_reviews r WHERE r.company=audit.company AND r.count_id=audit.subject AND r.reviewer=audit.actor))
+        OR (action='ledger.account_renamed' AND EXISTS (
+            SELECT 1 FROM {schema}.members m JOIN {schema}.company_account_names n ON n.company=m.company
+            WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner' AND n.account=audit.subject))
         OR (action IN ('ledger.period_closed','ledger.period_reopened') AND subject=audit.company AND EXISTS (
             SELECT 1 FROM {schema}.posting_period_locks p WHERE p.company=audit.company AND p.changed_by=audit.actor
               AND ((action='ledger.period_closed' AND p.closed_through IS NOT NULL) OR (action='ledger.period_reopened' AND p.closed_through IS NULL))))
@@ -424,6 +431,11 @@ SALE_EVENTS = {
                   AND r.customer=outbox.payload::jsonb->>'customer' AND r.amount=(outbox.payload::jsonb->>'amount')::bigint))
             OR (a.action='cash_count.reviewed' AND EXISTS (SELECT 1 FROM {schema}.cash_count_reviews r
                 WHERE r.company=a.company AND r.count_id=a.subject AND r.decision=outbox.payload::jsonb->>'decision'))
+            OR (a.action='ledger.account_renamed' AND EXISTS (
+                SELECT 1 FROM {schema}.company_account_names n JOIN {schema}.operating_accounts o ON o.code=n.account
+                WHERE n.company=a.company AND n.account=a.subject AND n.account=outbox.payload::jsonb->>'account'
+                    AND n.revision=(outbox.payload::jsonb->>'revision')::bigint
+                    AND COALESCE(n.display_name,o.standard_name)=outbox.payload::jsonb->>'name'))
             OR (a.action IN ('ledger.period_closed','ledger.period_reopened') AND EXISTS (
                 SELECT 1 FROM {schema}.posting_period_locks p WHERE p.company=a.company AND p.revision=(outbox.payload::jsonb->>'revision')::bigint))
             OR (a.action='supplier_receipt.posted' AND EXISTS (
@@ -695,7 +707,7 @@ class SalesWriter:
             FROM unnest(%s::text[]) AS tables(name)
         """,sorted(receipts.READ_COLUMNS.keys()|READ.keys()),sorted(receipts.INSERT_COLUMNS.keys()|INSERT.keys()),
             list(UPDATE),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|READ.keys()|INSERT.keys())-
-                                {'sales_account_entries','sales_dispatch_progress','sales_purchase_receipt_check','sales_supplier_return_check','sales_custody_check'}))['safe']:
+                                {'sales_account_entries','sales_dispatch_progress','sales_purchase_receipt_check','sales_supplier_return_check','sales_custody_check','operating_accounts'}))['safe']:
             raise PermissionError('Sales writer has missing or unsafe privileges.')
 
     @contextmanager

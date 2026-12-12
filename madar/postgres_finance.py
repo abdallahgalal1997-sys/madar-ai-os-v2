@@ -1,7 +1,7 @@
 """Company-scoped staff finance routing for the isolated schema-035 runtime."""
 import re
 from contextlib import closing
-from madar import core, master_access, financial_wallets as wallets, cash_counts, posting_periods, expenses, treasury
+from madar import core, master_access, financial_wallets as wallets, cash_counts, posting_periods, expenses, treasury, chart_accounts, account_ledger, trial_balance, reconciliation, finance_workspace, receivables
 from madar import postgres_storage as pg, postgres_transactions as tx, postgres_write as writer
 
 WALLET_READ=re.compile(r'/financial-wallets/(main|[a-f0-9-]+)/movements')
@@ -16,14 +16,21 @@ HANDOVER=re.compile(r'/handovers/([a-f0-9-]+)/(approve|reject)')
 EXPENSE=re.compile(r'/expenses/([a-f0-9-]+)/(approve|reject)')
 COUNT=re.compile(r'/cash-counts/([a-f0-9-]+)/(adjust|close)')
 PERIOD=re.compile(r'/posting-period/(close|reopen)')
-READS=('/financial-wallets','/cash-counts','/posting-period')
+CHART=re.compile(r'/chart-of-accounts/([A-Z_]{1,40})')
+READS=('/financial-wallets','/cash-counts','/posting-period','/chart-of-accounts','/account-ledger','/trial-balance','/reconciliation','/finance-receivables','/receivables')
 
 
 def read_route(route):
     return route in READS or WALLET_READ.fullmatch(route or '') is not None
 
 
-def read(db,company,role,route,query):
+def read(db,company,role,route,query,user):
+    if route=='/chart-of-accounts': return chart_accounts.report(db,company,role,postgres=True)
+    if route=='/account-ledger': return account_ledger.report(db,company,role,query,postgres=True)
+    if route=='/trial-balance': return trial_balance.report(db,company,role,query,postgres=True)
+    if route=='/reconciliation': return reconciliation.report(db,company,role,query,postgres=True)
+    if route=='/finance-receivables': return finance_workspace.workspace(db,company,user,role,postgres=True)
+    if route=='/receivables': return receivables.workspace(db,company,user,role,query,postgres=True)
     if route=='/financial-wallets': return wallets.workspace(db,company,role,postgres=True)
     if route=='/cash-counts': return cash_counts.workspace(db,company,role,query,postgres=True)
     if route=='/posting-period': return posting_periods.state(db,company,role,postgres=True)
@@ -32,7 +39,7 @@ def read(db,company,role,route,query):
 
 def write_route(route):
     return route in WALLET_WRITES or route in ('/handovers','/expenses','/expense-categories','/cash-counts') or any(
-        p.fullmatch(route or '') for p in (HANDOVER,EXPENSE,COUNT,PERIOD))
+        p.fullmatch(route or '') for p in (HANDOVER,EXPENSE,COUNT,PERIOD,CHART))
 
 
 def command(db,company,actor,key,route,data,*,scoped):
@@ -42,6 +49,8 @@ def command(db,company,actor,key,route,data,*,scoped):
     user={'id':actor}
     flags=dict(postgres=True,scoped=scoped)
     def execute():
+        if CHART.fullmatch(route):
+            return chart_accounts.rename(db,company,user,role,CHART.fullmatch(route)[1],data,postgres=True)
         if route in WALLET_WRITES:
             return WALLET_WRITES[route](db,company,user,role,data,**flags)
         if route=='/cash-counts':
@@ -71,7 +80,7 @@ def command(db,company,actor,key,route,data,*,scoped):
         match=PERIOD.fullmatch(route)
         return posting_periods.change(db,company,user,role,match[1],data,**flags)
     # Verify role before replay as well as before mutation.
-    if route in ('/financial-wallets','/expense-categories') or COUNT.fullmatch(route) or PERIOD.fullmatch(route):
+    if route in ('/financial-wallets','/expense-categories') or COUNT.fullmatch(route) or PERIOD.fullmatch(route) or CHART.fullmatch(route):
         core.require_role(role,'owner')
     elif route=='/handovers':
         core.require_role(role,'rep')

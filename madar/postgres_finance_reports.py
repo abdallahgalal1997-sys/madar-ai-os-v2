@@ -105,15 +105,21 @@ def _window(reference):
     return first,last,utc(start),utc(end)
 
 
-def ledger_report(db, company, reference):
+def ledger_report(db, company, reference, *, staff=False):
     first,last,start,end = _window(reference)
     account,page = reference['account'],reference['page']
     params = dict(company=company,account=account,start=start,end=end,
                   size=reports.PAGE_SIZE,offset=(page-1)*reports.PAGE_SIZE)
     raw = _execute(db,account_ledger.SUMMARY,params).fetchone()
     totals = {key:int(value) for key,value in raw.items() if key!='all_entries'}
+    names = {row['code']:row['name'] for row in chart(db,company)}
+    if staff and account not in names and not raw['all_entries']:
+        from madar import core
+        raise core.Problem(404,'ledger_account_not_found')
     entries = list(_execute(db,account_ledger.ENTRIES,{**params,'opening':totals['opening']}))
     for entry in entries:
         entry['balance'] = int(entry['balance'])
-    names = {row['code']:row['name'] for row in chart(db,company)}
+    if staff:
+        from madar.procurement_storage import normalize
+        entries=[normalize(e) for e in entries]
     return account_ledger.render(account,first,last,page,totals,entries,names)

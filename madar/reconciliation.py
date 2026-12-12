@@ -1,4 +1,4 @@
-from madar import core, reports
+from madar import core, reports, procurement_storage as st
 
 # The source documents determine which operations should have a journal entry.
 DOCUMENTS = """
@@ -63,7 +63,7 @@ issues AS (
 """
 
 
-def report(db, company, role, query):
+def report(db, company, role, query, *, postgres=False):
     core.require_role(role, 'owner', 'accountant')
     try:
         fields = reports.query_fields(query, ('page',))
@@ -74,10 +74,19 @@ def report(db, company, role, query):
         raise core.Problem(400, 'invalid_report_filter') from None
     params = dict(company=company, size=reports.PAGE_SIZE, offset=(page-1)*reports.PAGE_SIZE)
     counts = {key: 0 for key in ('missing', 'orphan', 'premature', 'mismatch')}
-    counts.update(db.execute(DOCUMENTS + 'SELECT issue,COUNT(*) FROM issues GROUP BY issue', params))
-    checked = db.execute(DOCUMENTS + 'SELECT COUNT(*) FROM documents WHERE posted', params).fetchone()[0]
-    issues = [dict(row) for row in db.execute(DOCUMENTS + """
-        SELECT * FROM issues ORDER BY issue,kind,ref LIMIT :size OFFSET :offset""", params)]
+    sql=DOCUMENTS
+    if postgres:
+        # PostgreSQL requires consistent boolean types across UNION branches.
+        sql=sql.replace(",1 FROM",",TRUE FROM").replace(",1\n",",TRUE\n").replace("END,1\n","END,TRUE\n").replace("END,0,0","END,FALSE,FALSE")
+    for row in st.rows(db,sql+'SELECT issue,COUNT(*) AS count FROM issues GROUP BY issue',params,postgres=postgres):
+        counts[row['issue']]=row['count']
+    checked=st.scalar(db,sql+'SELECT COUNT(*) AS count FROM documents WHERE posted',params,postgres=postgres)
+    issues=st.rows(db,sql+"""
+        SELECT * FROM issues ORDER BY issue,kind,ref LIMIT :size OFFSET :offset""",params,postgres=postgres)
+    if postgres:
+        for issue in issues:
+            for key in ('wrong_amount','wrong_accounts'):
+                if issue[key] is not None: issue[key]=int(issue[key])
     return {
         'checked_documents': checked, 'counts': counts, 'count': sum(counts.values()),
         'page': page, 'page_size': reports.PAGE_SIZE, 'issues': issues,

@@ -1758,7 +1758,7 @@ function chartAccountsPanel(path, role, refresh, canWrite=true) {
             })),
             el('small',{},'سيب الاسم فاضي للرجوع للاسم الأساسي.')
           ],'حفظ الاسم',fields => refresh('/chart-of-accounts/'+account.code,
-            {...fields,revision:account.revision},'تم حفظ اسم الحساب.'));
+            {...fields,revision:account.revision},'تم حفظ اسم الحساب.',true));
           values.push(el('details',{},el('summary',{},'تعديل الاسم'),edit));
         }
         return values;
@@ -5907,6 +5907,31 @@ function postgresStagingCounts(path,data,locations,refresh) {
     el('div',{className:'toolbar'},label('نطاق الحركة',movementLocation),movement),ledger.section);
 }
 
+// Scoped receivable read surface for the intentionally limited staging workspace.
+function postgresStagingReceivables(path,openAccount) {
+  const search=input('search','search',{required:false,maxLength:120});
+  const state=select('status',[['all','كل الأرصدة'],['due','مستحق على العملاء'],['credit','رصيد لصالح العملاء'],['zero','رصيد صفر']]);
+  const results=el('div'),summary=el('div',{className:'stock-metrics'}),pager=el('div',{className:'crm-pagination'});
+  const notice=el('p',{className:'stock-hint',role:'status'});let sequence=0;
+  async function load(page=1){
+    const ticket=++sequence;notice.textContent='جارٍ تحميل الأرصدة…';
+    try {
+      const r=await api(path+'/receivables?'+new URLSearchParams({status:state.value,search:search.value,page:String(page)}));
+      if(ticket!==sequence||!results.isConnected)return;
+      const metric=(label,value)=>stockMetric(label,formatPiastres(value));
+      summary.replaceChildren(metric('مستحق على العملاء',r.summary.due),metric('رصيد لصالح العملاء',r.summary.credit));
+      results.replaceChildren(stockResponsiveTable(['العميل','المندوب','الرصيد','متابعة التحصيل'],
+        r.items.map(x=>{const button=el('button',{type:'button',className:'secondary',onclick:()=>openAccount(x.id)},x.name);button.dataset.customerId=x.id;
+          return [button,x.rep_email||'—',formatPiastres(x.balance),x.next_followup||'—'];}),'أرصدة العملاء'));
+      notice.textContent=r.count+' نتيجة';const pages=Math.max(1,Math.ceil(r.count/r.page_size));
+      pager.replaceChildren(el('button',{type:'button',className:'secondary',disabled:page<=1,onclick:()=>load(page-1)},'السابق'),
+        el('span',{},page+' / '+pages),el('button',{type:'button',className:'secondary',disabled:page>=pages,onclick:()=>load(page+1)},'التالي'));
+    }catch(error){if(ticket===sequence&&results.isConnected)notice.textContent=errorMessage(error);}
+  }
+  queueMicrotask(()=>load());
+  return panel('الأواجل وأرصدة العملاء',form([label('البحث',search),label('الرصيد',state)],'عرض الأرصدة',()=>load()),summary,notice,results,pager);
+}
+
 function postgresStagingCompany(path, data, refresh, version) {
   document.body.dataset.workspace = 'company';
   const canSales = luxeActionAllowed(data.access_config, 'sales');
@@ -5977,7 +6002,9 @@ function postgresStagingCompany(path, data, refresh, version) {
     expensesPanel(data.expenses,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
     ...(data.role !== 'rep' ? [panel('الحسابات والمحافظ المالية',wallets[0]),
       cashCountsPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
-      postingPeriodPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance'))] : []),
+      postingPeriodPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
+      chartAccountsPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
+      trialBalancePanel(path),reconciliationPanel(path)] : []),
     ...(!['owner','accountant'].includes(data.role)?[]:[dispatchIncidentReportPanel(path,
       {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
         const endpoint='/stock-transfers/'+id;
@@ -5990,6 +6017,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
+    postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
   );
   if(wallets)wallets[1]();

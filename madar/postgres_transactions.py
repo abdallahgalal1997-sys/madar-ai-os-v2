@@ -15,7 +15,7 @@ from madar import core, fieldwork, master_access, postgres_commercial, postgres_
 # in which case PostgreSQL aborts one transaction, not a partial sale.
 LOCK_TABLES = (
     'access_releases', 'cash_count_reviews', 'cash_counts', 'cash_handovers', 'commercial_customers', 'commercial_policies',
-    'commercial_products', 'customers', 'expense_categories', 'expenses', 'financial_allocations', 'financial_wallets', 'flows', 'inventory_count_reviews',
+    'commercial_products', 'company_account_names', 'customers', 'expense_categories', 'expenses', 'financial_allocations', 'financial_wallets', 'flows', 'inventory_count_reviews',
     'inventory_counts', 'inventory_openings', 'journal', 'members', 'moves',
     'order_delivery_details', 'order_reference_costs', 'order_sales_teams', 'orders', 'posting_period_locks', 'product_reference_costs',
     'product_settings', 'products', 'purchase_document_lines', 'purchase_documents', 'purchase_order_receipts', 'purchase_orders', 'quotations', 'receipts',

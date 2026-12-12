@@ -1,7 +1,7 @@
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
-from madar import core, reports
+from madar import core, reports, procurement_storage as st
 
 PAGE_SIZE = 30
 
@@ -47,7 +47,7 @@ WITH scoped AS (
 """
 
 
-def workspace(db, company, user, role, query):
+def workspace(db, company, user, role, query, *, postgres=False):
     try:
         fields = reports.query_fields(query, ('status','rep','search','page','contact','followup','activity','days','address','focus','operational'))
         status = fields.get('status', 'due')
@@ -80,15 +80,20 @@ def workspace(db, company, user, role, query):
             raise core.Problem(403, 'forbidden')
         selected_rep = user['id']
     else:
-        reps = core.rows(db, """SELECT u.id,u.email FROM members m JOIN users u ON u.id=m.user_id
-                                WHERE m.company=? AND m.role='rep' ORDER BY u.email""", company)
+        reps = st.rows(db, """SELECT u.id,u.email FROM members m JOIN users u ON u.id=m.user_id
+                                WHERE m.company=? AND m.role='rep' ORDER BY u.email""", (company,),postgres=postgres)
         selected_rep = fields.get('rep')
         if selected_rep is not None and not any(rep['id'] == selected_rep for rep in reps):
             raise core.Problem(404, 'rep_not_found')
 
     params = dict(company=company, rep=selected_rep, search=search, phone_search=phone_search, contact=contact, status=status, address=address, focus=focus,
                   size=PAGE_SIZE, offset=(page-1)*PAGE_SIZE,followup=followup,activity=activity,cutoff=(datetime.now(timezone.utc)-timedelta(days=days)).strftime('%Y-%m-%d %H:%M:%S'),today=datetime.now(reports.CAIRO).date().isoformat())
-    summary = dict(db.execute(BALANCES + """
+    sql=BALANCES
+    if postgres:
+        sql=sql.replace('instr(','strpos(').replace('account_entries a','sales_account_entries a').replace('s.visit_due=1','s.visit_due')
+        # Explicit casts for a nullable filter and date/timestamp comparison.
+        sql=sql.replace(':rep IS NULL','CAST(:rep AS text) IS NULL').replace(':cutoff','CAST(:cutoff AS timestamptz)')
+    summary = st.one(db,sql + """
         SELECT COALESCE(SUM(CASE WHEN balance>0 THEN balance END),0) AS due,
                COALESCE(SUM(CASE WHEN balance<0 THEN -balance END),0) AS credit,
                COUNT(CASE WHEN balance>0 THEN 1 END) AS due_count,
@@ -96,8 +101,8 @@ def workspace(db, company, user, role, query):
                COUNT(CASE WHEN balance=0 THEN 1 END) AS zero_count,
                COUNT(CASE WHEN last_purchase>=:cutoff THEN 1 END) AS active_count,
                COUNT(*) AS all_count
-          FROM balances""", params).fetchone())
-    rows = [dict(row) for row in db.execute(BALANCES + """,
+          FROM balances""", params,postgres=postgres)
+    page_sql = """,
         page_items AS (
           SELECT * FROM balances
            WHERE :status='all' OR (:status='due' AND balance>0)
@@ -119,7 +124,13 @@ def workspace(db, company, user, role, query):
                 ON j.company=r1.company AND j.kind='receipt' AND j.ref=r1.id
               WHERE r1.company=:company AND r1.customer=p.id ORDER BY r1.created DESC,r1.rowid DESC LIMIT 1
           )
-         ORDER BY ABS(p.balance) DESC,p.name,p.id""", params)]
+         ORDER BY ABS(p.balance) DESC,p.name,p.id"""
+    if postgres:
+        page_sql=page_sql.replace(':rep IS NULL','CAST(:rep AS text) IS NULL')
+    rows=st.rows(db,sql+page_sql,params,postgres=postgres)
+    if postgres:
+        for row in rows:
+            row['visit_due']=int(row['visit_due'])
     if operational!='1':
         summary.pop('active_count',None)
         for row in rows:

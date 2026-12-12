@@ -29,13 +29,16 @@ SELECT account,
 """
 
 
-def report(db, company, role, query):
+def report(db, company, role, query, *, postgres=False):
     core.require_role(role, 'owner', 'accountant')
     try:
         fields = reports.query_fields(query, ('from', 'to'))
         first, last, start, end = reports.cairo_period(fields)
     except (ValueError, OverflowError):
         raise core.Problem(400, 'invalid_report_filter') from None
+    if postgres:
+        from madar import postgres_finance_reports
+        return postgres_finance_reports.trial_report(db,company,{'from':first.isoformat(),'to':last.isoformat()})
     entries = {row['account']: row for row in db.execute(BALANCES, dict(company=company, start=start, end=end))}
     names = {row['code']: row['name'] for row in chart_accounts.accounts(db, company)}
     return render(first,last,entries,names)

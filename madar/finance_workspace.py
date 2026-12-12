@@ -4,7 +4,7 @@ Credits are applied to oldest debits for analysis only. This never posts or
 allocates payments. Unknown dates make the customer's entire balance unknown.
 """
 from datetime import datetime, timezone
-from madar import core, reports
+from madar import core, reports, procurement_storage as st
 
 BUCKETS = ('0_30', '31_60', '61_90', 'over_90', 'unknown')
 
@@ -36,20 +36,24 @@ def age_balance(entries, today):
     return result
 
 
-def workspace(db, company, user, role):
+def workspace(db, company, user, role, *, postgres=False):
     today = datetime.now(reports.CAIRO).date()
     scope = ' AND c.rep=?' if role == 'rep' else ''
     params = (company,user['id']) if role == 'rep' else (company,)
-    customers = core.rows(db, '''SELECT c.id,c.rep,u.email,COALESCE(SUM(a.debit-a.credit),0) AS balance,
+    sql='''SELECT c.id,c.rep,u.email,COALESCE(SUM(a.debit-a.credit),0) AS balance,
       (SELECT MIN(f.due_date) FROM customer_followups f WHERE f.company=c.company AND f.customer=c.id
        AND f.reason='collection' AND f.completed_at IS NULL) AS next_followup
       FROM customers c LEFT JOIN users u ON u.id=c.rep LEFT JOIN account_entries a
-      ON a.company=c.company AND a.customer=c.id WHERE c.company=?''' + scope +
-      ' GROUP BY c.id,c.rep,u.email', *params)
+      ON a.company=c.company AND a.customer=c.id WHERE c.company=?''' + scope + \
+      ' GROUP BY c.company,c.id,c.rep,u.email'
+    if postgres: sql=sql.replace('account_entries a','sales_account_entries a')
+    customers=st.rows(db,sql,params,postgres=postgres)
     debtors = {c['id']:c for c in customers if c['balance']>0}
     entries = {key:[] for key in debtors}
-    for e in db.execute('''SELECT a.customer,a.debit,a.credit,a.posted_at FROM account_entries a
-        JOIN customers c ON c.company=a.company AND c.id=a.customer WHERE c.company=?''' + scope, params):
+    sql='''SELECT a.customer,a.debit,a.credit,a.posted_at FROM account_entries a
+        JOIN customers c ON c.company=a.company AND c.id=a.customer WHERE c.company=?''' + scope
+    if postgres: sql=sql.replace('account_entries a','sales_account_entries a')
+    for e in st.rows(db,sql,params,postgres=postgres):
         if e['customer'] in entries:
             entries[e['customer']].append(e)
     ageing = dict.fromkeys(BUCKETS,0)
