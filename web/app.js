@@ -5817,7 +5817,7 @@ function postgresStagingTransfers(path, data, locations, refresh) {
   const states={pending:'بانتظار الاعتماد',in_transit:'في الطريق',partial:'متبقي في الطريق',
     posted:'مكتمل',closed:'مغلق',rejected:'مرفوض'};
   const names=new Map(locations);
-  const records=data.stock_transfers.map(item=>{
+  const record=item=>{
     const endpoint='/stock-transfers/'+item.id;
     const actions=[];
     if(canWrite && !repOnly && item.direction==='issue' && (item.status==='pending'||item.remaining>0)){
@@ -5845,9 +5845,34 @@ function postgresStagingTransfers(path, data, locations, refresh) {
     return [item.id.slice(0,8),item.product_name,names.get(item.rep)||'—',item.direction==='issue'?'صرف':'رد',
       String(item.qty),String(item.received),String(item.remaining),String(item.recovered),String(item.lost),
       item.expected_on||'—',states[item.status],el('div',{className:'toolbar'},actions)];
-  });
-  return panel('تحويلات المخزون والعهد',...controls,table(
-    ['مرجع التحويل','الصنف','العهدة','الاتجاه','الكمية','استلم','في الطريق','رجع','فقد','الموعد','الحالة','الإجراءات'],records));
+  };
+  const columns=['مرجع التحويل','الصنف','العهدة','الاتجاه','الكمية','استلم','في الطريق','رجع','فقد','الموعد','الحالة','الإجراءات'];
+  const schedule=select('schedule',[['all','كل المواعيد'],['late','متأخرة'],['today','اليوم'],['upcoming','قادمة'],['unscheduled','بلا موعد'],['open','مفتوحة']]);
+  const state=select('status',[['all','كل الحالات'],...Object.entries(states)]);
+  const incident=select('incident',[['all','كل البلاغات'],['pending','بلاغ مفتوح']]);
+  const results=el('div');
+  let ticket=0;
+  async function load(page=1){
+    const request=++ticket;
+    results.replaceChildren(el('p',{},'جارٍ تحميل سجل التحويلات…'));
+    try {
+      const query=new URLSearchParams({page:String(page),schedule:schedule.value,status:state.value,incident:incident.value});
+      const report=await api(path+'/stock-transfers/history?'+query);
+      if(!results.isConnected||request!==ticket)return;
+      const labels={late:'متأخرة',today:'اليوم',upcoming:'قادمة',unscheduled:'بلا موعد'};
+      const summary=el('div',{className:'report-metrics'},Object.entries(report.summary).map(([key,value])=>
+        el('div',{},el('span',{},labels[key]),el('strong',{},String(value.shipments)+' شحنة / '+value.qty+' قطعة'))));
+      results.replaceChildren(summary,table(columns,report.items.map(record)));
+      if(report.count>report.page_size) results.append(el('div',{className:'toolbar report-pager'},
+        el('button',{type:'button',disabled:page===1,onclick:()=>load(page-1)},'السابق'),el('span',{},'صفحة '+page),
+        el('button',{type:'button',disabled:page*report.page_size>=report.count,onclick:()=>load(page+1)},'التالي')));
+    }catch(error){if(results.isConnected&&request===ticket)results.replaceChildren(el('p',{className:'error'},errorMessage(error)));}
+  }
+  const history=el('details',{},el('summary',{},'سجل التحويلات الكامل ومواعيد الاستلام'),
+    el('div',{className:'toolbar'},label('الموعد',schedule),label('الحالة',state),label('البلاغ',incident)),results);
+  history.ontoggle=()=>{if(history.open)load();};
+  for(const field of [schedule,state,incident]) field.onchange=()=>load();
+  return panel('تحويلات المخزون والعهد',...controls,table(columns,data.stock_transfers.map(record)),history);
 }
 
 function postgresStagingCompany(path, data, refresh, version) {
@@ -5912,6 +5937,14 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(canSales && data.flow ? [salesComposer(path,data,locations,refresh,'orders')] : []),
     panel('أحدث 100 طلب',orders),
     postgresStagingTransfers(path,data,locations,refresh),
+    ...(!['owner','accountant'].includes(data.role)?[]:[dispatchIncidentReportPanel(path,
+      {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
+        const endpoint='/stock-transfers/'+id;
+        const detail=await api(path+endpoint+'/incidents/'+incident);
+        const dialog=el('dialog',{},el('button',{type:'button',onclick:()=>dialog.close()},'إغلاق'),
+          dispatchIncidents(path,endpoint,luxeActionAllowed(data.access_config,'inventory')?data.role:'reader',async (...args)=>{await refresh(...args);dialog.close();},false,detail));
+        dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+      })]),
     returnsPanel(path,data.sales_returns,data.role,locations,refresh,canSales),
     ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),

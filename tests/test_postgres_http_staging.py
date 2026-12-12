@@ -1573,6 +1573,36 @@ class PostgresStockTransferTests(unittest.TestCase):
         self.assertEqual(('dismissed',0,0),(dismissed['status'],dismissed['settled_qty'],dismissed['remaining']))
         self.assertEqual(before,self.balances())
 
+    def test_dispatch_history_overdue_worker_and_csv(self):
+        from datetime import datetime, timedelta
+        from madar import postgres_dispatch_overdue, reports
+        case=self.case
+        yesterday=(datetime.now(reports.CAIRO).date()-timedelta(days=1)).isoformat()
+        ref=case.request(self.path,self.owner,key=uuid4(),data={'product':case.rep_product,'rep':case.rep_id,
+                         'direction':'issue','qty':2,'expected_on':yesterday})[0]['id']
+        case.request(self.path+'/'+ref+'/approve',self.owner,key=uuid4(),data={})
+        path=self.path+'/history?schedule=late'
+        self.assertIn(ref,[r['id'] for r in case.request(path,self.rep)[0]['items']])
+        self.assertNotIn(ref,[r['id'] for r in case.request(path,self.other)[0]['items']])
+        case.request(self.path+'/history?page=0',self.owner,status=400)
+        before=self.balances()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes=list(pool.map(lambda _:postgres_dispatch_overdue.collect(case.dsn,case.schema),range(2)))
+        self.assertEqual(1,sum(outcomes))
+        self.assertEqual(before,self.balances())
+        with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
+            alerts=case.pg.rows(db,'SELECT a.event_id,o.event FROM stock_dispatch_overdue_alerts a JOIN outbox o ON o.id=a.event_id WHERE a.company=%s AND a.transfer=%s',self.company,ref)
+            self.assertEqual(['stock_dispatch.overdue'],[a['event'] for a in alerts])
+        case.request(self.path+'/'+ref+'/incidents',self.rep,key=uuid4(),data={'qty':1,'reason':'=synthetic'})
+        report=case.company_b+'/stock-dispatch-incident-report.csv'
+        case.request(report,self.rep,status=403)
+        csv=case.request(report,self.owner)[0]
+        self.assertIn(ref,csv)
+        self.assertIn("'=synthetic",csv)
+        case.request(self.path+'/'+ref+'/receive',self.rep,key=uuid4(),data={'qty':2})
+        self.assertNotIn(ref,[r['id'] for r in case.request(path,self.owner)[0]['items']])
+        self.assertEqual(0,postgres_dispatch_overdue.collect(case.dsn,case.schema))
+
     def test_company_bound_stock_batch_is_atomic_and_direct_policy_dispatches(self):
         case=self.case
         with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.write(db):

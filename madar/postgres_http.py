@@ -72,7 +72,7 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report')):
+        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history')):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
@@ -89,6 +89,8 @@ class StagingRuntime:
                 return self.company_workspace(db, company, role, access, rep)
             if action == '/customers':
                 return self.customers(db, company, rep)
+            if action == '/stock-transfers/history':
+                return postgres_stock_custody.staff_history(db,company,actor,role,query)
             if action == '/stock-transfers':
                 return postgres_stock_custody.staff_transfers(db,company,rep)
             if action == '/stock-dispatch-incident-report':
@@ -123,6 +125,13 @@ class StagingRuntime:
         if access['read'] is not None:
             raise core.Problem(403, 'profile_read_denied')
         return role, access
+
+    @contextmanager
+    def incident_csv(self, token, company, query):
+        user = self.auth.identity(token)
+        with closing(self.connect()) as db, pg.read(db):
+            role, _ = self.company_access(db, company, user)
+            yield postgres_dispatch_incidents.csv_report(db,company,role,query)
 
     def logo(self, token, company):
         user = self.auth.identity(token)

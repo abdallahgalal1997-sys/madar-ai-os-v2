@@ -241,6 +241,13 @@ class Handler(BaseHTTPRequestHandler):
             if method == 'GET' and statement_print:
                 self.send(200, runtime.statement_print(self.session(), *statement_print.groups(), query), 'text/html')
                 return
+            export = re.fullmatch(r'/api/v1/companies/([a-f0-9-]+)/stock-dispatch-incident-report[.]csv', path)
+            if method == 'GET' and export:
+                with runtime.incident_csv(self.session(),export[1],query) as (filename,chunks):
+                    self.send_headers(200,'text/csv',attachment=filename)
+                    for chunk in chunks:
+                        self.wfile.write(chunk)
+                return
             if method == 'GET' and path == '/readyz':
                 ready = runtime.ready()
                 self.json(200 if ready else 503, {'status':'ready' if ready else 'unavailable'})
@@ -1066,11 +1073,17 @@ def configured_origin(value, bind):
 
 class MadarServer(ThreadingHTTPServer):
     def serve_forever(self, poll_interval=0.5):
-        if self.postgres_runtime is not None:
-            return super().serve_forever(poll_interval)
         stop = Event()
-        worker = Thread(target=dispatch_overdue.run, args=(self.database, stop),
-                        name='madar-dispatch-overdue', daemon=True)
+        if self.postgres_runtime is not None:
+            if os.environ.get('MADAR_STAGING_DISPATCH_OVERDUE') != '1':
+                return super().serve_forever(poll_interval)
+            from madar import postgres_dispatch_overdue
+            runtime = self.postgres_runtime
+            worker = Thread(target=postgres_dispatch_overdue.run,args=(runtime.dsn,runtime.schema,stop),
+                            name='madar-pg-staging-dispatch-overdue',daemon=True)
+        else:
+            worker = Thread(target=dispatch_overdue.run, args=(self.database, stop),
+                            name='madar-dispatch-overdue', daemon=True)
         worker.start()
         try:
             super().serve_forever(poll_interval)

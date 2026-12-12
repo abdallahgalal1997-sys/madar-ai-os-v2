@@ -120,3 +120,5 @@ Schedule revision API and staging UI implemented, native PostgreSQL acceptance p
 
 ### Local incident continuation (baseline bc6e4b8)
 Implemented staging incident creation and review, stock reconciliation, scoped history/detail and filtered JSON report, plus existing staging transfer UI actions. Native PostgreSQL and browser acceptance remain pending; fresh company writer binding required. Dedicated report UI/CSV, overdue processing, full transfer history and production cutover remain open. Local contract/SQLite HTTP tests only; M280 remains blocked.
+
+Local overdue/reporting continuation: staging-only opt-in collector and atomic audit/outbox, scoped paginated transfer history, incident CSV and report UI implemented. Native acceptance and notification inbox/push remain open; M280 BLOCKED.

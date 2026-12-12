@@ -79,7 +79,7 @@ def read(db,company,actor,role,transfer,incident,query):
     return {'items':items,'count':count,'page':page,'page_size':reports.PAGE_SIZE,'remaining':dispatch['remaining']}
 
 
-def report(db,company,role,query):
+def report_scope(db,company,role,query):
     from madar import postgres_storage as pg
     core.require_role(role,'owner','accountant')
     try:
@@ -101,13 +101,28 @@ def report(db,company,role,query):
              AND (%s::text IS NULL OR t.rep=%s) AND (%s::text IS NULL OR t.product=%s)
              AND (%s::text IS NULL OR i.status=%s)'''
     params=(company,start+'+00',end+'+00',rep,rep,product,product,status,status)
+    return first,last,page,source,where,params
+
+
+def report_rows(source,where):
+    return 'SELECT '+FIELDS+',i.transfer,p.name AS product,assignee.email AS rep'+source+PEOPLE+'''
+                JOIN products p ON p.company=t.company AND p.id=t.product JOIN users assignee ON assignee.id=t.rep'''+where+ ' ORDER BY i.created DESC,i.source_sequence DESC'
+
+
+def csv_report(db,company,role,query):
+    first,last,_,source,where,params=report_scope(db,company,role,query)
+    rows=db.execute(report_rows(source,where),params)
+    return f'stock-dispatch-incidents-{first.isoformat()}-to-{last.isoformat()}.csv', contract.csv_chunks(rows)
+
+
+def report(db,company,role,query):
+    from madar import postgres_storage as pg
+    first,last,page,source,where,params=report_scope(db,company,role,query)
     totals=pg.one(db,'''SELECT COUNT(*) AS cases, COUNT(*) FILTER (WHERE i.status='pending') AS pending_cases,
                 COUNT(*) FILTER (WHERE i.status='approved') AS approved_cases,
                 COUNT(*) FILTER (WHERE i.status='dismissed') AS dismissed_cases,
                 COALESCE(SUM(i.qty),0)::bigint AS reported_qty,COALESCE(SUM(i.settled_qty),0)::bigint AS settled_qty,
                 COALESCE(SUM(i.qty) FILTER (WHERE i.status='pending'),0)::bigint AS pending_qty'''+source+where,*params)
-    rows=pg.rows(db,'SELECT '+FIELDS+',i.transfer,p.name AS product,assignee.email AS rep'+source+PEOPLE+'''
-                JOIN products p ON p.company=t.company AND p.id=t.product JOIN users assignee ON assignee.id=t.rep'''+where+
-                ' ORDER BY i.created DESC,i.source_sequence DESC LIMIT %s OFFSET %s',*params,reports.PAGE_SIZE,(page-1)*reports.PAGE_SIZE)
+    rows=pg.rows(db,report_rows(source,where)+' LIMIT %s OFFSET %s',*params,reports.PAGE_SIZE,(page-1)*reports.PAGE_SIZE)
     return {'items':rows,'totals':totals,'count':totals['cases'],'page':page,'page_size':reports.PAGE_SIZE,
             'from':first.isoformat(),'to':last.isoformat()}

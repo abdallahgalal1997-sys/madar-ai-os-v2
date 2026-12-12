@@ -274,3 +274,54 @@ def staff_transfers(db,company,rep):
         LEFT JOIN sales_dispatch_progress d ON d.company=t.company AND d.id=t.id
         WHERE t.company=%s AND (%s::text IS NULL OR t.rep=%s)
         ORDER BY t.source_sequence DESC LIMIT 100""",company,rep,rep)
+
+
+def staff_history(db, company, actor, role, query):
+    """Paginated staging projection of the legacy history and schedule buckets."""
+    from datetime import datetime
+    from madar import postgres_storage as pg, reports
+    try:
+        fields = reports.query_fields(query, ('page','status','schedule','incident','product'))
+        page = int(fields.get('page','1'))
+        status = fields.get('status','all')
+        schedule = fields.get('schedule','all')
+        incident = fields.get('incident','all')
+        if (not 1 <= page <= 1_000_000 or status not in ('all',*stock_custody.TRANSFER_STATES)
+                or schedule not in ('all','open',*stock_custody.SCHEDULE_STATES)
+                or incident not in ('all','pending')):
+            raise ValueError()
+    except ValueError:
+        raise core.Problem(400,'invalid_report_filter') from None
+    product = fields.get('product')
+    if product is not None and not pg.one(db,'SELECT 1 FROM products WHERE company=%s AND id=%s',company,product):
+        raise core.Problem(404,'product_not_found')
+    today = datetime.now(reports.CAIRO).date().isoformat()
+    params = dict(company=company,own=actor if role=='rep' else None,product=product,today=today,
+                  status=status,schedule=schedule,incident=incident,size=reports.PAGE_SIZE,offset=(page-1)*reports.PAGE_SIZE)
+    scope = """WITH transfers AS (
+      SELECT t.id,t.rep,t.product,p.name AS product_name,t.direction,t.qty,t.source_sequence,
+             COALESCE(d.received,CASE WHEN t.status='posted' AND t.direction='issue' THEN t.qty ELSE 0 END)::bigint AS received,
+             COALESCE(d.recovered,0)::bigint AS recovered,COALESCE(d.lost,0)::bigint AS lost,
+             COALESCE(d.remaining,0)::bigint AS remaining,t.expected_on::text,t.schedule_revision,
+             EXISTS(SELECT 1 FROM stock_dispatch_incidents i WHERE i.company=t.company AND i.transfer=t.id) AS has_incidents,
+             EXISTS(SELECT 1 FROM stock_dispatch_incidents i WHERE i.company=t.company AND i.transfer=t.id AND i.status='pending') AS pending_incident,
+             CASE WHEN d.remaining>0 AND d.remaining=d.qty THEN 'in_transit' WHEN d.remaining>0 THEN 'partial'
+                  WHEN d.recovered>0 OR d.lost>0 THEN 'closed' ELSE t.status END AS status,
+             CASE WHEN COALESCE(d.remaining,0)<=0 THEN NULL WHEN t.expected_on IS NULL THEN 'unscheduled'
+                  WHEN t.expected_on<%(today)s::date THEN 'late' WHEN t.expected_on=%(today)s::date THEN 'today'
+                  ELSE 'upcoming' END AS schedule
+        FROM stock_transfers t JOIN products p ON p.company=t.company AND p.id=t.product
+        LEFT JOIN sales_dispatch_progress d ON d.company=t.company AND d.id=t.id
+        WHERE t.company=%(company)s AND (%(own)s::text IS NULL OR t.rep=%(own)s)
+          AND (%(product)s::text IS NULL OR t.product=%(product)s)
+    ), subset AS (SELECT * FROM transfers WHERE (%(status)s='all' OR status=%(status)s)
+                  AND (%(incident)s='all' OR pending_incident)) """
+    filters = " WHERE (%(schedule)s='all' OR (%(schedule)s='open' AND schedule IS NOT NULL) OR schedule=%(schedule)s)"
+    items = db.execute(scope+'SELECT * FROM subset'+filters+""" ORDER BY CASE WHEN schedule='late' THEN 0
+            WHEN schedule='today' THEN 1 WHEN remaining>0 OR status='pending' THEN 2 ELSE 3 END,
+            source_sequence DESC LIMIT %(size)s OFFSET %(offset)s""",params).fetchall()
+    count = db.execute(scope+'SELECT COUNT(*) AS count FROM subset'+filters,params).fetchone()['count']
+    summary = {state:dict(shipments=0,qty=0) for state in stock_custody.SCHEDULE_STATES}
+    for row in db.execute(scope+'SELECT schedule,COUNT(*) AS shipments,SUM(remaining)::bigint AS qty FROM subset WHERE schedule IS NOT NULL GROUP BY schedule',params):
+        summary[row['schedule']] = dict(shipments=row['shipments'],qty=row['qty'])
+    return dict(items=items,count=count,page=page,page_size=reports.PAGE_SIZE,summary=summary,as_of=today)
