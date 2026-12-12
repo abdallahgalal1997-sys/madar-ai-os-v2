@@ -13,6 +13,22 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'suppliers': ('company','id','name'),
+    'supplier_receipts': ('company','id','supplier','product','actor','qty','unit_cost'),
+    'supplier_invoices': ('company','receipt','actor','amount','invoice_ref','created'),
+    'supplier_invoice_receipts': ('company','receipt','invoice_receipt'),
+    'supplier_returns': ('company','id','receipt','actor','qty','amount','credit_ref','created'),
+    'unbilled_supplier_returns': ('company','id','receipt','actor','qty'),
+    'sales_purchase_receipt_check': ('company','id','invoiceable_qty','remaining_qty','unbilled_returned','billed_returned'),
+    'supplier_payments': ('company','id','supplier','actor','amount','note','created'),
+    'supplier_refunds': ('company','id','supplier','actor','amount','note','created'),
+    'financial_wallets': ('company','id','name','kind'),
+    'financial_allocations': ('company','source','destination','amount'),
+    'sales_supplier_return_check': ('company','receipt','qty','state'),
+    'purchase_orders': ('company','id','supplier','product','actor','qty','note','created','cancelled_at','cancel_reason','expected_on','schedule_revision'),
+    'purchase_order_receipts': ('company','purchase_order','receipt'),
+    'purchase_documents': ('company','id','supplier','actor','note','created','expected_on','schedule_revision'),
+    'purchase_document_lines': ('company','document','order_id','line_no'),
     'inventory_counts': ('company','id','product','actor','expected','counted','movement_revision','stock_rep','source_sequence'),
     'inventory_count_reviews': ('company','count_id','reviewer','decision','source_sequence'),
     'customers': ('name',),
@@ -47,6 +63,18 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'supplier_payments': ('company','id','supplier','actor','amount','note','created','source_sequence'),
+    'supplier_refunds': ('company','id','supplier','actor','amount','note','created','source_sequence'),
+    'supplier_returns': ('company','id','receipt','actor','qty','amount','credit_ref','created','source_sequence'),
+    'unbilled_supplier_returns': ('company','id','receipt','actor','qty','reason','created','source_sequence'),
+    'suppliers': ('company','id','name','phone'),
+    'supplier_receipts': ('company','id','supplier','product','actor','qty','unit_cost','supplier_ref','created','source_sequence'),
+    'supplier_invoices': ('company','receipt','actor','amount','invoice_ref','created','source_sequence'),
+    'supplier_invoice_receipts': ('company','receipt','invoice_receipt'),
+    'purchase_orders': ('company','id','supplier','product','actor','qty','note','created','schedule_revision','source_sequence'),
+    'purchase_order_receipts': ('company','purchase_order','receipt'),
+    'purchase_documents': ('company','id','supplier','actor','note','created','expected_on','schedule_revision'),
+    'purchase_document_lines': ('company','document','order_id','line_no'),
     'product_reference_costs': ('company','product','unit_cost','revision'),
     'stock_transfer_settings': ('company','approval'),
     'inventory_counts': ('company','id','product','actor','expected','counted','movement_revision','note','created','stock_rep','source_sequence'),
@@ -73,6 +101,8 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'purchase_orders': ('cancelled_at','cancel_reason','expected_on','schedule_revision'),
+    'purchase_documents': ('expected_on','schedule_revision'),
     'product_reference_costs': ('unit_cost','revision'),
     'stock_transfer_settings': ('approval',),
     'stock_dispatch_incidents': ('status','settled_qty','review_reason','reviewer','reviewed_at'),
@@ -85,7 +115,7 @@ UPDATE = {
     'sales_documents': ('receipt_id',),
 }
 ADDED_SCOPE = ('commercial_customers','commercial_policies','commercial_products',
-               'sales_documents','sales_document_lines','online_orders','affiliate_attributions')
+               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations')
 
 FUNCTIONS = """
     CREATE OR REPLACE FUNCTION {schema}.lock_staff_sale(company_id text)
@@ -160,6 +190,13 @@ FUNCTIONS = """
           WHEN 'stock_dispatch_incidents' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.stock_dispatch_incidents);
           WHEN 'inventory_counts' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.inventory_counts);
           WHEN 'inventory_count_reviews' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.inventory_count_reviews);
+          WHEN 'supplier_receipts' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.supplier_receipts);
+          WHEN 'supplier_invoices' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.supplier_invoices);
+          WHEN 'purchase_orders' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.purchase_orders);
+          WHEN 'supplier_payments' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.supplier_payments);
+          WHEN 'supplier_refunds' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.supplier_refunds);
+          WHEN 'supplier_returns' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.supplier_returns);
+          WHEN 'unbilled_supplier_returns' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.unbilled_supplier_returns);
           ELSE RAISE EXCEPTION 'unknown sales sequence' USING ERRCODE='22023';
         END CASE;
     END;
@@ -208,6 +245,14 @@ SALE_EVENTS = {
               ON o.company=r.company AND o.id=r.order_id
             WHERE r.company=journal.company AND r.id=journal.ref AND r.amount=journal.amount
               AND r.status='received'))
+        OR (kind='supplier_payment' AND debit='AP' AND credit='CASH' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_payments t WHERE t.company=journal.company AND t.id=journal.ref AND t.amount=journal.amount))
+        OR (kind='supplier_refund' AND debit='CASH' AND credit='AP' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_refunds t WHERE t.company=journal.company AND t.id=journal.ref AND t.amount=journal.amount))
+        OR (kind='supplier_return' AND debit='AP' AND credit='PURCHASES_CLEARING' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_returns t WHERE t.company=journal.company AND t.id=journal.ref AND t.amount=journal.amount))
+        OR (kind='supplier_invoice' AND debit='PURCHASES_CLEARING' AND credit='AP' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_invoices i WHERE i.company=journal.company AND i.receipt=journal.ref AND i.amount=journal.amount))
         OR (kind='customer_refund' AND debit='AR' AND credit='CASH' AND EXISTS (
             SELECT 1 FROM {schema}.customer_refunds r
             WHERE r.company=journal.company AND r.id=journal.ref AND r.amount=journal.amount))""",
@@ -239,6 +284,29 @@ SALE_EVENTS = {
         OR (action='product.reference_cost_changed' AND EXISTS (
             SELECT 1 FROM {schema}.members m JOIN {schema}.product_reference_costs p ON p.company=m.company
             WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner' AND p.product=audit.subject))
+        OR (action='supplier.created' AND EXISTS (
+            SELECT 1 FROM {schema}.suppliers s JOIN {schema}.members m ON m.company=s.company
+            WHERE s.company=audit.company AND s.id=audit.subject AND m.user_id=audit.actor AND m.role='owner'))
+        OR (action='supplier_receipt.posted' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_receipts r WHERE r.company=audit.company AND r.id=audit.subject AND r.actor=audit.actor))
+        OR (action='supplier_payment.posted' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_payments t WHERE t.company=audit.company AND t.id=audit.subject AND t.actor=audit.actor))
+        OR (action='supplier_refund.posted' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_refunds t WHERE t.company=audit.company AND t.id=audit.subject AND t.actor=audit.actor))
+        OR (action='supplier_return.posted' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_returns t WHERE t.company=audit.company AND t.id=audit.subject AND t.actor=audit.actor))
+        OR (action='unbilled_supplier_return.posted' AND EXISTS (
+            SELECT 1 FROM {schema}.unbilled_supplier_returns t WHERE t.company=audit.company AND t.id=audit.subject AND t.actor=audit.actor))
+        OR (action='supplier_invoice.posted' AND EXISTS (
+            SELECT 1 FROM {schema}.supplier_invoices i WHERE i.company=audit.company AND i.receipt=audit.subject AND i.actor=audit.actor))
+        OR (action='purchase_order.created' AND EXISTS (
+            SELECT 1 FROM {schema}.purchase_orders o WHERE o.company=audit.company AND o.id=audit.subject AND o.actor=audit.actor))
+        OR (action='purchase_document.created' AND EXISTS (
+            SELECT 1 FROM {schema}.purchase_documents d WHERE d.company=audit.company AND d.id=audit.subject AND d.actor=audit.actor))
+        OR (action IN ('purchase_order.cancelled','purchase_order.rescheduled') AND EXISTS (
+            SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role IN ('owner','accountant'))
+            AND (EXISTS (SELECT 1 FROM {schema}.purchase_orders o WHERE o.company=audit.company AND o.id=audit.subject)
+              OR (action='purchase_order.rescheduled' AND EXISTS (SELECT 1 FROM {schema}.purchase_documents d WHERE d.company=audit.company AND d.id=audit.subject))))
         OR (action='inventory_count.recorded' AND EXISTS (
             SELECT 1 FROM {schema}.inventory_counts c WHERE c.company=audit.company AND c.id=audit.subject AND c.actor=audit.actor))
         OR (action IN ('inventory_count.adjusted','inventory_count.closed') AND EXISTS (
@@ -278,6 +346,20 @@ SALE_EVENTS = {
                 SELECT 1 FROM {schema}.product_reference_costs c WHERE c.company=a.company AND c.product=a.subject
                   AND c.unit_cost IS NOT DISTINCT FROM (outbox.payload::jsonb->>'unit_cost')::bigint
                   AND c.revision=(outbox.payload::jsonb->>'revision')::bigint))
+            OR (a.action='supplier_return.posted' AND EXISTS (
+                SELECT 1 FROM {schema}.supplier_returns t WHERE t.company=a.company AND t.id=a.subject
+                  AND t.receipt=outbox.payload::jsonb->>'receipt' AND t.qty=(outbox.payload::jsonb->>'qty')::bigint))
+            OR (a.action='unbilled_supplier_return.posted' AND EXISTS (
+                SELECT 1 FROM {schema}.unbilled_supplier_returns t WHERE t.company=a.company AND t.id=a.subject
+                  AND t.receipt=outbox.payload::jsonb->>'receipt' AND t.qty=(outbox.payload::jsonb->>'qty')::bigint))
+            OR (a.action='supplier_receipt.posted' AND EXISTS (
+                SELECT 1 FROM {schema}.supplier_receipts r WHERE r.company=a.company AND r.id=a.subject
+                  AND r.product=outbox.payload::jsonb->>'product' AND r.supplier=outbox.payload::jsonb->>'supplier'))
+            OR (a.action='purchase_document.created' AND EXISTS (
+                SELECT 1 FROM {schema}.purchase_documents d WHERE d.company=a.company AND d.id=a.subject))
+            OR (a.action IN ('purchase_order.cancelled','purchase_order.rescheduled') AND (
+                EXISTS (SELECT 1 FROM {schema}.purchase_orders o WHERE o.company=a.company AND o.id=a.subject)
+                OR EXISTS (SELECT 1 FROM {schema}.purchase_documents d WHERE d.company=a.company AND d.id=a.subject)))
             OR (a.action IN ('inventory_count.adjusted','inventory_count.closed') AND EXISTS (
                 SELECT 1 FROM {schema}.inventory_counts c WHERE c.company=a.company AND c.id=a.subject
                   AND c.id=outbox.payload::jsonb->>'count' AND c.product=outbox.payload::jsonb->>'product'))
@@ -299,6 +381,30 @@ RETURN_CHECKS = {
         SELECT 1 FROM {schema}.members m WHERE m.company=customer_refunds.company
           AND m.user_id=customer_refunds.actor AND m.role IN ('owner','accountant'))""",
 }
+
+PROCUREMENT_CHECKS = {
+    table: f"""EXISTS (SELECT 1 FROM {{schema}}.members m WHERE m.company={table}.company
+        AND m.user_id={table}.actor AND m.role IN ('owner','accountant'))"""
+    for table in ('supplier_receipts','supplier_invoices','purchase_orders','purchase_documents','supplier_payments','supplier_refunds','supplier_returns','unbilled_supplier_returns')
+}
+PROCUREMENT_CHECKS.update({
+    'purchase_order_receipts': """EXISTS (
+        SELECT 1 FROM {schema}.purchase_orders o JOIN {schema}.supplier_receipts r
+          ON r.company=o.company AND r.supplier=o.supplier AND r.product=o.product
+        WHERE o.company=purchase_order_receipts.company AND o.id=purchase_order_receipts.purchase_order
+          AND r.id=purchase_order_receipts.receipt AND o.cancelled_at IS NULL)""",
+    'purchase_document_lines': """EXISTS (
+        SELECT 1 FROM {schema}.purchase_documents d JOIN {schema}.purchase_orders o
+          ON o.company=d.company AND o.supplier=d.supplier
+        WHERE d.company=purchase_document_lines.company AND d.id=purchase_document_lines.document
+          AND o.id=purchase_document_lines.order_id)""",
+    'supplier_invoice_receipts': """EXISTS (
+        SELECT 1 FROM {schema}.supplier_invoices i JOIN {schema}.supplier_receipts a
+          ON a.company=i.company AND a.id=i.receipt
+        JOIN {schema}.supplier_receipts r ON r.company=a.company AND r.supplier=a.supplier
+        WHERE i.company=supplier_invoice_receipts.company AND i.receipt=supplier_invoice_receipts.invoice_receipt
+          AND r.id=supplier_invoice_receipts.receipt)""",
+})
 
 TRANSFER_CHECKS = {
     'inventory_counts': """EXISTS (
@@ -398,7 +504,7 @@ def _extend(db, schema, login, oid):
                   AND m.user_id=orders.stock_rep AND m.role='rep')))
     """).format(sql.Identifier('staff_order_insert_'+str(oid)),sql.Identifier(schema,'orders'),
                 login,schema=namespace))
-    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS).items():
+    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS|PROCUREMENT_CHECKS).items():
         db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK ({})').format(
             sql.Identifier('staff_return_insert_'+str(oid)),sql.Identifier(schema,relation),login,
             sql.SQL(rule).format(schema=namespace)))
@@ -487,7 +593,7 @@ class SalesWriter:
             FROM unnest(%s::text[]) AS tables(name)
         """,sorted(receipts.READ_COLUMNS.keys()|READ.keys()),sorted(receipts.INSERT_COLUMNS.keys()|INSERT.keys()),
             list(UPDATE),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|READ.keys()|INSERT.keys())-
-                                {'sales_account_entries','sales_dispatch_progress'}))['safe']:
+                                {'sales_account_entries','sales_dispatch_progress','sales_purchase_receipt_check','sales_supplier_return_check'}))['safe']:
             raise PermissionError('Sales writer has missing or unsafe privileges.')
 
     @contextmanager
@@ -507,6 +613,11 @@ class SalesWriter:
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def procurement(self,company,actor,key,route,data):
+        from madar import postgres_procurement
+        with self.locked_company(company) as db:
+            return postgres_procurement.command(db,company,actor,key,route,data,scoped=True)
 
     def inventory_settings(self,company,actor,key,route,data,**scope):
         from madar import postgres_inventory_counts

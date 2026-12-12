@@ -5971,6 +5971,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     postgresStagingTransfers(path,data,locations,refresh),
     ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
     ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path)] : []),
+    ...(data.role !== 'rep' && data.access_config.modules.procurement ? [procurementPanel(path,data,refresh)] : []),
     ...(!['owner','accountant'].includes(data.role)?[]:[dispatchIncidentReportPanel(path,
       {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
         const endpoint='/stock-transfers/'+id;

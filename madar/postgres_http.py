@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
-from madar import postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
+from madar import postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -76,7 +76,7 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger'))):
+        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
@@ -91,6 +91,8 @@ class StagingRuntime:
             rep = actor if role == 'rep' else None
             if action is None:
                 return self.company_workspace(db, company, role, access, rep)
+            if postgres_procurement.read_route(action):
+                return postgres_procurement.read(db,company,role,access,action,query)
             if action == '/customers':
                 return self.customers(db, company, rep)
             ledger = re.fullmatch(r'/products/([a-f0-9-]+)/inventory-ledger',action)
@@ -274,7 +276,7 @@ class StagingRuntime:
             SELECT rep_discount_bps,rep_bonus_bps FROM commercial_policies WHERE company=%s
         """, company)
         products, categories, stock = [], [], []
-        if access['write'] is None or {'sales','inventory'}.intersection(access['write']):
+        if access['write'] is None or {'sales','inventory','procurement'}.intersection(access['write']):
             products = pg.rows(db, """
                 SELECT p.id,p.name,p.price,p.category,p.active,
                        COALESCE(cp.pack_size,1) AS pack_size,cp.wholesale_price,cp.retail_price
@@ -399,6 +401,10 @@ class StagingRuntime:
             return self._command(company, action, actor, key, data)
 
     def _command(self, company, action, actor, key, data):
+        if postgres_procurement.operation(action):
+            if self.sales_writer is not None:
+                return self.sales_writer.procurement(company,actor,key,action,data)
+            return postgres_procurement.write_staged(self.dsn,self.schema,company,actor,key,action,data)
         cost = re.fullmatch(r'/products/([a-f0-9-]+)/reference-cost',action or '')
         if cost or action == '/stock-transfer-settings':
             scope = {'product':cost[1]} if cost else {}

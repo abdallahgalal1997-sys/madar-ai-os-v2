@@ -4,12 +4,20 @@ from madar import core, treasury
 MAIN = 'main'
 
 
-def balances(db, company):
-    named = core.rows(db, '''SELECT w.id,w.name,w.kind,
+def balances(db, company, *, postgres=False):
+    statement = '''SELECT w.id,w.name,w.kind,
       COALESCE((SELECT SUM(a.amount) FROM financial_allocations a WHERE a.company=w.company AND a.destination=w.id),0)
       - COALESCE((SELECT SUM(a.amount) FROM financial_allocations a WHERE a.company=w.company AND a.source=w.id),0) AS balance
-      FROM financial_wallets w WHERE w.company=? ORDER BY w.name''', company)
-    total = treasury.cash_balance(db, company)
+      FROM financial_wallets w WHERE w.company=? ORDER BY w.name'''
+    if postgres:
+        from madar import postgres_storage as pg, postgres_write
+        named = pg.rows(db,statement.replace('?','%s'),company)
+        for wallet in named:
+            wallet['balance']=int(wallet['balance'])
+        total=int(postgres_write._cash_balance(db,company))
+    else:
+        named=core.rows(db,statement,company)
+        total=treasury.cash_balance(db,company)
     return [{'id':MAIN,'name':'الخزينة الرئيسية (غير موزع)','kind':'cash','balance':total-sum(w['balance'] for w in named)}, *named]
 
 
@@ -86,11 +94,16 @@ def refund(db, company, user, role, data):
     return result | {'wallet': wallet}
 
 
-def guard_cash_credit(db,company,amount):
+def guard_cash_credit(db,company,amount,*,postgres=False):
     # Keep the legacy CASH account, but don't allow its default bucket to spend
     # money allocated to another wallet. No behaviour change before allocation.
-    if not core.one(db,'SELECT id FROM financial_allocations WHERE company=? LIMIT 1',company): return
-    wallets=balances(db,company)
+    if postgres:
+        from madar import postgres_storage as pg
+        exists=pg.one(db,'SELECT 1 FROM financial_allocations WHERE company=%s LIMIT 1',company)
+    else:
+        exists=core.one(db,'SELECT id FROM financial_allocations WHERE company=? LIMIT 1',company)
+    if not exists: return
+    wallets=balances(db,company,postgres=postgres)
     if any(w['balance']>0 for w in wallets[1:]) and wallets[0]['balance']<amount:
         raise core.Problem(409,'wallet_main_insufficient')
 

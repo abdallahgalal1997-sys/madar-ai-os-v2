@@ -49,7 +49,7 @@ class PostgresHTTPGuardTests(unittest.TestCase):
                      os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
                      'independent disposable PostgreSQL staging clusters required')
 class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
-    def setUp(self, *, custody=False, keep_snapshot=False):
+    def setUp(self, *, custody=False, keep_snapshot=False, procurement_staff=False, procurement_history=False):
         from psycopg import sql
         from madar import postgres_storage as pg
         from tools.run_staging_acceptance import preflight
@@ -90,6 +90,8 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         draft = fixture.request(workflow+'/draft', fixture.master,
                                 {'approval':True,'fulfillment':True,'expected_version':1})[0]
         fixture.request(workflow+'/publish', fixture.master, {'draft_id':draft['draft']['id']})
+        if procurement_staff:
+            self.accountant_id=fixture.member(self.company_b,fixture.owner_b,'procurement-accountant','accountant')
         if custody:
             self.other_rep = fixture.member(self.company_b,fixture.owner_b,'custody-other','rep')
             transfer = fixture.request(self.company_b+'/stock-transfers',fixture.owner_b,{
@@ -105,6 +107,18 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             order_path = self.company_b+'/orders/'+self.custody_sale['lines'][0]['id']
             for action in ('approve','ready','ship','deliver'):
                 fixture.request(order_path+'/'+action,fixture.owner_b,{},uuid4())
+        if procurement_history:
+            route=self.company_b
+            actor=fixture.owner_b
+            self.legacy_supplier=fixture.request(route+'/suppliers',actor,{'name':'Historical supplier'},uuid4())[0]['id']
+            order=fixture.request(route+'/purchase-orders',actor,{'supplier':self.legacy_supplier,'product':self.rep_product,'qty':6},uuid4())[0]['id']
+            receipt=fixture.request(route+'/purchase-orders/'+order+'/receive',actor,{'qty':4,'unit_cost':1000},uuid4())[0]['id']
+            endpoint=route+'/supplier-receipts/'+receipt
+            fixture.request(endpoint+'/unbilled-returns',actor,{'qty':1,'reason':'Historical return'},uuid4())
+            fixture.request(endpoint+'/invoice',actor,{'amount':3000,'invoice_ref':'Historical invoice'},uuid4())
+            fixture.request(route+'/customers/'+self.rep_customer+'/receipts',actor,{'amount':5000},uuid4())
+            fixture.request(route+'/suppliers/'+self.legacy_supplier+'/payments',actor,{'amount':1000},uuid4())
+            fixture.request(endpoint+'/returns',actor,{'qty':1,'amount':1000,'credit_ref':'Historical credit'},uuid4())
         self.sqlite_cookie = fixture.owner_a
         self.transfer_path = Path(fixture.temp.name)/'staff-flow.sqlite3'
         cutover.operations.snapshot(fixture.database,self.transfer_path)
@@ -1939,3 +1953,364 @@ class PostgresInventoryCountTests(unittest.TestCase):
         transfer=c.request(self.fixture.path,self.owner,key=uuid4(),data={'product':c.rep_product,'rep':c.rep_id,'direction':'issue','qty':1})[0]
         self.assertEqual('in_transit',transfer['status'])
         self.assertEqual((4,1,2,1),self.fixture.balances())
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresProcurementTests(unittest.TestCase):
+    def setUp(self):
+        self.case=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(self.case.doCleanups)
+        self.case.setUp(procurement_staff=True)
+        self.writers=self.case.configure_sales_writers()
+        self.company=self.case.company_b.rsplit('/',1)[-1]
+        self.path=self.case.company_b
+        self.owner=self.case.login('approval')
+        self.accountant=self.case.login('procurement-accountant')
+        self.rep=self.case.login('rep')
+
+    def post(self,route,data,actor=None,key=None,status=200):
+        return self.case.request(self.path+route,actor or self.owner,data=data,key=key or uuid4(),status=status)[0]
+
+    def get(self,route,actor=None,status=200):
+        return self.case.request(self.path+route,actor or self.owner,status=status)[0]
+
+    def test_procurement_multi_line_partial_invoice_and_scope(self):
+        c=self.case
+        self.post('/suppliers',{'name':'Supplier A'},self.accountant,status=403)
+        key=uuid4()
+        supplier=self.post('/suppliers',{'name':'Supplier A','phone':'0123'},key=key)['id']
+        self.assertEqual(supplier,self.post('/suppliers',{'name':'Supplier A','phone':'0123'},key=key)['id'])
+        self.post('/suppliers',{'name':'supplier a'},status=409)
+        self.get('/procurement',self.rep,status=403)
+        c.request(self.path+'/procurement',c.login('direct'),status=404)
+        product=c.rep_product
+        other=next(p['id'] for p in self.get('')['products'] if p['id']!=product)
+        doc=self.post('/purchase-documents',{'supplier':supplier,'expected_on':'2026-12-20','lines':[{'product':product,'qty':5},{'product':other,'qty':3}]},self.accountant)['id']
+        record=next(d for d in self.get('/purchase-documents?schedule=all')['items'] if d['id']==doc)
+        self.assertEqual('2026-12-20',record['expected_on'])
+        order=next(l['id'] for l in record['lines'] if l['product']==product)
+        second=next(l['id'] for l in record['lines'] if l['product']==other)
+        self.post('/purchase-documents/'+doc+'/schedule',{'expected_on':'2026-12-21','revision':0},self.accountant)
+        self.post('/purchase-documents/'+doc+'/schedule',{'expected_on':None,'revision':0},self.accountant,status=409)
+        body={'qty':2,'unit_cost':1200,'supplier_ref':'R1'}
+        key=uuid4()
+        receipt=self.post('/purchase-orders/'+order+'/receive',body,self.accountant,key)
+        self.assertEqual(receipt,self.post('/purchase-orders/'+order+'/receive',body,self.accountant,key))
+        self.assertEqual(3,receipt['remaining'])
+        self.post('/purchase-orders/'+order+'/receive',{'qty':4,'unit_cost':1200},self.accountant,status=409)
+        receipt2=self.post('/purchase-orders/'+order+'/receive',{'qty':3,'unit_cost':1400},self.accountant)
+        self.assertEqual(0,receipt2['remaining'])
+        self.post('/purchase-orders/'+second+'/cancel',{'reason':'Remaining not needed'},self.accountant)
+        record=next(d for d in self.get('/purchase-documents?schedule=all')['items'] if d['id']==doc)
+        self.assertEqual('closed_partial',record['status'])
+        self.assertEqual(2,self.get('/suppliers/'+supplier+'/uninvoiced-receipts')['count'])
+        self.assertEqual('0',self.get('/suppliers/'+supplier+'/statement')['balance'])
+        invoice_body={'amount':6600,'invoice_ref':'INV-1','receipts':[receipt['id'],receipt2['id']]}
+        key=uuid4()
+        invoice=self.post('/suppliers/'+supplier+'/invoices',invoice_body,self.accountant,key)
+        self.assertEqual(invoice,self.post('/suppliers/'+supplier+'/invoices',invoice_body,self.accountant,key))
+        self.post('/supplier-receipts/'+receipt2['id']+'/invoice',{'amount':4200,'invoice_ref':'duplicate'},self.accountant,status=409)
+        self.assertEqual('6600',self.get('/suppliers/'+supplier+'/statement')['balance'])
+        self.assertEqual('6600',self.get('/supplier-balances?state=due')['totals']['due'])
+        self.assertEqual(0,self.get('/suppliers/'+supplier+'/uninvoiced-receipts')['count'])
+        self.assertEqual(0,self.get('/stock-reconciliation')['difference_count'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            journal=c.pg.one(db,"SELECT count(*) n,SUM(amount)::bigint amount FROM journal WHERE company=%s AND kind='supplier_invoice'",self.company)
+            self.assertEqual({'n':1,'amount':6600},journal)
+
+    def test_purchase_concurrent_receive_and_late_rollback(self):
+        c=self.case
+        supplier=self.post('/suppliers',{'name':'Supplier B'})['id']
+        product=c.rep_product
+        order=self.post('/purchase-orders',{'supplier':supplier,'product':product,'qty':5})['id']
+        path='/purchase-orders/'+order+'/receive'
+        body={'qty':4,'unit_cost':1000}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures=[pool.submit(self.post,path,body,self.accountant,uuid4(),(200,409)) for _ in range(2)]
+            results=[f.result() for f in futures]
+        self.assertEqual(1,sum('id' in r for r in results))
+        self.assertEqual(1,next(r for r in self.get('/purchase-orders')['items'] if r['id']==order)['remaining'])
+        from psycopg import sql
+        role=sql.Identifier(self.writers[self.company]['user'])
+        outbox=sql.Identifier(c.schema,'outbox')
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (payload) ON {} FROM {}').format(outbox,role))
+        key=uuid4()
+        self.post(path,{'qty':1,'unit_cost':1000},self.accountant,key,503)
+        self.assertEqual(1,next(r for r in self.get('/purchase-orders')['items'] if r['id']==order)['remaining'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('GRANT INSERT (payload) ON {} TO {}').format(outbox,role))
+        receipt=self.post(path,{'qty':1,'unit_cost':1000},self.accountant,key)
+        self.assertEqual(0,receipt['remaining'])
+        self.assertEqual(0,self.get('/stock-reconciliation')['difference_count'])
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST')=='1','opt-in native Chromium test')
+    def test_browser_supplier_purchase_receipt_invoice_statement(self):
+        from playwright.sync_api import expect, sync_playwright
+        c=self.case
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("UPDATE products SET name='Procurement Browser Product' WHERE company=%s AND id=%s",(self.company,c.rep_product))
+        with sync_playwright() as playwright:
+            browser=playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('section').filter(has=page.get_by_role('heading',name='الموردون واستلام البضاعة',exact=True)).last
+            panel.locator('input[name=name]').fill('Browser Supplier')
+            with page.expect_response(lambda r:r.url.endswith('/suppliers') and r.request.method=='POST') as response:
+                panel.get_by_role('button',name='إضافة مورد',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            supplier=response.value.json()['id']
+            orders=page.locator('section').filter(has=page.get_by_role('heading',name='أوامر الشراء',exact=True)).last
+            create=orders.locator('form').filter(has=page.get_by_role('button',name='إنشاء أمر شراء',exact=True))
+            create.locator('select[name=supplier]').select_option(supplier)
+            create.locator('.luxe-product-field summary').click()
+            create.locator('.luxe-tree-choice').filter(has_text='Procurement Browser Product').get_by_role('button').click()
+            create.locator('input[type=number]').fill('5')
+            with page.expect_response(lambda r:r.url.endswith('/purchase-documents') and r.request.method=='POST') as response:
+                create.get_by_role('button',name='إنشاء أمر شراء',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            document=response.value.json()['id']
+            order=next(d for d in self.get('/purchase-documents')['items'] if d['id']==document)['lines'][0]['id']
+            orders.locator('[data-purchase-id="'+document+'"]').click()
+            dialog=page.get_by_role('dialog',name='ملف أمر الشراء الشامل')
+            dialog.locator('[data-view=receive]').click()
+            entry=dialog.locator('form').filter(has=page.get_by_role('button',name='حفظ الاستلام',exact=True))
+            entry.locator('input[name=qty]').fill('2')
+            entry.locator('input[name=unit_cost]').fill('12')
+            old_panel=panel.element_handle()
+            with page.expect_response(lambda r:r.url.endswith('/purchase-orders/'+order+'/receive') and r.request.method=='POST') as response:
+                entry.get_by_role('button',name='حفظ الاستلام',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            receipt=response.value.json()['id']
+            page.wait_for_function('(node) => !node.isConnected',arg=old_panel)
+            # The shared purchase view reopens the active document after refresh.
+            dialog.wait_for(state='visible')
+            dialog.get_by_role('button',name='إغلاق الملف').click()
+            dialog.wait_for(state='hidden')
+            record=panel.get_by_role('row').filter(has=page.get_by_role('cell',name='Procurement Browser Product',exact=True)).last
+            record.get_by_text('إثبات فاتورة',exact=True).click()
+            record.locator('input[name=invoice_ref]').fill('Browser Invoice')
+            old_panel=panel.element_handle()
+            with page.expect_response(lambda r:r.url.endswith('/supplier-receipts/'+receipt+'/invoice') and r.request.method=='POST') as response:
+                record.get_by_role('button',name='إثبات المستحق',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            page.wait_for_function('(node) => !node.isConnected',arg=old_panel)
+            expect(panel.get_by_text('Browser Invoice',exact=False)).to_be_visible()
+            panel.locator('[data-supplier-id="'+supplier+'"]').click()
+            supplier_dialog=page.get_by_role('dialog',name='ملف المورد الشامل')
+            supplier_dialog.locator('[data-view=statement]').click()
+            expect(supplier_dialog.get_by_text('Browser Invoice',exact=True)).to_be_visible()
+            browser.close()
+        self.assertEqual('2400',self.get('/suppliers/'+supplier+'/statement')['balance'])
+        self.assertEqual(0,self.get('/stock-reconciliation')['difference_count'])
+
+    def test_procurement_posting_period_and_module_guard(self):
+        from psycopg.conninfo import make_conninfo
+        from psycopg import errors
+        c=self.case
+        supplier=self.post('/suppliers',{'name':'Supplier C'})['id']
+        credential=self.writers[c.company]
+        dsn=make_conninfo(c.dsn,user=credential['user'],password=credential['password'])
+        with closing(c.pg.connect(dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+            self.assertIsNone(c.pg.one(db,'SELECT id FROM suppliers WHERE company=%s AND id=%s',self.company,supplier))
+        with self.assertRaises(errors.InsufficientPrivilege):
+            with closing(c.pg.connect(dsn,c.schema)) as db,c.pg.write(db):
+                db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+                db.execute("INSERT INTO suppliers(company,id,name,phone) VALUES (%s,%s,'Foreign supplier','')",(self.company,str(uuid4())))
+        receipt=self.post('/supplier-receipts',{'supplier':supplier,'product':c.rep_product,'qty':2,'unit_cost':1250},self.accountant)['id']
+        path='/supplier-receipts/'+receipt+'/invoice'
+        body={'amount':2500,'invoice_ref':'Closed then reopened'}
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("""INSERT INTO posting_period_locks(company,closed_through,cutoff_utc,revision,reason,changed_by,changed_at)
+                 SELECT company,DATE '2099-01-01',TIMESTAMP '2099-01-02' AT TIME ZONE 'Africa/Cairo',1,'Synthetic lock',user_id,clock_timestamp()
+                 FROM members WHERE company=%s AND role='owner'""",(self.company,))
+        key=uuid4()
+        self.assertEqual('posting_period_closed',self.post(path,body,self.accountant,key,409)['error'])
+        self.assertEqual(1,self.get('/suppliers/'+supplier+'/uninvoiced-receipts')['count'])
+        self.assertEqual('0',self.get('/suppliers/'+supplier+'/statement')['balance'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute('DELETE FROM posting_period_locks WHERE company=%s',(self.company,))
+        self.post(path,body,self.accountant,key)
+        self.assertEqual('2500',self.get('/suppliers/'+supplier+'/statement')['balance'])
+        config=master_access.defaults()
+        config['modules']['procurement']=False
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                SELECT company,COALESCE((SELECT max(version) FROM access_releases WHERE company=m.company),0)+1,%s,user_id
+                FROM members m WHERE company=%s AND role='owner'""",(json.dumps(config),self.company))
+        self.assertEqual('module_disabled',self.post(path,body,self.accountant,key,403)['error'])
+        self.assertEqual('module_disabled',self.get('/procurement',self.owner,403)['error'])
+
+    def test_supplier_full_financial_cycle_and_wallet_guard(self):
+        c=self.case
+        supplier=self.post('/suppliers',{'name':'Supplier settlement'})['id']
+        path='/suppliers/'+supplier
+        product=c.rep_product
+        receipt=self.post('/supplier-receipts',{'supplier':supplier,'product':product,'qty':5,'unit_cost':1000},self.accountant)['id']
+        endpoint='/supplier-receipts/'+receipt
+        self.post(endpoint+'/returns',{'qty':1,'amount':1000,'credit_ref':'Before invoice'},self.accountant,status=409)
+        key=uuid4()
+        returned=self.post(endpoint+'/unbilled-returns',{'qty':1,'reason':'Damaged'},self.accountant,key)
+        self.assertEqual(returned,self.post(endpoint+'/unbilled-returns',{'qty':1,'reason':'Damaged'},self.accountant,key))
+        self.assertEqual('0',self.get(path+'/statement')['balance'])
+        self.assertEqual(4,self.get(path+'/uninvoiced-receipts')['items'][0]['qty'])
+        self.post(endpoint+'/invoice',{'amount':4000,'invoice_ref':'Invoice for remaining four'},self.accountant)
+        self.post(endpoint+'/unbilled-returns',{'qty':1,'reason':'After invoice'},self.accountant,status=409)
+        self.post(path+'/payments',{'amount':4001},self.accountant,status=409)
+        self.post(path+'/payments',{'amount':4000},self.accountant,status=409)
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':5000},self.owner)
+        # Synthetic allocation must not be treated as cash in the main wallet.
+        wallet=str(uuid4())
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute('INSERT INTO financial_wallets(company,id,name,kind) VALUES (%s,%s,%s,%s)',(self.company,wallet,'Reserved wallet','bank'))
+            db.execute("""INSERT INTO financial_allocations(company,id,source,destination,amount,actor,reason)
+                VALUES (%s,%s,'main',%s,2000,%s,'Synthetic allocation')""",(self.company,str(uuid4()),wallet,c.accountant_id))
+        self.assertEqual('wallet_main_insufficient',self.post(path+'/payments',{'amount':4000},self.accountant,status=409)['error'])
+        # A partial payment fits the main wallet; the return then creates credit.
+        key=uuid4()
+        pay=self.post(path+'/payments',{'amount':3000,'note':'Partial payment'},self.accountant,key)
+        self.assertEqual('1000',pay['balance'])
+        self.assertEqual(pay,self.post(path+'/payments',{'amount':3000,'note':'Partial payment'},self.accountant,key))
+        self.post(endpoint+'/returns',{'qty':2,'amount':4001,'credit_ref':'Excess credit'},self.accountant,status=409)
+        credit=self.post(endpoint+'/returns',{'qty':2,'amount':2000,'credit_ref':'Credit note'},self.accountant)
+        self.assertEqual('1000',self.get('/supplier-balances?state=credit')['totals']['supplier_credit'])
+        self.post(path+'/refunds',{'amount':1001},self.accountant,status=409)
+        key=uuid4()
+        refund=self.post(path+'/refunds',{'amount':1000,'note':'Cash refund'},self.accountant,key)
+        self.assertEqual('0',refund['balance'])
+        self.assertEqual(refund,self.post(path+'/refunds',{'amount':1000,'note':'Cash refund'},self.accountant,key))
+        self.assertEqual('0',self.get(path+'/statement')['balance'])
+        self.assertEqual(0,self.get('/stock-reconciliation')['difference_count'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            rows=c.pg.rows(db,"SELECT kind,debit,credit,amount FROM journal WHERE company=%s AND kind LIKE 'supplier_%%' ORDER BY source_sequence",self.company)
+            self.assertEqual([
+                {'kind':'supplier_invoice','debit':'PURCHASES_CLEARING','credit':'AP','amount':4000},
+                {'kind':'supplier_payment','debit':'AP','credit':'CASH','amount':3000},
+                {'kind':'supplier_return','debit':'AP','credit':'PURCHASES_CLEARING','amount':2000},
+                {'kind':'supplier_refund','debit':'CASH','credit':'AP','amount':1000},
+            ],rows)
+
+    def test_concurrent_invoice_payment_and_main_reservations(self):
+        c=self.case
+        supplier=self.post('/suppliers',{'name':'Concurrent settlement'})['id']
+        path='/suppliers/'+supplier
+        receipt=self.post('/supplier-receipts',{'supplier':supplier,'product':c.rep_product,'qty':5,'unit_cost':1000})['id']
+        endpoint='/supplier-receipts/'+receipt
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=[f.result() for f in [pool.submit(self.post,endpoint+'/invoice',{'amount':5000,'invoice_ref':'same invoice'},
+                       self.accountant,uuid4(),(200,409)) for _ in range(2)]]
+        self.assertEqual(1,sum('id' in r for r in results))
+        self.assertEqual('5000',self.get(path+'/statement')['balance'])
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':7000})
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=[f.result() for f in [pool.submit(self.post,path+'/payments',{'amount':3000},
+                       self.accountant,uuid4(),(200,409)) for _ in range(2)]]
+        self.assertEqual(1,sum('id' in r for r in results))
+        self.assertEqual('2000',self.get(path+'/statement')['balance'])
+        # Reserve nearly all main stock for an approved sales order; a supplier
+        # return must not consume reservations even when the receipt has qty.
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            stock=c.pg.one(db,'SELECT stock FROM products WHERE company=%s AND id=%s',self.company,c.rep_product)['stock']
+        order=self.post('/sales-documents/orders',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':stock-1,'expected_unit_price':4750}]})['lines'][0]['id']
+        self.post('/orders/'+order+'/approve',{})
+        self.assertEqual('stock_short',self.post(endpoint+'/returns',{'qty':2,'amount':2000,'credit_ref':'Reserved'},status=409)['error'])
+        self.assertEqual(0,self.get('/stock-reconciliation')['difference_count'])
+
+    @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST')=='1','opt-in native Chromium test')
+    def test_browser_supplier_payment_return_and_refund(self):
+        from playwright.sync_api import sync_playwright, expect
+        c=self.case
+        supplier=self.post('/suppliers',{'name':'Browser settlement'})['id']
+        path='/suppliers/'+supplier
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("UPDATE products SET name='Settlement Browser Product' WHERE company=%s AND id=%s",(self.company,c.rep_product))
+        receipt=self.post('/supplier-receipts',{'supplier':supplier,'product':c.rep_product,'qty':3,'unit_cost':1000})['id']
+        self.post('/supplier-receipts/'+receipt+'/invoice',{'amount':3000,'invoice_ref':'Browser settlement invoice'})
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':5000})
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('procurement-accountant@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('section').filter(has=page.get_by_role('heading',name='الموردون واستلام البضاعة',exact=True)).last
+            dialog=page.get_by_role('dialog',name='ملف المورد الشامل')
+            def open_statement():
+                panel.locator('[data-supplier-id="'+supplier+'"]').click()
+                dialog.locator('[data-view=statement]').click()
+            def dismiss_reopened():
+                # The staging shell is rebuilt after mutations. Wait for the
+                # new receipt row before deciding whether a dialog was reopened.
+                expect(panel.get_by_role('cell',name='Settlement Browser Product',exact=True)).to_be_visible()
+                if dialog.is_visible():
+                    dialog.get_by_role('button',name='إغلاق الملف').click()
+            open_statement()
+            dialog.locator('input[name=amount]').fill('30')
+            old=panel.element_handle()
+            with page.expect_response(lambda r:r.url.endswith(path+'/payments') and r.request.method=='POST') as response:
+                dialog.get_by_role('button',name='تسجيل دفعة من الخزينة').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            page.wait_for_function('(node)=>!node.isConnected',arg=old)
+            dismiss_reopened()
+            row=panel.get_by_role('row').filter(has=page.get_by_role('cell',name='Settlement Browser Product',exact=True)).last
+            row.get_by_text('مرتجع للمورد',exact=True).click()
+            row.locator('input[name=qty]').fill('1')
+            row.locator('input[name=amount]').fill('10')
+            row.locator('input[name=credit_ref]').fill('Browser credit')
+            old=panel.element_handle()
+            with page.expect_response(lambda r:r.url.endswith('/supplier-receipts/'+receipt+'/returns') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='تأكيد المرتجع').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            page.wait_for_function('(node)=>!node.isConnected',arg=old)
+            dismiss_reopened()
+            open_statement()
+            dialog.locator('input[name=amount]').fill('10')
+            with page.expect_response(lambda r:r.url.endswith(path+'/refunds') and r.request.method=='POST') as response:
+                dialog.get_by_role('button',name='تسجيل استرداد إلى الخزينة').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            browser.close()
+        self.assertEqual('0',self.get(path+'/statement')['balance'])
+        self.assertEqual(0,self.get('/stock-reconciliation')['difference_count'])
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresProcurementSnapshotTests(unittest.TestCase):
+    def test_migrated_supplier_reports_match_and_continue(self):
+        import sqlite3
+        from madar import procurement, purchase_documents, purchase_orders, supplier_accounts
+        c=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(c.doCleanups)
+        c.setUp(keep_snapshot=True,procurement_history=True)
+        company=c.company_b.rsplit('/',1)[-1]
+        supplier=c.legacy_supplier
+        owner=c.login('approval')
+        path=c.company_b
+        with closing(sqlite3.connect(c.transfer_path.as_uri()+'?mode=ro',uri=True)) as sqlite:
+            sqlite.row_factory=sqlite3.Row
+            checks=[
+                ('/procurement?state=returned',lambda:procurement.workspace(sqlite,company,'owner','state=returned')),
+                ('/purchase-orders',lambda:purchase_orders.workspace(sqlite,company,'owner','')),
+                ('/purchase-documents?schedule=all',lambda:purchase_documents.workspace(sqlite,company,'owner','schedule=all')),
+                ('/supplier-balances?state=due',lambda:supplier_accounts.overview(sqlite,company,'owner','state=due')),
+                ('/suppliers/'+supplier+'/statement',lambda:supplier_accounts.statement(sqlite,company,'owner',supplier,'')),
+                ('/suppliers/'+supplier+'/uninvoiced-receipts',lambda:supplier_accounts.uninvoiced_receipts(sqlite,company,'owner',supplier,'')),
+            ]
+            for route,reference in checks:
+                self.assertEqual(reference(),c.request(path+route,owner)[0],route)
+        # Exercise the explicitly isolated unbound fallback, then scoped writer.
+        result=c.request(path+'/suppliers/'+supplier+'/payments',owner,data={'amount':500},key=uuid4())[0]
+        self.assertEqual('500',result['balance'])
+        c.configure_sales_writers()
+        owner=c.login('approval')
+        result=c.request(path+'/suppliers/'+supplier+'/payments',owner,data={'amount':500},key=uuid4())[0]
+        self.assertEqual('0',result['balance'])
+        self.assertEqual(0,c.request(path+'/stock-reconciliation',owner)[0]['difference_count'])

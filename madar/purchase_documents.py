@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from madar import core, procurement, purchase_orders, reports
+from madar import core, procurement, purchase_orders, reports, procurement_storage as st
 
 MAX_LINES = 30
 
@@ -63,7 +63,7 @@ def status(lines):
     return 'closed_partial' if any(line['received'] for line in lines) else 'cancelled'
 
 
-def workspace(db, company, role, query):
+def workspace(db, company, role, query, *, postgres=False):
     core.require_role(role, 'owner','accountant')
     try:
         fields = reports.query_fields(query, ('page','schedule','supplier'))
@@ -74,28 +74,28 @@ def workspace(db, company, role, query):
             raise ValueError()
     except ValueError:
         raise core.Problem(400,'invalid_report_filter') from None
-    if supplier and not core.one(db,'SELECT id FROM suppliers WHERE company=? AND id=?',company,supplier):
+    if supplier and not st.one(db,'SELECT id FROM suppliers WHERE company=? AND id=?',(company,supplier),postgres=postgres):
         raise core.Problem(404,'supplier_not_found')
     today = cairo_today()
     params = dict(company=company,today=today,filter=schedule,supplier=supplier,size=reports.PAGE_SIZE,
                   offset=(page-1)*reports.PAGE_SIZE)
     counts = dict.fromkeys(SCHEDULE_STATES,0)
-    for row in db.execute(HEADERS+"SELECT schedule,COUNT(*) FROM scheduled WHERE schedule<>'closed' AND (:supplier='' OR supplier=:supplier) GROUP BY schedule",params):
-        counts[row[0]] = row[1]
-    count = db.execute(HEADERS+'SELECT COUNT(*) FROM scheduled h '+FILTER,params).fetchone()[0]
-    docs = [dict(row) for row in db.execute(HEADERS+"""
+    for row in st.rows(db,HEADERS+"SELECT schedule,COUNT(*) AS count FROM scheduled WHERE schedule<>'closed' AND (:supplier='' OR supplier=:supplier) GROUP BY schedule",params,postgres=postgres):
+        counts[row["schedule"]] = row["count"]
+    count = st.scalar(db,HEADERS+'SELECT COUNT(*) FROM scheduled h '+FILTER,params,postgres=postgres)
+    docs = st.rows(db,HEADERS+"""
         SELECT h.id,h.note,h.created,h.expected_on,h.schedule_revision,h.schedule,s.name AS supplier_name
           FROM scheduled h JOIN suppliers s ON s.company=h.company AND s.id=h.supplier
     """+FILTER+"""
          ORDER BY CASE WHEN :filter<>'all' AND h.expected_on IS NULL THEN 1 ELSE 0 END,
                   CASE WHEN :filter<>'all' THEN h.expected_on END,h.created DESC,h.id
-         LIMIT :size OFFSET :offset""",params)]
+         LIMIT :size OFFSET :offset""",params,postgres=postgres)
     if docs:
         grouped = {doc['id']: [] for doc in docs}
         slots = ','.join('?' for _ in docs)
-        rows = db.execute(purchase_orders.ORDERS + f"""
+        rows = st.rows(db,purchase_orders.ORDERS + f"""
           AND COALESCE(l.document,o.id) IN ({slots})
-          ORDER BY l.line_no,o.id""",(company,*grouped))
+          ORDER BY l.line_no,o.id""",(company,*grouped),postgres=postgres)
         for row in rows:
             line = purchase_orders.state(row)
             grouped[line['document'] or line['id']].append(line)
@@ -105,7 +105,7 @@ def workspace(db, company, role, query):
     return {'items':docs,'count':count,'page':page,'page_size':reports.PAGE_SIZE,'today':today,'schedule_counts':counts}
 
 
-def create(db, company, user, data):
+def create(db, company, user, data, *, postgres=False, scoped=False):
     if set(data) - {'supplier','note','lines','expected_on'}:
         raise core.Problem(400,'invalid_procurement_fields')
     supplier = core.field(data,'supplier')
@@ -122,25 +122,25 @@ def create(db, company, user, data):
         if product in ordered:
             raise core.Problem(400,'duplicate_purchase_product')
         ordered[product] = core.integer(line,'qty')
-    if not core.one(db,'SELECT id FROM suppliers WHERE company=? AND id=?',company,supplier):
+    if not st.one(db,'SELECT id FROM suppliers WHERE company=? AND id=?',(company,supplier),postgres=postgres):
         raise core.Problem(404,'supplier_not_found')
     document = core.identifier()
-    db.execute('INSERT INTO purchase_documents (company,id,supplier,actor,note,expected_on) VALUES (?,?,?,?,?,?)',
-               (company,document,supplier,user['id'],note,expected_on))
+    st.insert(db,'purchase_documents',('company','id','supplier','actor','note','expected_on'),
+              (company,document,supplier,user['id'],note,expected_on),postgres=postgres,scoped=scoped)
     for line_no,(product,qty) in enumerate(ordered.items(),1):
-        line = purchase_orders.create(db,company,user,{'product':product,'supplier':supplier,'qty':qty})
-        db.execute('INSERT INTO purchase_document_lines (company,document,order_id,line_no) VALUES (?,?,?,?)',
-                   (company,document,line['id'],line_no))
-    core.audit(db,company,user['id'],'purchase_document.created',document,{'line_count':len(ordered)})
+        line = purchase_orders.create(db,company,user,{'product':product,'supplier':supplier,'qty':qty},postgres=postgres,scoped=scoped)
+        st.insert(db,'purchase_document_lines',('company','document','order_id','line_no'),
+                  (company,document,line['id'],line_no),postgres=postgres,scoped=scoped)
+    st.audit(db,company,user,'purchase_document.created',document,{'line_count':len(ordered)},postgres=postgres)
     return {'id':document,'line_count':len(ordered)}
 
 
-def reschedule(db, company, user, document, data):
+def reschedule(db, company, user, document, data, *, postgres=False, scoped=False):
     if set(data) != {'expected_on','revision'} or type(data['revision']) is not int or data['revision'] < 0:
         raise core.Problem(400,'invalid_purchase_expected_date')
     when = expected_date(data['expected_on'])
-    doc = db.execute(HEADERS+'SELECT expected_on,schedule_revision,schedule,grouped FROM scheduled WHERE id=:id',
-                     dict(company=company,today=cairo_today(),id=document)).fetchone()
+    doc = st.one(db,HEADERS+'SELECT expected_on,schedule_revision,schedule,grouped FROM scheduled WHERE id=:id',
+                     dict(company=company,today=cairo_today(),id=document),postgres=postgres)
     if doc is None:
         raise core.Problem(404,'purchase_order_not_found')
     if doc['schedule']=='closed':
@@ -151,8 +151,8 @@ def reschedule(db, company, user, document, data):
     if when != doc['expected_on']:
         revision += 1
         table = 'purchase_documents' if doc['grouped'] else 'purchase_orders'
-        db.execute(f'UPDATE {table} SET expected_on=?,schedule_revision=? WHERE company=? AND id=?',
-                   (when,revision,company,document))
-        core.audit(db,company,user['id'],'purchase_order.rescheduled',document,
-                   {'previous_expected_on':doc['expected_on'],'expected_on':when})
+        st.execute(db,f'UPDATE {table} SET expected_on=?,schedule_revision=? WHERE company=? AND id=?',
+                   (when,revision,company,document),postgres=postgres)
+        st.audit(db,company,user,'purchase_order.rescheduled',document,
+                   {'previous_expected_on':doc['expected_on'],'expected_on':when},postgres=postgres)
     return {'id':document,'expected_on':when,'revision':revision}
