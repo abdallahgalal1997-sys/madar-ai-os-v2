@@ -2666,3 +2666,137 @@ class PostgresAccountingSnapshotTests(unittest.TestCase):
         other=c.login('direct')
         foreign=c.request(c.company_a+'/chart-of-accounts',other)[0]
         self.assertNotIn('Migrated treasury',[a['name'] for a in foreign['accounts']])
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresCatalogTests(unittest.TestCase):
+    def setUp(self):
+        self.case=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(self.case.doCleanups)
+        self.case.setUp(procurement_staff=True)
+        self.writers=self.case.configure_sales_writers()
+        self.path=self.case.company_b
+        self.company=self.path.rsplit('/',1)[-1]
+        self.owner=self.case.login('approval')
+        self.accountant=self.case.login('procurement-accountant')
+        self.rep=self.case.login('rep')
+    def post(self,path,data,actor=None,key=None,status=200):
+        return self.case.request(self.path+path,actor or self.owner,data=data,key=key or uuid4(),status=status)[0]
+    def get(self,path,actor=None,status=200):
+        return self.case.request(self.path+path,actor or self.owner,status=status)[0]
+    def test_catalog_customer_and_commercial_commands(self):
+        c=self.case
+        cat=self.post('/product-categories',{'name':'Staging Category'})['id']
+        self.post('/product-categories',{'name':'staging category'},status=409)
+        self.post('/products',{'name':'Scope Product','price':1000,'stock':12,'category':cat},self.rep,status=403)
+        key=uuid4(); body={'name':'Scope Product','price':1000,'stock':12,'category':cat}
+        product=self.post('/products',body,key=key)['id']
+        self.assertEqual(product,self.post('/products',body,key=key)['id'])
+        row=next(x for x in self.get('/products')['products'] if x['id']==product)
+        self.assertEqual((12,12,1),(row['stock'],row['available'],row['revision']))
+        customer=self.post('/customers',{'name':'Catalog Customer','phone':'010 1234 5678','address':'Synthetic','rep':c.rep_id})['id']
+        self.post('/customers/'+customer+'/profile',{'phone':'01012345679','address':'Changed','revision':1},self.accountant)
+        self.post('/customers/'+customer+'/profile',{'phone':'','address':'','revision':1},self.accountant,status=409)
+        self.post('/customers/'+customer+'/profile',{'phone':'','address':'','revision':2},self.rep,status=403)
+        self.assertIn(customer,[x['id'] for x in self.get('/customers',self.rep)])
+        self.assertEqual('01012345679',self.get('/customers/'+customer+'/account')['contact']['phone'])
+        self.post('/products/'+product+'/commercial',{'pack_size':2,'wholesale_price':700,'retail_price':900,'revision':0})
+        self.post('/customers/'+customer+'/commercial',{'price_tier':'wholesale'})
+        self.post('/commercial-policy',{'rep_discount_bps':0,'rep_bonus_bps':0})
+        quote=self.post('/sales-documents/quotations',{'customer':customer,'lines':[{'product':product,'qty':2,'expected_unit_price':700}]})
+        self.assertEqual(1400,quote['total'])
+        self.post('/products/'+product+'/settings',{'category':cat,'price':1200,'active':True,'revision':1})
+        row=next(x for x in self.get('/products')['products'] if x['id']==product)
+        self.assertEqual((1200,700,2),(row['price'],row['commercial']['wholesale_price'],row['revision']))
+        self.post('/products/'+product+'/commercial',{'pack_size':2,'wholesale_price':800,'retail_price':1000,'revision':1})
+        preserved=next(x for x in self.get('')['quote_documents'] if x['id']==quote['id'])
+        self.assertEqual(1400,preserved['total'])
+        self.post('/products/'+product+'/settings',{'category':cat,'price':1200,'active':False,'revision':1},status=409)
+        self.post('/products/'+product+'/settings',{'category':cat,'price':1200,'active':False,'revision':2})
+        self.assertNotIn(product,[x['id'] for x in self.get('')['products']])
+        self.get('/products',self.rep,status=403)
+        self.assertEqual(0,self.get('/stock-reconciliation')['difference_count'])
+        other=c.login('direct')
+        c.request(c.company_a+'/products/'+product+'/settings',other,data={'category':None,'price':1000,'active':True,'revision':3},key=uuid4(),status=404)
+
+    def test_import_preview_policy_replay_and_concurrency(self):
+        from test_customer_workbook import workbook
+        from madar import master_workspace
+        c=self.case
+        config=master_workspace.defaults()
+        config['_settings']=master_workspace.settings_defaults()|{'required_contact':['phone']}
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("INSERT INTO workspace_releases(company,version,config,actor) VALUES (%s,1,%s,%s)",
+                (self.company,json.dumps(config),c.pg.one(db,"SELECT user_id FROM members WHERE company=%s AND role='owner'",self.company)['user_id']))
+        self.post('/customers',{'name':'Missing phone'},status=400)
+        file=workbook([['Address','Phone','Name'],['طنطا','01012345678','XLSX Test'],['محلة','01012345679','XLSX Test 2']])
+        parsed=self.post('/customers/import/workbook',{'file':file,'sheet':0})
+        items=[dict(zip(('address','phone','name'),r['cells'])) for r in parsed['rows']]
+        payload={'items':items,'rep':c.rep_id}
+        self.post('/customers/import/preview',payload,self.rep,status=403)
+        initial=len(self.get('/customers'))
+        self.assertEqual(2,self.post('/customers/import/preview',payload)['valid_count'])
+        self.assertEqual(initial,len(self.get('/customers')))
+        key=uuid4()
+        result=self.post('/customers/import',payload,key=key)
+        self.assertEqual(result,self.post('/customers/import',payload,key=key))
+        self.assertEqual(2,result['count'])
+        self.assertEqual(initial+2,len(self.get('/customers')))
+        self.assertTrue(set(result['customers']).issubset({r['id'] for r in self.get('/customers',self.rep)}))
+        bad={'items':[{'name':'Not committed','phone':'01012345677','address':''},items[0]],'rep':None}
+        self.assertEqual(1,self.post('/customers/import/preview',bad)['valid_count'])
+        self.post('/customers/import',bad,status=409)
+        self.assertEqual(initial+2,len(self.get('/customers')))
+        race={'items':[{'name':'Race','phone':'01012345676','address':''}],'rep':None}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures=[pool.submit(self.post,'/customers/import',race,self.owner,uuid4(),(200,409)) for _ in range(2)]
+            answers=[f.result() for f in futures]
+        self.assertEqual(1,sum('count' in v for v in answers))
+        self.assertEqual(initial+3,len(self.get('/customers')))
+
+    def test_browser_customer_and_product_management(self):
+        from playwright.sync_api import sync_playwright,expect
+        c=self.case
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            crm=page.locator('section').filter(has=page.get_by_role('heading',name='إدارة العملاء',exact=True)).last
+            crm.get_by_text('إضافة عميل',exact=True).click()
+            crm.locator('input[name=name]').fill('Browser customer')
+            crm.locator('input[name=phone]').fill('01012345674')
+            crm.locator('select[name=rep]').first.select_option(c.rep_id)
+            old=crm.element_handle()
+            with page.expect_response(lambda r:r.url.endswith('/customers') and r.request.method=='POST') as response:
+                crm.get_by_role('button',name='حفظ العميل').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            customer=response.value.json()['id']
+            page.wait_for_function('(node)=>!node.isConnected',arg=old)
+            catalog=page.locator('section').filter(has=page.get_by_role('heading',name='إدارة الأصناف والأسعار',exact=True)).last
+            fresh=catalog.locator('section').filter(has=page.get_by_role('heading',name='صنف جديد',exact=True)).last
+            fresh.locator('input[name=name]').fill('Browser SKU')
+            fresh.locator('input[name=price]').fill('25')
+            fresh.locator('input[name=stock]').fill('8')
+            old=catalog.element_handle()
+            with page.expect_response(lambda r:r.url.endswith('/products') and r.request.method=='POST') as response:
+                fresh.get_by_role('button',name='إضافة صنف').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            product=response.value.json()['id']
+            page.wait_for_function('(node)=>!node.isConnected',arg=old)
+            row=catalog.get_by_role('row').filter(has=page.get_by_role('cell',name='Browser SKU',exact=True))
+            row.get_by_text('إعدادات الصنف',exact=True).click()
+            row.locator('input[name=price]').fill('30')
+            with page.expect_response(lambda r:r.url.endswith('/products/'+product+'/settings') and r.request.method=='POST') as response:
+                row.get_by_role('button',name='حفظ',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            directory=page.locator('section').filter(has=page.get_by_role('heading',name='الأواجل وأرصدة العملاء',exact=True)).last
+            with page.expect_response(lambda r:r.url.endswith('/customers/'+customer+'/account')) as response:
+                directory.locator('[data-customer-id="'+customer+'"]').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            self.assertEqual('01012345674',response.value.json()['contact']['phone'])
+            browser.close()

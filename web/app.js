@@ -1075,10 +1075,10 @@ function customerTrackingSites(path, customerId) {
   }},el('summary',{},'مواقع التتبع وفروع العميل'),content);
 }
 
-function customerOverview(path, profile, role, customerId, refresh, can=()=>true, documents=[]) {
+function customerContactControls(profile,role,customerId,refresh,can) {
   const endpoint = '/customers/' + customerId + '/profile';
   const contact = profile.contact;
-  const pricing=role==='owner'?[form([label('نوع تسعير العميل',select('price_tier',[['standard','افتراضي'],['wholesale','جملة'],['retail','تجزئة']],profile.price_tier||'standard'))],'حفظ التسعير',f=>refresh('/customers/'+customerId+'/commercial',f,'تم حفظ نوع التسعير.',true))]:[];
+  const pricing=role==='owner'&&can('customers')?[form([label('نوع تسعير العميل',select('price_tier',[['standard','افتراضي'],['wholesale','جملة'],['retail','تجزئة']],profile.price_tier||'standard'))],'حفظ التسعير',f=>refresh('/customers/'+customerId+'/commercial',f,'تم حفظ نوع التسعير.',true))]:[];
   const details = el('dl',{className:'customer-contact'},
     el('dt',{},'التليفون'),el('dd',{},el('bdi',{},contact.phone || '—')),
     el('dt',{},'العنوان'),el('dd',{},contact.address || '—'));
@@ -1086,6 +1086,11 @@ function customerOverview(path, profile, role, customerId, refresh, can=()=>true
     form([label('رقم التليفون',input('phone','tel',{required:profile.required_contact?.includes('phone')||false,value:contact.phone,maxLength:40,dir:'ltr'})),
       label('العنوان',input('address','text',{required:profile.required_contact?.includes('address')||false,value:contact.address,maxLength:250}))],
     'حفظ', fields => refresh(endpoint,{...fields,revision:contact.revision},'تم حفظ بيانات التواصل.',true)))];
+  return {details,contactForm,pricing};
+}
+
+function customerOverview(path, profile, role, customerId, refresh, can=()=>true, documents=[]) {
+  const {details,contactForm,pricing}=customerContactControls(profile,role,customerId,refresh,can);
   const orders = table(['المرجع','الصنف','الكمية','الإجمالي','الحالة'],profile.orders.map(order => [
     order.status === 'invoiced' ? documentLink(path,'orders',order.id,order.id.slice(0,8)) :
       el('bdi',{title:order.id},order.id.slice(0,8)),
@@ -2701,27 +2706,8 @@ function followupsPanel(path, customers, refresh, customerContext=null) {
   return panel('متابعات العملاء', ...controls, filterForm, result);
 }
 
-function receivablesPanel(path, role, accounts, refresh, members, config, access, direct={}) {
-  const canCollect=access?.write==null||access.write.includes('collections');
-  const required=config?.settings?.required_contact||[];
-  const saved=receivableFilters.get(path)||{status:'all',search:'',rep:'',contact:'all'};
-  const query=input('search','search',{required:false,value:saved.search||'',maxLength:120,placeholder:'الاسم، الهاتف، العنوان أو الكود'});query.setAttribute('aria-label','بحث العملاء');
-  const balance=select('status',[['all','كل الأرصدة'],['due','مستحق عليهم'],['credit','لصالحهم'],['zero','رصيد صفر']],saved.status);
-  const contact=select('contact',[['all','كل البيانات'],['missing','بيانات ناقصة'],['complete','هاتف وعنوان مكتملان']],saved.contact||'all');
-  const activity=select('activity',[['all','كل العملاء'],['inactive','لم يشتروا منذ الفترة'],['recent','اشتروا خلال الفترة'],['never','بدون فاتورة بيع سابقة']],saved.activity||'all');
-  const days=select('days',[['30','30 يومًا'],['60','60 يومًا'],['90','90 يومًا'],['180','180 يومًا']],saved.days||'30');
-  const reps=select('rep',[['','كل المناديب']]);
-  const address=input('address','search',{required:false,value:saved.address||'',maxLength:120,placeholder:'المحافظة / المدينة / المنطقة في العنوان'});
-  const focus=select('focus',[['all','كل الحالات'],['visit','زيارة مستحقة'],['order','طلب مفتوح']],saved.focus||'all');
-  const quickFilters=el('div',{className:'luxe-directory-quickfilters'});
-  const metrics=el('div',{className:'crm-metrics'}), result=el('div',{className:'crm-results'}), footer=el('div',{className:'crm-pagination'});
-  const peek=el('aside',{className:'luxe-customer-peek','aria-label':'معاينة العميل'});const split=el('div',{className:'luxe-directory-split'},result,peek);let peekId=null;
-  const count=el('p',{className:'crm-count'}); count.setAttribute('role','status');
-  let requestNumber=0,timer,page=1,repValue=saved.rep||'';
-  const section=el('section',{className:'crm-directory'+(luxePreview?' luxe-operational-directory':'')});
-  const quick=(title,icon,fn)=>el('button',{type:'button',className:'secondary crm-action',onclick:fn},uiIcon(icon),title);
-  const refreshButton=quick('تحديث','refresh',()=>load(page));
-  const create=role==='owner'?el('details',{className:'crm-create'},el('summary',{},uiIcon('plus'),'إضافة عميل'),form([label('اسم العميل',input('name')),label('رقم الهاتف',input('phone','tel',{required:required.includes('phone'),maxLength:40})),label('العنوان',input('address','text',{required:required.includes('address'),maxLength:250})),label('المندوب',select('rep',[['','بدون تعيين'],...members.filter(m=>m.role==='rep').map(m=>[m.id,m.email])]))],'حفظ العميل',fields=>refresh('/customers',fields,'تم تسجيل العميل.'))):'';
+function customerManagementControls(path,role,refresh,members,required) {
+  const create=role==='owner'?el('details',{className:'crm-create'},el('summary',{},uiIcon('plus'),'إضافة عميل'),form([label('اسم العميل',input('name')),label('رقم الهاتف',input('phone','tel',{required:required.includes('phone'),maxLength:40})),label('العنوان',input('address','text',{required:required.includes('address'),maxLength:250})),label('المندوب',select('rep',[['','بدون تعيين'],...members.filter(m=>m.role==='rep').map(m=>[m.id,m.email])]))],'حفظ العميل',fields=>refresh('/customers',fields,'تم تسجيل العميل.',true))):'';
   const importBox=role==='owner'?(()=>{
     const text=el('textarea',{rows:4,placeholder:'اسم العميل\tالهاتف\tالعنوان',maxLength:8000});
     const file=input('workbook','file',{accept:'.xlsx',required:false});
@@ -2804,6 +2790,30 @@ function receivablesPanel(path, role, accounts, refresh, members, config, access
       el('p',{className:'stock-hint'},'يمكنك لصق 20 صفًا دون رؤوس الأعمدة بترتيب الاسم والهاتف والعنوان.'),
       label('البيانات المنسوخة',text),label('المندوب',rep),el('div',{className:'toolbar'},prepare,submit),msg,preview);
   })():'';
+  return {create,importBox};
+}
+
+function receivablesPanel(path, role, accounts, refresh, members, config, access, direct={}) {
+  const canCollect=access?.write==null||access.write.includes('collections');
+  const required=config?.settings?.required_contact||[];
+  const saved=receivableFilters.get(path)||{status:'all',search:'',rep:'',contact:'all'};
+  const query=input('search','search',{required:false,value:saved.search||'',maxLength:120,placeholder:'الاسم، الهاتف، العنوان أو الكود'});query.setAttribute('aria-label','بحث العملاء');
+  const balance=select('status',[['all','كل الأرصدة'],['due','مستحق عليهم'],['credit','لصالحهم'],['zero','رصيد صفر']],saved.status);
+  const contact=select('contact',[['all','كل البيانات'],['missing','بيانات ناقصة'],['complete','هاتف وعنوان مكتملان']],saved.contact||'all');
+  const activity=select('activity',[['all','كل العملاء'],['inactive','لم يشتروا منذ الفترة'],['recent','اشتروا خلال الفترة'],['never','بدون فاتورة بيع سابقة']],saved.activity||'all');
+  const days=select('days',[['30','30 يومًا'],['60','60 يومًا'],['90','90 يومًا'],['180','180 يومًا']],saved.days||'30');
+  const reps=select('rep',[['','كل المناديب']]);
+  const address=input('address','search',{required:false,value:saved.address||'',maxLength:120,placeholder:'المحافظة / المدينة / المنطقة في العنوان'});
+  const focus=select('focus',[['all','كل الحالات'],['visit','زيارة مستحقة'],['order','طلب مفتوح']],saved.focus||'all');
+  const quickFilters=el('div',{className:'luxe-directory-quickfilters'});
+  const metrics=el('div',{className:'crm-metrics'}), result=el('div',{className:'crm-results'}), footer=el('div',{className:'crm-pagination'});
+  const peek=el('aside',{className:'luxe-customer-peek','aria-label':'معاينة العميل'});const split=el('div',{className:'luxe-directory-split'},result,peek);let peekId=null;
+  const count=el('p',{className:'crm-count'}); count.setAttribute('role','status');
+  let requestNumber=0,timer,page=1,repValue=saved.rep||'';
+  const section=el('section',{className:'crm-directory'+(luxePreview?' luxe-operational-directory':'')});
+  const quick=(title,icon,fn)=>el('button',{type:'button',className:'secondary crm-action',onclick:fn},uiIcon(icon),title);
+  const refreshButton=quick('تحديث','refresh',()=>load(page));
+  const {create,importBox}=customerManagementControls(path,role,refresh,members,required);
   function render(data){
     const summary=data.summary;
     const metric=(title,value,status,detail)=>el('button',{type:'button',className:'crm-metric',onclick:()=>{balance.value=status;if(luxePreview){focus.value='all';activity.value='all';}load(1);}},el('small',{},title),el('strong',{},value),el('small',{},detail));
@@ -4873,6 +4883,39 @@ function stockResponsiveTable(headers, rows, name='') {
   result.querySelectorAll('tbody tr').forEach(tr=>Array.from(tr.cells).forEach((cell,i)=>cell.dataset.label=headers[i]));
   return result;
 }
+function productConfigurationForms(item,unassigned,refresh){
+        const edit = form([
+          label('سعر البيع بالجنيه',amount('price',(item.price/100).toFixed(2))),
+          label('التصنيف',select('category',unassigned,item.category || '')),
+          label('الحالة',select('active',[['yes','نشط'],['no','مؤرشف']],item.active ? 'yes' : 'no'))
+        ],'حفظ', fields => refresh('/products/'+item.id+'/settings',
+          {price:cents(fields.price),category:fields.category || null,active:fields.active === 'yes',revision:item.revision},
+          'تم حفظ إعدادات الصنف.',true));
+        const optionalPrice=v=>v===''?null:cents(v);
+        const commercialEdit=form([label('قطع في الكرتونة',input('pack_size','number',{min:1,max:10000,step:1,value:String(item.pack_size||1)})),label('سعر الجملة للقطعة',amount('wholesale_price',item.wholesale_price==null?'':String(item.wholesale_price/100))),label('سعر التجزئة للقطعة',amount('retail_price',item.retail_price==null?'':String(item.retail_price/100)))],'حفظ إعدادات البيع',fields=>refresh('/products/'+item.id+'/commercial',{pack_size:Number(fields.pack_size),wholesale_price:optionalPrice(fields.wholesale_price),retail_price:optionalPrice(fields.retail_price),revision:item.commercial_revision},'تم حفظ إعدادات البيع.',true));
+        for(const i of commercialEdit.querySelectorAll('input[name$="_price"]'))i.required=false;
+    return [edit,commercialEdit];
+  }
+
+function productManagementControls(data,unassigned,refresh,editable){
+  const actions = [];
+  if (editable) {
+    const pol=data.commercial_policy||{rep_discount_bps:0,rep_bonus_bps:0};
+    actions.push(el('details',{},el('summary',{},'سياسة خصم وبونص المناديب'),form([label('أقصى خصم %',input('rep_discount','number',{min:0,max:100,step:0.01,value:String(pol.rep_discount_bps/100)})),label('أقصى بونص % من القطع المدفوعة',input('rep_bonus','number',{min:0,max:100,step:0.01,value:String(pol.rep_bonus_bps/100)}))],'حفظ السياسة',f=>refresh('/commercial-policy',{rep_discount_bps:Math.round(Number(f.rep_discount)*100),rep_bonus_bps:Math.round(Number(f.rep_bonus)*100)},'تم حفظ السياسة.',true))));
+    const newCategory = form([label('اسم التصنيف',input('name','text',{maxLength:100}))],
+      'إضافة تصنيف',fields => refresh('/product-categories',fields,'تم إضافة تصنيف الصنف.',true));
+    const newProduct = form([
+      label('الاسم',input('name')),
+      label('السعر بالجنيه',amount('price')),
+      label('الكمية الافتتاحية',input('stock','number',{min:1,step:1,max:1000000000})),
+      label('التصنيف',select('category',unassigned))
+    ],'إضافة صنف',fields => refresh('/products',
+      {...fields,category:fields.category || null,price:cents(fields.price),stock:Number(fields.stock)},'تم تسجيل الصنف.',true));
+    actions.push(el('div',{className:'grid'},panel('صنف جديد',newProduct),panel('تصنيف جديد',newCategory)));
+  }
+  return actions;
+}
+
 function inventoryPanel(path, data, refresh) {
   const owner = data.role === 'owner';
   const options = data.product_categories.map(item => [item.id,item.name]);
@@ -4892,19 +4935,7 @@ function inventoryPanel(path, data, refresh) {
 
   const canWrite=luxeActionAllowed(data.access_config,'inventory');
   const entity=luxePreview?luxeEntityWorkspace(path,'product','box'):null;
-  function productForms(item){
-        const edit = form([
-          label('سعر البيع بالجنيه',amount('price',(item.price/100).toFixed(2))),
-          label('التصنيف',select('category',unassigned,item.category || '')),
-          label('الحالة',select('active',[['yes','نشط'],['no','مؤرشف']],item.active ? 'yes' : 'no'))
-        ],'حفظ', fields => refresh('/products/'+item.id+'/settings',
-          {price:cents(fields.price),category:fields.category || null,active:fields.active === 'yes',revision:item.revision},
-          'تم حفظ إعدادات الصنف.',true));
-        const optionalPrice=v=>v===''?null:cents(v);
-        const commercialEdit=form([label('قطع في الكرتونة',input('pack_size','number',{min:1,max:10000,step:1,value:String(item.pack_size||1)})),label('سعر الجملة للقطعة',amount('wholesale_price',item.wholesale_price==null?'':String(item.wholesale_price/100))),label('سعر التجزئة للقطعة',amount('retail_price',item.retail_price==null?'':String(item.retail_price/100)))],'حفظ إعدادات البيع',fields=>refresh('/products/'+item.id+'/commercial',{pack_size:Number(fields.pack_size),wholesale_price:optionalPrice(fields.wholesale_price),retail_price:optionalPrice(fields.retail_price),revision:item.commercial_revision},'تم حفظ إعدادات البيع.',true));
-        for(const i of commercialEdit.querySelectorAll('input[name$="_price"]'))i.required=false;
-    return [edit,commercialEdit];
-  }
+  const productForms=item=>productConfigurationForms(item,unassigned,refresh);
   function productLocations(item,area){
     const custody=data.stock_custody, positions=new Map(custody.positions.filter(x=>x.product===item.id).map(x=>[x.rep,x])), transit=new Map(custody.transit.filter(x=>x.product===item.id).map(x=>[x.rep,x.qty]));
     const locations=[['main','المخزن الرئيسي'],...custody.reps.map(r=>[r.id,r.email])];
@@ -4955,21 +4986,7 @@ function inventoryPanel(path, data, refresh) {
   render();
   const prev=entity?.previous();if(prev&&companyPages.get(path)==='inventory')queueMicrotask(()=>{if(entity.dialog.isConnected){const item=data.products.find(x=>x.id===prev.id);if(item)openProduct(item,prev.view);else entity.forget();}});
 
-  const actions = [];
-  if (owner && (!luxePreview||canWrite)) {
-    const pol=data.commercial_policy||{rep_discount_bps:0,rep_bonus_bps:0};
-    actions.push(el('details',{},el('summary',{},'سياسة خصم وبونص المناديب'),form([label('أقصى خصم %',input('rep_discount','number',{min:0,max:100,step:0.01,value:String(pol.rep_discount_bps/100)})),label('أقصى بونص % من القطع المدفوعة',input('rep_bonus','number',{min:0,max:100,step:0.01,value:String(pol.rep_bonus_bps/100)}))],'حفظ السياسة',f=>refresh('/commercial-policy',{rep_discount_bps:Math.round(Number(f.rep_discount)*100),rep_bonus_bps:Math.round(Number(f.rep_bonus)*100)},'تم حفظ السياسة.',true))));
-    const newCategory = form([label('اسم التصنيف',input('name','text',{maxLength:100}))],
-      'إضافة تصنيف',fields => refresh('/product-categories',fields,'تم إضافة تصنيف الصنف.',true));
-    const newProduct = form([
-      label('الاسم',input('name')),
-      label('السعر بالجنيه',amount('price')),
-      label('الكمية الافتتاحية',input('stock','number',{min:1,step:1,max:1000000000})),
-      label('التصنيف',select('category',unassigned))
-    ],'إضافة صنف',fields => refresh('/products',
-      {...fields,category:fields.category || null,price:cents(fields.price),stock:Number(fields.stock)},'تم تسجيل الصنف.'));
-    actions.push(el('div',{className:'grid'},panel('صنف جديد',newProduct),panel('تصنيف جديد',newCategory)));
-  }
+  const actions=productManagementControls(data,unassigned,refresh,owner&&(!luxePreview||canWrite));
   const workspace=panel('دليل الأصناف والمخزون',el('p',{className:'stock-hint'},'إجمالي الشركة يشمل الكميات في الطريق؛ التالف هنا مجموع القطع غير الصالحة من المرتجعات المستلمة وليس رصيد مخزن تالف مستقل.'),...(actions.length?[el('details',{className:'stock-action-box'},el('summary',{},'إدارة الأصناف والتصنيفات وسياسات البيع'),actions)]:[]),filters,ledger.section,counts.section,results,entity?.dialog||'');
   workspace.openProduct=id=>{const item=data.products.find(p=>p.id===id);if(entity&&item)openProduct(item);};
   workspace.setAvailability=k=>{query.value=category.value=show.value='';availability.value=k;render();};
@@ -5932,6 +5949,26 @@ function postgresStagingReceivables(path,openAccount) {
   return panel('الأواجل وأرصدة العملاء',form([label('البحث',search),label('الرصيد',state)],'عرض الأرصدة',()=>load()),summary,notice,results,pager);
 }
 
+function postgresStagingCatalog(path,data,refresh){
+  const content=el('div'),notice=el('p',{className:'stock-hint',role:'status'});
+  const editable=data.role==='owner'&&luxeActionAllowed(data.access_config,'inventory');
+  queueMicrotask(async()=>{
+    try{
+      const r=await api(path+'/products');if(!content.isConnected)return;
+      const options=[['','بدون تصنيف'],...r.categories.map(x=>[x.id,x.name])], names=new Map(options);
+      const rows=r.products.map(x=>{
+        const item={...x,pack_size:x.commercial.pack_size,wholesale_price:x.commercial.wholesale_price,retail_price:x.commercial.retail_price,commercial_revision:x.commercial.revision};
+        const actions=editable?productConfigurationForms(item,options,refresh):[];
+        return [x.name,names.get(x.category||''),formatPiastres(x.price),String(x.stock),String(x.available),x.active?'نشط':'مؤرشف',
+          ...(editable?[el('details',{},el('summary',{},'إعدادات الصنف'),...actions)]:[])];
+      });
+      content.replaceChildren(...productManagementControls(r,options,refresh,editable),
+        stockResponsiveTable(['الصنف','التصنيف','السعر','المخزون','المتاح','الحالة',...(editable?['الإجراء']:[])],rows,'دليل الأصناف'));
+    }catch(error){if(content.isConnected)notice.textContent=errorMessage(error);}
+  });
+  return panel('إدارة الأصناف والأسعار',notice,content);
+}
+
 function postgresStagingCompany(path, data, refresh, version) {
   document.body.dataset.workspace = 'company';
   const canSales = luxeActionAllowed(data.access_config, 'sales');
@@ -5975,20 +6012,20 @@ function postgresStagingCompany(path, data, refresh, version) {
     const endpoint = path+'/customers/'+id;
     const {account,contact,orders} = await api(endpoint+'/account');
     if (ticket !== request || version !== viewVersion || customer.value !== id) return;
-    const customerDetails = el('dl',{className:'customer-contact'},
-      el('dt',{},'الهاتف'),el('dd',{},el('bdi',{},contact.phone || '—')),
-      el('dt',{},'العنوان'),el('dd',{},contact.address || '—'));
+    const controls=customerContactControls({contact,required_contact:data.required_contact,price_tier:data.customers.find(c=>c.id===id)?.price_tier},data.role,id,refresh,k=>luxeActionAllowed(data.access_config,k));
     const recentOrders = table(['الصنف','الكمية','الإجمالي','الحالة'], orders.map(order => [
       order.product,String(order.qty),money.format(order.total/100),
       labels[order.stage || order.status] || order.stage || order.status
     ]));
-    report.replaceChildren(el('h3',{},account.customer.name),customerDetails,
+    report.replaceChildren(el('h3',{},account.customer.name),controls.details,...controls.contactForm,...controls.pricing,
       el('details',{},el('summary',{},'آخر طلبات العميل'),recentOrders),customerStatementPanel(endpoint,account),
       ...(canCollect && data.role !== 'rep' && account.balance < 0 ? [customerCashRefundForm(id,refresh)] : []));
     status();
   });
   customer.onchange = () => { request++; report.replaceChildren(); };
   const wallets=data.role!=='rep'?financialWalletsPanel(path,data,refresh):null;
+  const crm=data.role==='owner'&&luxeActionAllowed(data.access_config,'customers')?
+    customerManagementControls(path,data.role,refresh,data.return_locations.map(r=>({...r,role:'rep'})),data.required_contact||[]):null;
   workspace.replaceChildren(
     el('h1',{},data.branding.public_name),
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
@@ -6017,6 +6054,8 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
+    ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
+    ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),
     postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
   );

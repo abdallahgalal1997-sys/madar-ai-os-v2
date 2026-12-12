@@ -13,6 +13,10 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'workspace_releases': ('company','version','config'),
+    'customer_contacts': ('company','customer','phone','address','revision'),
+    'product_categories': ('company','id','name'),
+    'inventory_openings': ('company','product','quantity'),
     'operating_accounts': ('code','standard_name','category','normal_side','display_order'),
     'company_account_names': ('company','account','display_name','revision'),
     'cash_handovers': ('company','id','rep','amount','status','reviewed_by'),
@@ -43,7 +47,7 @@ READ = {
     'customers': ('name',),
     'flows': ('company','version','approval','fulfillment'),
     'products': ('company','id','name','price','stock','reserved'),
-    'product_settings': ('company','product','active'),
+    'product_settings': ('company','product','category','active','revision'),
     'product_reference_costs': ('company','product','unit_cost','revision'),
     'commercial_customers': ('company','customer','price_tier'),
     'commercial_policies': ('company','rep_discount_bps','rep_bonus_bps'),
@@ -72,6 +76,15 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'customers': ('company','id','name','rep'),
+    'customer_contacts': ('company','customer','phone','address','revision'),
+    'products': ('company','id','name','price','stock','reserved'),
+    'inventory_openings': ('company','product','quantity'),
+    'product_categories': ('company','id','name'),
+    'product_settings': ('company','product','category','active','revision'),
+    'commercial_products': ('company','product','pack_size','wholesale_price','retail_price','revision'),
+    'commercial_customers': ('company','customer','price_tier'),
+    'commercial_policies': ('company','rep_discount_bps','rep_bonus_bps'),
     'company_account_names': ('company','account','display_name','revision'),
     'cash_handovers': ('company','id','rep','amount','status','created','source_sequence'),
     'expenses': ('company','id','category','actor','source','amount','note','status','created','reviewed_by','reviewed_at','source_sequence'),
@@ -119,6 +132,11 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'customer_contacts': ('phone','address','revision'),
+    'product_settings': ('category','active','revision'),
+    'commercial_products': ('pack_size','wholesale_price','retail_price','revision'),
+    'commercial_customers': ('price_tier',),
+    'commercial_policies': ('rep_discount_bps','rep_bonus_bps'),
     'company_account_names': ('display_name','revision'),
     'cash_handovers': ('status','reviewed_by','reviewed_at'),
     'expenses': ('status','reviewed_by','reviewed_at'),
@@ -132,12 +150,12 @@ UPDATE = {
     'stock_custody': ('stock','reserved'),
     'sales_returns': ('status','sellable_qty','stock_rep','received_at'),
     'quotations': ('status','order_id'),
-    'products': ('stock','reserved'),
+    'products': ('price','stock','reserved'),
     'orders': ('status','stage'),
     'sales_documents': ('receipt_id',),
 }
 ADDED_SCOPE = ('commercial_customers','commercial_policies','commercial_products',
-               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations')
+               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts')
 
 FUNCTIONS = """
     CREATE OR REPLACE FUNCTION {schema}.lock_staff_sale(company_id text)
@@ -326,6 +344,17 @@ SALE_EVENTS = {
                 OR (action='stock_dispatch.incident_'||i.status AND i.status<>'pending' AND i.reviewer=audit.actor))))
         OR (action='stock_transfer.settings_changed' AND subject=audit.company AND EXISTS (
             SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner'))
+        OR (action IN ('customer.created','customer.contact_changed','customer.batch_imported','commercial.customer',
+            'product.created','product_category.created','product.settings_changed','commercial.product','commercial.policy')
+            AND EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor
+                AND (m.role='owner' OR (m.role='accountant' AND action='customer.contact_changed')))
+            AND ((action IN ('customer.created','customer.contact_changed','commercial.customer') AND EXISTS (
+                    SELECT 1 FROM {schema}.customers c WHERE c.company=audit.company AND c.id=audit.subject))
+                OR (action IN ('customer.batch_imported','commercial.policy') AND subject=audit.company)
+                OR (action IN ('product.created','product.settings_changed','commercial.product') AND EXISTS (
+                    SELECT 1 FROM {schema}.products p WHERE p.company=audit.company AND p.id=audit.subject))
+                OR (action='product_category.created' AND EXISTS (
+                    SELECT 1 FROM {schema}.product_categories c WHERE c.company=audit.company AND c.id=audit.subject))))
         OR (action='product.reference_cost_changed' AND EXISTS (
             SELECT 1 FROM {schema}.members m JOIN {schema}.product_reference_costs p ON p.company=m.company
             WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner' AND p.product=audit.subject))
@@ -431,6 +460,31 @@ SALE_EVENTS = {
                   AND r.customer=outbox.payload::jsonb->>'customer' AND r.amount=(outbox.payload::jsonb->>'amount')::bigint))
             OR (a.action='cash_count.reviewed' AND EXISTS (SELECT 1 FROM {schema}.cash_count_reviews r
                 WHERE r.company=a.company AND r.count_id=a.subject AND r.decision=outbox.payload::jsonb->>'decision'))
+            OR (a.action='customer.batch_imported' AND a.subject=a.company
+                AND jsonb_typeof(outbox.payload::jsonb->'customers')='array'
+                AND jsonb_array_length(outbox.payload::jsonb->'customers') BETWEEN 1 AND 100
+                AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements_text(outbox.payload::jsonb->'customers') ids(id)
+                    WHERE NOT EXISTS (SELECT 1 FROM {schema}.customers c WHERE c.company=a.company AND c.id=ids.id
+                      AND c.rep IS NOT DISTINCT FROM outbox.payload::jsonb->>'rep')))
+            OR (a.action='product.settings_changed' AND EXISTS (
+                SELECT 1 FROM {schema}.products p JOIN {schema}.product_settings s ON s.company=p.company AND s.product=p.id
+                WHERE p.company=a.company AND p.id=a.subject AND p.price=(outbox.payload::jsonb->'after'->>'price')::bigint
+                    AND s.revision=(outbox.payload::jsonb->'after'->>'revision')::bigint
+                    AND s.category IS NOT DISTINCT FROM outbox.payload::jsonb->'after'->>'category'
+                    AND (s.active=1)=(outbox.payload::jsonb->'after'->>'active')::boolean))
+            OR (a.action='commercial.product' AND EXISTS (
+                SELECT 1 FROM {schema}.commercial_products p WHERE p.company=a.company AND p.product=a.subject
+                    AND p.revision=(outbox.payload::jsonb->>'revision')::bigint+1
+                    AND p.pack_size=(outbox.payload::jsonb->>'pack_size')::integer
+                    AND p.wholesale_price IS NOT DISTINCT FROM (outbox.payload::jsonb->>'wholesale_price')::bigint
+                    AND p.retail_price IS NOT DISTINCT FROM (outbox.payload::jsonb->>'retail_price')::bigint))
+            OR (a.action='commercial.customer' AND EXISTS (
+                SELECT 1 FROM {schema}.commercial_customers p WHERE p.company=a.company AND p.customer=a.subject
+                    AND p.price_tier=outbox.payload::jsonb->>'price_tier'))
+            OR (a.action='commercial.policy' AND a.subject=a.company AND EXISTS (
+                SELECT 1 FROM {schema}.commercial_policies p WHERE p.company=a.company
+                    AND p.rep_discount_bps=(outbox.payload::jsonb->>'rep_discount_bps')::integer
+                    AND p.rep_bonus_bps=(outbox.payload::jsonb->>'rep_bonus_bps')::integer))
             OR (a.action='ledger.account_renamed' AND EXISTS (
                 SELECT 1 FROM {schema}.company_account_names n JOIN {schema}.operating_accounts o ON o.code=n.account
                 WHERE n.company=a.company AND n.account=a.subject AND n.account=outbox.payload::jsonb->>'account'
@@ -466,6 +520,13 @@ RETURN_CHECKS = {
     'customer_refunds': """EXISTS (
         SELECT 1 FROM {schema}.members m WHERE m.company=customer_refunds.company
           AND m.user_id=customer_refunds.actor AND m.role IN ('owner','accountant'))""",
+}
+
+CATALOG_CHECKS = {
+    'customers': "rep IS NULL OR EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=customers.company AND m.user_id=customers.rep AND m.role='rep')",
+    'products': "reserved=0",
+    'inventory_openings': """EXISTS (SELECT 1 FROM {schema}.products p WHERE p.company=inventory_openings.company AND p.id=inventory_openings.product
+        AND p.stock=inventory_openings.quantity AND p.reserved=0)""",
 }
 
 FINANCE_CHECKS = {
@@ -609,7 +670,7 @@ def _extend(db, schema, login, oid):
                   AND m.user_id=orders.stock_rep AND m.role='rep')))
     """).format(sql.Identifier('staff_order_insert_'+str(oid)),sql.Identifier(schema,'orders'),
                 login,schema=namespace))
-    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS|PROCUREMENT_CHECKS|FINANCE_CHECKS).items():
+    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS|PROCUREMENT_CHECKS|FINANCE_CHECKS|CATALOG_CHECKS).items():
         db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK ({})').format(
             sql.Identifier('staff_return_insert_'+str(oid)),sql.Identifier(schema,relation),login,
             sql.SQL(rule).format(schema=namespace)))
@@ -727,6 +788,11 @@ class SalesWriter:
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def catalog(self,company,actor,key,route,data):
+        from madar import postgres_catalog
+        with self.locked_company(company) as db:
+            return postgres_catalog.command(db,company,actor,key,route,data)
 
     def finance(self,company,actor,key,route,data):
         from madar import postgres_finance

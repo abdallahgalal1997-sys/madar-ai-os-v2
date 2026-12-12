@@ -1,50 +1,53 @@
 """Commercial settings and server-side integer-cent calculation shared across storage backends."""
-from madar import core
+from madar import core, procurement_storage as st
 
 TIERS=('standard','wholesale','retail')
 
-def policy(db,company):
-    row=core.one(db,'SELECT rep_discount_bps,rep_bonus_bps FROM commercial_policies WHERE company=?',company)
+def policy(db,company,*,postgres=False):
+    row=st.one(db,'SELECT rep_discount_bps,rep_bonus_bps FROM commercial_policies WHERE company=?',(company,),postgres=postgres)
     return dict(row) if row else {'rep_discount_bps':0,'rep_bonus_bps':0}
 
-def configure(db,company,user,role,data):
+def configure(db,company,user,role,data,*,postgres=False):
     core.require_role(role,'owner')
     if set(data)!={'rep_discount_bps','rep_bonus_bps'} or any(type(v) is not int or not 0<=v<=10000 for v in data.values()):
         raise core.Problem(400,'invalid_commercial_policy')
-    db.execute('INSERT INTO commercial_policies VALUES (?,?,?) ON CONFLICT(company) DO UPDATE SET rep_discount_bps=excluded.rep_discount_bps,rep_bonus_bps=excluded.rep_bonus_bps',(company,data['rep_discount_bps'],data['rep_bonus_bps']))
-    core.audit(db,company,user['id'],'commercial.policy',company,data)
-    return policy(db,company)
+    st.execute(db,'INSERT INTO commercial_policies VALUES (?,?,?) ON CONFLICT(company) DO UPDATE SET rep_discount_bps=excluded.rep_discount_bps,rep_bonus_bps=excluded.rep_bonus_bps',(company,data['rep_discount_bps'],data['rep_bonus_bps']),postgres=postgres)
+    st.audit(db,company,user,'commercial.policy',company,data,postgres=postgres)
+    return policy(db,company,postgres=postgres)
 
 DEFAULT_PRODUCT_SETTINGS = {'pack_size':1,'wholesale_price':None,'retail_price':None,'revision':0}
 
 
-def product_settings(db,company,product):
-    row=core.one(db,'SELECT pack_size,wholesale_price,retail_price,revision FROM commercial_products WHERE company=? AND product=?',company,product)
+def product_settings(db,company,product,*,postgres=False):
+    row=st.one(db,'SELECT pack_size,wholesale_price,retail_price,revision FROM commercial_products WHERE company=? AND product=?',(company,product),postgres=postgres)
     return dict(row) if row else DEFAULT_PRODUCT_SETTINGS.copy()
 
-def configure_product(db,company,user,role,product,data):
+def configure_product(db,company,user,role,product,data,*,postgres=False):
     core.require_role(role,'owner')
-    if not core.one(db,'SELECT id FROM products WHERE company=? AND id=?',company,product): raise core.Problem(404,'product_not_found')
+    if not st.one(db,'SELECT id FROM products WHERE company=? AND id=?',(company,product),postgres=postgres): raise core.Problem(404,'product_not_found')
     if set(data)!={'pack_size','wholesale_price','retail_price','revision'} or type(data['revision']) is not int: raise core.Problem(400,'invalid_commercial_product')
     pack=core.integer(data,'pack_size',10000)
     for k in ('wholesale_price','retail_price'):
         if data[k] is not None: core.integer(data,k)
-    current=product_settings(db,company,product)
+    current=product_settings(db,company,product,postgres=postgres)
     if data['revision']!=current['revision']: raise core.Problem(409,'product_changed')
-    db.execute('INSERT INTO commercial_products VALUES (?,?,?,?,?,?) ON CONFLICT(company,product) DO UPDATE SET pack_size=excluded.pack_size,wholesale_price=excluded.wholesale_price,retail_price=excluded.retail_price,revision=excluded.revision',(company,product,pack,data['wholesale_price'],data['retail_price'],current['revision']+1))
-    core.audit(db,company,user['id'],'commercial.product',product,data)
-    return product_settings(db,company,product)
+    st.execute(db,'INSERT INTO commercial_products VALUES (?,?,?,?,?,?) ON CONFLICT(company,product) DO UPDATE SET pack_size=excluded.pack_size,wholesale_price=excluded.wholesale_price,retail_price=excluded.retail_price,revision=excluded.revision',(company,product,pack,data['wholesale_price'],data['retail_price'],current['revision']+1),postgres=postgres)
+    st.audit(db,company,user,'commercial.product',product,data,postgres=postgres)
+    return product_settings(db,company,product,postgres=postgres)
 
-def tier(db,company,customer):
-    row=core.one(db,'SELECT price_tier FROM commercial_customers WHERE company=? AND customer=?',company,customer)
+def tier(db,company,customer,*,postgres=False):
+    row=st.one(db,'SELECT price_tier FROM commercial_customers WHERE company=? AND customer=?',(company,customer),postgres=postgres)
     return row['price_tier'] if row else 'standard'
 
-def configure_customer(db,company,user,role,customer,data):
+def configure_customer(db,company,user,role,customer,data,*,postgres=False):
     core.require_role(role,'owner')
-    core.permitted_customer(db,company,user,role,customer)
+    if postgres:
+        if not st.one(db,"SELECT id FROM customers WHERE company=? AND id=?",(company,customer),postgres=True):
+            raise core.Problem(404,"customer_not_found")
+    else: core.permitted_customer(db,company,user,role,customer)
     if set(data)!={'price_tier'} or data['price_tier'] not in TIERS: raise core.Problem(400,'invalid_price_tier')
-    db.execute('INSERT INTO commercial_customers VALUES (?,?,?) ON CONFLICT(company,customer) DO UPDATE SET price_tier=excluded.price_tier',(company,customer,data['price_tier']))
-    core.audit(db,company,user['id'],'commercial.customer',customer,data)
+    st.execute(db,'INSERT INTO commercial_customers VALUES (?,?,?) ON CONFLICT(company,customer) DO UPDATE SET price_tier=excluded.price_tier',(company,customer,data['price_tier']),postgres=postgres)
+    st.audit(db,company,user,'commercial.customer',customer,data,postgres=postgres)
     return data
 
 def resolve_price(db,company,customer,product):

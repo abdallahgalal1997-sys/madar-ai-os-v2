@@ -15,12 +15,12 @@ def settings_defaults():
     return {'required_contact':[], 'invoice_title':'', 'quote_title':'', 'statement_title':''}
 
 
-def settings(db,company):
-    return active(db,company)['config'].get('_settings',settings_defaults())
+def settings(db,company,*,postgres=False):
+    return active(db,company,postgres=postgres)['config'].get('_settings',settings_defaults())
 
 
-def contact_policy(db,company,phone,address):
-    required=settings(db,company)['required_contact']
+def contact_policy(db,company,phone,address,*,postgres=False):
+    required=settings(db,company,postgres=postgres)['required_contact']
     if ('phone' in required and not phone) or ('address' in required and not address.strip()):
         raise core.Problem(400,'required_customer_contact')
 
@@ -57,10 +57,12 @@ def validate(config):
             if not isinstance(mobile,list) or not 1<=len(mobile)<=4 or not all(isinstance(k,str) and k in order for k in mobile) or len(set(mobile))!=len(mobile): raise core.Problem(400,'invalid_workspace_config')
     return config
 
-def active(db, company):
-    if not core.one(db,'SELECT id FROM companies WHERE id=?',company):
+def active(db, company, *, postgres=False):
+    from madar import procurement_storage as st
+    # PostgreSQL callers have already checked company membership and use tenant-scoped grants.
+    if not postgres and not core.one(db,'SELECT id FROM companies WHERE id=?',company):
         raise core.Problem(404,'company_not_found')
-    row=core.one(db,'SELECT version,config FROM workspace_releases WHERE company=? ORDER BY version DESC LIMIT 1',company)
+    row=st.one(db,'SELECT version,config FROM workspace_releases WHERE company=? ORDER BY version DESC LIMIT 1',(company,),postgres=postgres)
     return {'version':row['version'],'config':json.loads(row['config'])} if row else {'version':0,'config':defaults()}
 
 def for_role(db,company,role):

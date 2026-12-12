@@ -217,28 +217,30 @@ def add_member(db, company, user, data):
     return {'id':member}
 
 
-def add_customer(db, company, user, data):
+def add_customer(db, company, user, data, *, postgres=False):
+    from madar import procurement_storage as st
     rep = data.get('rep') or None
-    if rep is not None and (not isinstance(rep, str) or not one(db, '''
+    if rep is not None and (not isinstance(rep, str) or not st.one(db, '''
         SELECT user_id FROM members WHERE company=? AND user_id=? AND role='rep'
-    ''', company, rep)):
+    ''', (company, rep),postgres=postgres)):
         raise Problem(400, 'invalid_rep')
     from madar import customer_profiles, master_workspace
     phone=customer_profiles.normalize_phone(data.get('phone',''))
     address=data.get('address','')
     if not isinstance(address,str) or len(address.strip())>250: raise Problem(400,'invalid_address')
     address=address.strip()
-    master_workspace.contact_policy(db,company,phone,address)
+    master_workspace.contact_policy(db,company,phone,address,postgres=postgres)
     customer = identifier()
-    db.execute('INSERT INTO customers VALUES (?,?,?,?)', (company, customer, field(data, 'name'), rep))
-    if phone or address: db.execute('INSERT INTO customer_contacts VALUES (?,?,?,?,1)',(company,customer,phone,address))
-    audit(db, company, user['id'], 'customer.created', customer)
+    st.execute(db,'INSERT INTO customers(company,id,name,rep) VALUES (?,?,?,?)', (company,customer,field(data,'name'),rep),postgres=postgres)
+    if phone or address: st.execute(db,'INSERT INTO customer_contacts(company,customer,phone,address,revision) VALUES (?,?,?,?,1)',(company,customer,phone,address),postgres=postgres)
+    st.audit(db,company,user,'customer.created',customer,postgres=postgres)
     return {'id':customer}
 
 
-def product_category(db, company, category):
-    if category is not None and (not isinstance(category,str) or not one(
-            db,'SELECT id FROM product_categories WHERE company=? AND id=?',company,category)):
+def product_category(db, company, category, *, postgres=False):
+    from madar import procurement_storage as st
+    if category is not None and (not isinstance(category,str) or not st.one(
+            db,'SELECT id FROM product_categories WHERE company=? AND id=?',(company,category),postgres=postgres)):
         raise Problem(404,'product_category_not_found')
     return category
 
@@ -254,16 +256,18 @@ def sale_product(db, company, product):
     return row
 
 
-def add_product(db, company, user, data):
-    category = product_category(db,company,data.get('category'))
+def add_product(db, company, user, data, *, postgres=False):
+    from madar import procurement_storage as st
+    category = product_category(db,company,data.get('category'),postgres=postgres)
     product = identifier()
     stock = integer(data, 'stock')
-    db.execute('INSERT INTO products(company,id,name,price,stock) VALUES (?,?,?,?,?)',
-               (company, product, field(data, 'name'), integer(data, 'price'), stock))
-    db.execute('INSERT INTO inventory_openings VALUES (?,?,?)', (company, product, stock))
+    statement=('INSERT INTO products(company,id,name,price,stock,reserved) VALUES (?,?,?,?,?,0)' if postgres else
+               'INSERT INTO products(company,id,name,price,stock) VALUES (?,?,?,?,?)')
+    st.execute(db,statement,(company,product,field(data,'name'),integer(data,'price'),stock),postgres=postgres)
+    st.execute(db,'INSERT INTO inventory_openings(company,product,quantity) VALUES (?,?,?)',(company,product,stock),postgres=postgres)
     if category is not None:
-        db.execute('INSERT INTO product_settings VALUES (?,?,?,1,1)',(company,product,category))
-    audit(db, company, user['id'], 'product.created', product)
+        st.execute(db,'INSERT INTO product_settings(company,product,category,active,revision) VALUES (?,?,?,1,1)',(company,product,category),postgres=postgres)
+    st.audit(db,company,user,'product.created',product,postgres=postgres)
     return {'id':product}
 
 

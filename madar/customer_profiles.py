@@ -1,7 +1,7 @@
 import re
 import unicodedata
 
-from madar import core, followups, quotations, commercial, master_workspace
+from madar import core, followups, quotations, commercial, master_workspace, procurement_storage as st
 
 FEED_LIMIT = 5
 
@@ -45,7 +45,7 @@ def normalize_phone(value):
     return normalized
 
 
-def update_contact(db, company, user, customer, data):
+def update_contact(db, company, user, customer, data, *, postgres=False):
     if set(data) != {'phone','address','revision'}:
         raise core.Problem(400, 'invalid_contact_fields')
     phone = normalize_phone(data['phone'])
@@ -55,31 +55,30 @@ def update_contact(db, company, user, customer, data):
         raise core.Problem(400, 'invalid_address')
     if type(revision) is not int or revision < 0:
         raise core.Problem(400, 'invalid_contact_fields')
-    current = core.one(db, 'SELECT phone,address,revision FROM customer_contacts WHERE company=? AND customer=?',
-                       company, customer)
+    current = st.one(db,'SELECT phone,address,revision FROM customer_contacts WHERE company=? AND customer=?',(company,customer),postgres=postgres)
     if revision != (current['revision'] if current else 0):
         raise core.Problem(409, 'contact_changed')
     address = address.strip()
-    master_workspace.contact_policy(db,company,phone,address)
+    master_workspace.contact_policy(db,company,phone,address,postgres=postgres)
     if current and (phone, address) == (current['phone'], current['address']):
         return {'revision':revision}
     revision += 1
-    db.execute("""INSERT INTO customer_contacts VALUES (?,?,?,?,?) ON CONFLICT(company,customer)
+    st.execute(db,"""INSERT INTO customer_contacts(company,customer,phone,address,revision) VALUES (?,?,?,?,?) ON CONFLICT(company,customer)
                   DO UPDATE SET phone=excluded.phone,address=excluded.address,revision=excluded.revision""",
-               (company, customer, phone, address, revision))
-    core.audit(db, company, user['id'], 'customer.contact_changed', customer)
+               (company,customer,phone,address,revision),postgres=postgres)
+    st.audit(db,company,user,'customer.contact_changed',customer,postgres=postgres)
     return {'revision':revision}
 
 
-def validate_import(db, company, role, data):
+def validate_import(db, company, role, data, *, postgres=False):
     """Shared preview/commit validation; no writes and no cross-tenant lookups."""
     core.require_role(role, 'owner')
     if set(data) != {'items', 'rep'} or not isinstance(data['items'], list) or not 1 <= len(data['items']) <= 100:
         raise core.Problem(400, 'invalid_customer_import')
     rep = data['rep']
-    if rep is not None and (not isinstance(rep, str) or not core.one(db, "SELECT 1 FROM members WHERE company=? AND user_id=? AND role='rep'", company, rep)):
+    if rep is not None and (not isinstance(rep, str) or not st.one(db, "SELECT 1 AS present FROM members WHERE company=? AND user_id=? AND role='rep'",(company,rep),postgres=postgres)):
         raise core.Problem(400, 'invalid_rep')
-    existing = core.rows(db, "SELECT c.name,COALESCE(d.phone,'') AS phone FROM customers c LEFT JOIN customer_contacts d ON d.company=c.company AND d.customer=c.id WHERE c.company=?", company)
+    existing = st.rows(db, "SELECT c.name,COALESCE(d.phone,'') AS phone FROM customers c LEFT JOIN customer_contacts d ON d.company=c.company AND d.customer=c.id WHERE c.company=?", (company,),postgres=postgres)
     def normalize_name(name):
         return ' '.join(unicodedata.normalize('NFKC', name).casefold().split())
     names = {normalize_name(r['name']) for r in existing}
@@ -95,7 +94,7 @@ def validate_import(db, company, role, data):
             if not isinstance(address, str) or len(address.strip()) > 250:
                 raise core.Problem(400, 'invalid_address')
             address = address.strip()
-            master_workspace.contact_policy(db, company, phone, address)
+            master_workspace.contact_policy(db,company,phone,address,postgres=postgres)
             key = normalize_name(name)
             if key in names or (phone and phone in phones):
                 raise core.Problem(409, 'customer_import_duplicate')
@@ -108,16 +107,16 @@ def validate_import(db, company, role, data):
     return cleaned, errors
 
 
-def preview_import(db, company, role, data):
-    cleaned, errors = validate_import(db, company, role, data)
+def preview_import(db, company, role, data, *, postgres=False):
+    cleaned, errors = validate_import(db, company, role, data,postgres=postgres)
     return {'count': len(data['items']), 'valid_count': len(cleaned), 'errors': errors}
 
 
-def import_batch(db, company, user, role, data):
+def import_batch(db, company, user, role, data, *, postgres=False):
     """Atomic, owner-only import of new customers; no implicit merges or edits."""
-    cleaned, errors = validate_import(db, company, role, data)
+    cleaned, errors = validate_import(db, company, role, data,postgres=postgres)
     if errors:
         raise core.Problem(errors[0]['status'], errors[0]['error'])
-    ids = [core.add_customer(db, company, user, item)['id'] for item in cleaned]
-    core.audit(db, company, user['id'], 'customer.batch_imported', company, {'customers': ids, 'rep': data['rep']})
+    ids = [core.add_customer(db, company, user, item,postgres=postgres)['id'] for item in cleaned]
+    st.audit(db,company,user,'customer.batch_imported',company,{'customers':ids,'rep':data['rep']},postgres=postgres)
     return {'count': len(ids), 'customers': ids}
