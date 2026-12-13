@@ -45,8 +45,8 @@ def bind(dsn, schema, principal, company):
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
         pg.lock_schema_migrations(db, schema)
         versions = pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')
-        if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37)),list(range(1,38))):
-            raise ValueError('Account reader binding requires PostgreSQL migration 035–037.')
+        if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39))):
+            raise ValueError('Account reader binding requires PostgreSQL migration 035–038.')
         role = postgres_tenant.eligible_role(db, schema, principal)
         if role is None or not pg.one(db, 'SELECT id FROM companies WHERE id=%s', company):
             raise ValueError('Use a dedicated unprivileged login and an existing company.')

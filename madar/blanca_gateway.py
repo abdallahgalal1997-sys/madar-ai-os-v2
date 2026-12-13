@@ -37,6 +37,7 @@ class BlancaGateway:
         self.bindings = MappingProxyType(dict(customer_bindings))
         self.current_snapshot=schema.startswith('madar_pilot_c14_')
         self.identity_enabled=False
+        self.finance_enabled=False
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
         self.partner_identities=frozenset(partner_identities)
@@ -49,6 +50,7 @@ class BlancaGateway:
             with closing(db),pg.read(db):
                 self._owner(db,service_actor)
                 self.identity_enabled=pg.commerce_identity_available(db)
+                self.finance_enabled=pg.affiliate_finance_available(db)
                 for actor in self.bindings.keys()|self.partner_identities:
                     user=pg.one(db,'SELECT id,master FROM users WHERE id=%s',actor)
                     if not user or user['master'] or pg.one(db,'SELECT user_id FROM members WHERE user_id=%s LIMIT 1',actor):
@@ -139,6 +141,7 @@ class BlancaGateway:
                 from madar import postgres_commerce_identity as identity
                 pg,db=self._db()
                 with closing(db),pg.read(db):result.update(identity_enabled=True,signup_enabled=identity.policy(db,self.company)['signup_enabled'])
+            if self.finance_enabled:result['finance_enabled']=True
             return result
         pg,db=self._db()
         with closing(db),pg.transaction(db,'SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY'):
@@ -187,6 +190,16 @@ class BlancaGateway:
             return partners.apply(*base,actor,key,data)
         if method=='POST' and path=='/affiliate/payouts':
             return partners.request_payout(*base,actor,key,data)
+        if self.finance_enabled and path.startswith('/management/finance'):
+            from madar import postgres_affiliate_finance as finance
+            if method=='GET' and path=='/management/finance':
+                return finance.management(*base,actor)
+            if method=='POST' and path=='/management/finance/policy':
+                return finance.configure(*base,actor,key,data)
+            match=re.fullmatch(r'/management/finance/partners/([a-f0-9-]{36})/reconcile',path)
+            if method=='POST' and match:return finance.reconcile(*base,actor,match[1],key,data)
+            match=re.fullmatch(r'/management/finance/payouts/([a-f0-9-]{36})/(approve|pay|reject)',path)
+            if method=='POST' and match:return finance.transition(*base,actor,match[1],key,data,match[2])
         if self.identity_enabled and path.startswith('/management/identity'):
             from madar import postgres_commerce_identity as identity
             if method=='GET' and path=='/management/identity':

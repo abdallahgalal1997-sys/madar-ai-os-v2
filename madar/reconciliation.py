@@ -86,6 +86,12 @@ def report(db, company, role, query, *, postgres=False):
            amount<>previous_amount FROM customer_opening_entries WHERE company=:company
 ),
 checked AS (""")
+        if pg.affiliate_finance_available(db):
+            sql=sql.replace("),\nchecked AS (","""
+    UNION ALL
+    SELECT kind,id,amount,debit,credit,TRUE FROM affiliate_financial_entries WHERE company=:company
+),
+checked AS (""")
         # PostgreSQL requires consistent boolean types across UNION branches.
         sql=sql.replace(",1 FROM",",TRUE FROM").replace(",1\n",",TRUE\n").replace("END,1\n","END,TRUE\n").replace("END,0,0","END,FALSE,FALSE")
     for row in st.rows(db,sql+'SELECT issue,COUNT(*) AS count FROM issues GROUP BY issue',params,postgres=postgres):

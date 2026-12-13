@@ -117,9 +117,14 @@ def _summary(db,company,actor):
     orders=[_statement(db,company,r['document']) for r in pg.rows(db,'SELECT document FROM affiliate_attributions WHERE company=%s AND partner=%s ORDER BY document',company,actor)]
     requests=pg.rows(db,'SELECT id,amount,status FROM affiliate_payout_requests WHERE company=%s AND partner=%s ORDER BY created,id',company,actor)
     earned=sum(o['commission'] for o in orders); reserved=sum(r['amount'] for r in requests if r['status']=='pending')
-    return {'status':p['status'],'code':p['code'] if p['status']=='active' else None,'rate_bps':p['rate_bps'],'revision':p['revision'],
+    result={'status':p['status'],'code':p['code'] if p['status']=='active' else None,'rate_bps':p['rate_bps'],'revision':p['revision'],
             'orders':orders,'requests':requests,'estimated_commission':earned,'reserved_requests':reserved,
             'available_to_request':max(0,earned-reserved) if p['status']=='active' else 0,'disbursement_enabled':False}
+    if pg.affiliate_finance_available(db):
+        from madar import postgres_affiliate_finance as finance
+        position=finance.position(db,company,actor)
+        result.update(financial_position={k:v for k,v in position.items() if k!='documents'},available_to_request=position['available'],reserved_requests=position['reserved'])
+    return result
 
 
 def dashboard(dsn,schema,company,actor):

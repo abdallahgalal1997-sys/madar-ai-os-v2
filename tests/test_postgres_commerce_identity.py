@@ -16,6 +16,9 @@ class CommerceIdentityTests(unittest.TestCase):
         c.stop();self.assertEqual(36,c.pg.initialize_opening_balances(c.dsn,c.schema))
         self.assertEqual(37,c.pg.initialize_commerce_identity(c.dsn,c.schema))
         self.assertEqual(37,c.pg.initialize_commerce_identity(c.dsn,c.schema))
+        if getattr(self,"finance_schema",False):
+            self.assertEqual(38,c.pg.initialize_affiliate_finance(c.dsn,c.schema))
+            self.assertEqual(38,c.pg.initialize_affiliate_finance(c.dsn,c.schema))
         c.start();c.configure_sales_writers()
         self.owner=c.login('approval');master=c.login('master')
         workflow='/master'+self.path+'/workflow';state=c.request(workflow,master)[0]
