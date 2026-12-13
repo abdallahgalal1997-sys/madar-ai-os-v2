@@ -76,7 +76,7 @@ def _entry(db,company,actor,partner,kind,amount,debit,credit,document=None,reque
     db.execute('''INSERT INTO affiliate_financial_entries(company,id,partner,document,request,kind,amount,debit,credit,actor)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',(company,ident,partner,document,request,kind,amount,debit,credit,actor))
     postgres_write._post_journal(db,company,kind,ident,debit,credit,amount)
-    core.audit(db,company,actor,kind,ident,backend=pg)
+    core.audit(db,company,actor,kind,ident,{'partner':partner,'document':document,'request':request},backend=pg)
 
 
 def reconcile(dsn,schema,company,actor,partner,key,data):
@@ -122,7 +122,7 @@ def transition(dsn,schema,company,actor,request,key,data,action):
                 financial_wallets.guard_cash_credit(db,company,row['amount'],postgres=True)
                 _entry(db,company,actor,row['partner'],'affiliate_payout',row['amount'],'AFFILIATE_PAYABLE','CASH',request=request)
         db.execute('UPDATE affiliate_payout_requests SET status=%s WHERE company=%s AND id=%s',(status,company,request))
-        core.audit(db,company,actor,'affiliate.payout.'+status,request,backend=pg)
+        core.audit(db,company,actor,'affiliate.payout.'+status,request,{'partner':row['partner'],'request':request,'status':status},backend=pg)
         return {'id':request,'status':status,'amount':row['amount']}
     return affiliate._run(dsn,schema,company,actor,key,f'/affiliate/finance/payout/{request}/{action}',data,op,staff=True)
 

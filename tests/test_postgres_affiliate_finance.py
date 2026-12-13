@@ -50,7 +50,20 @@ class AffiliateFinanceTests(unittest.TestCase):
         self.req('/affiliate/payouts',{'amount':100},cookie=partner_cookie,key=uuid4(),status=409)
         payout=base+'/payouts/'+request['id']
         call(payout+'/pay',{'confirm':True},status=409)
-        call(payout+'/approve',{'confirm':True})
+        from playwright.sync_api import sync_playwright,expect
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page();page.goto(c.server.origin+'/blanca/manage')
+            page.locator('#login input[name=email]').fill('approval@example.test');page.locator('#login input[name=password]').fill(fixture.fixtures.PASSWORD)
+            page.locator('#login button').click()
+            panel=page.locator('#affiliate-finance')
+            row=panel.locator('.record').filter(has_text=request['id'])
+            expect(row).to_be_visible()
+            form=row.locator('form').filter(has=row.get_by_role('button',name='اعتماد الصرف'))
+            form.locator('input[name=confirm]').check()
+            form.get_by_role('button',name='اعتماد الصرف').click()
+            expect(row).to_contain_text('approved')
+            browser.close()
         key=uuid4();paid=call(payout+'/pay',{'confirm':True},key=key)
         self.assertEqual(paid,call(payout+'/pay',{'confirm':True},key=key))
         self.assertEqual('paid',paid['status']);call(payout+'/pay',{'confirm':True},status=409)
@@ -64,8 +77,13 @@ class AffiliateFinanceTests(unittest.TestCase):
         with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
             entries=c.pg.rows(db,"SELECT kind,debit,credit,amount FROM affiliate_financial_entries WHERE company=%s ORDER BY created,id",self.company)
             self.assertCountEqual([('affiliate_accrual','AFFILIATE_EXPENSE','AFFILIATE_PAYABLE',360),('affiliate_payout','AFFILIATE_PAYABLE','CASH',300),('affiliate_reversal','AFFILIATE_PAYABLE','AFFILIATE_EXPENSE',60),('affiliate_reversal','AFFILIATE_RECOVERABLE','AFFILIATE_EXPENSE',120)],[(r['kind'],r['debit'],r['credit'],r['amount']) for r in entries])
-            self.assertEqual(4,c.pg.one(db,"SELECT COUNT(*) AS n FROM journal WHERE company=%s AND kind LIKE 'affiliate_%'",self.company)['n'])
+            self.assertEqual(4,c.pg.one(db,"SELECT COUNT(*) AS n FROM journal WHERE company=%s AND kind LIKE %s",self.company,'affiliate_%')['n'])
             self.assertEqual(cash_before+1500,treasury.cash_balance(db,self.company,postgres=True))
+        from madar import postgres_write
+        with self.assertRaises(c.pg.DatabaseError),closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            postgres_write._post_journal(db,self.company,'affiliate_accrual',str(uuid4()),'AFFILIATE_EXPENSE','AFFILIATE_PAYABLE',1)
+        with self.assertRaises(c.pg.DatabaseError),closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("UPDATE affiliate_payout_requests SET status='rejected' WHERE company=%s AND id=%s",(self.company,request['id']))
         report=c.request(self.path+'/reconciliation',self.owner)[0]
         self.assertEqual(0,report['count'],report)
         c.stop();self.start()
