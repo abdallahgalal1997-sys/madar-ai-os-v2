@@ -204,7 +204,12 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.assertEqual([self.rep_customer],
                          [r['customer'] for r in self.request(self.company_b+'/quotations',rep)[0]])
         self.request(self.company_a+'/customers/'+self.customer+'/statement?from=invalid',owner,status=400)
-        self.request(self.company_a+'/products',owner,status=404)
+        # Catalog is now an implemented staging route. Verify actual tenant data and denial instead of the old unsupported-route expectation.
+        catalog=self.request(self.company_a+'/products',owner)[0]
+        self.assertEqual([self.product],[x['id'] for x in catalog['products']])
+        self.assertEqual(4750,catalog['products'][0]['price'])
+        self.request(self.company_a+'/products',rep,status=404)
+        self.request(self.company_b+'/products',owner,status=404)
         self.request('/logout',owner,data={})
         self.request('/me',owner,status=401)
 
@@ -239,8 +244,17 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             db.execute("""INSERT INTO access_releases(company,version,config,actor)
                           SELECT company,1,%s,user_id FROM members WHERE company=%s AND role='owner'""",
                        (json.dumps(config),company))
-        error, _ = self.request(self.company_b, rep, status=403)
-        self.assertEqual('profile_read_denied',error['error'])
+        # Restricted workspace is now implemented, not the unrestricted workspace.
+        restricted, _ = self.request(self.company_b, rep)
+        self.assertEqual({'restricted','role','branding','access_config'},set(restricted))
+        self.assertTrue(restricted['restricted'])
+        self.assertEqual(['customers'],restricted['access_config']['read'])
+        rows=self.request(self.company_b+'/restricted-view/customers',rep)[0]['items']
+        self.assertEqual(1,len(rows));self.assertEqual({'name','phone','address'},set(rows[0]))
+        for endpoint in ('/customers','/products','/restricted-view/orders','/live-summary'):
+            error,_=self.request(self.company_b+endpoint,rep,status=403)
+            self.assertEqual('profile_read_denied',error['error'])
+        self.request(self.company_b+'/sales-documents/orders',rep,data=payload,key=uuid4(),status=403)
         self.request('/blanca', owner, status=404, api=False)
 
     def test_account_and_statement_print_enforce_tenant_and_rep_scope(self):
