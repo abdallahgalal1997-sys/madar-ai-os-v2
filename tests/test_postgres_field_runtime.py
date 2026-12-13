@@ -758,3 +758,116 @@ class FieldRuntimeTests(unittest.TestCase):
             expect(employee_page.locator('[data-live-summary=true]')).to_have_count(0)
             c.request('/me',final,status=401)
             browser.close()
+
+    def test_c14_blanca_same_backend_checkout_and_scoped_fulfillment(self):
+        import json
+        from http.client import HTTPConnection
+        from playwright.sync_api import sync_playwright,expect
+        from test_postgres_http_staging import PASSWORD
+        from madar import core,blanca_gateway
+        from madar.server import make_server
+        c=self.case;master=c.login('master')
+        workflow='/master'+self.path+'/workflow'
+        state=c.request(workflow,master)[0]
+        draft=c.request(workflow+'/draft',master,data={'expected_version':state['active']['version'],'expected_draft':state['draft']['id'] if state['draft'] else None,'approval':False,'fulfillment':True})[0]['draft']
+        c.request(workflow+'/publish',master,data={'draft_id':draft['id']})
+        customer=self.post('/customers',{'name':'Synthetic online customer','phone':'01012345678','address':'Synthetic'})['id']
+        other_customer=self.post('/customers',{'name':'Second synthetic online customer','phone':'01012345679','address':'Synthetic'})['id']
+        product=self.post('/products',{'name':'Synthetic online item','price':1200,'stock':5})['id']
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            buyer=core.new_user(db,{'email':'store-buyer@example.test','password':PASSWORD},postgres=True)
+            partner=core.new_user(db,{'email':'store-partner@example.test','password':PASSWORD},postgres=True)
+            stranger=core.new_user(db,{'email':'store-stranger@example.test','password':PASSWORD},postgres=True)
+            owner=c.pg.one(db,'SELECT user_id FROM members WHERE company=%s AND role=%s',self.company,'owner')['user_id']
+        gateway=blanca_gateway.BlancaGateway(c.dsn,c.schema,self.company,owner,{buyer:customer,partner:other_customer},partner_identities=(partner,))
+        with self.assertRaises(ValueError):
+            blanca_gateway.BlancaGateway(c.dsn,c.schema,self.company,owner,{buyer:c.customer})
+        with self.assertRaises(ValueError):
+            make_server(c.database,0,blanca_pilot=gateway)
+        config=c.database.parent/'company-sales.json'
+        c.stop();c.start(sales_write_config=config,blanca_pilot=gateway)
+        def req(route,data=None,cookie='',key=None,status=200,origin=None):
+            headers={'Cookie':cookie}
+            if data is not None:headers.update({'Content-Type':'application/json','Origin':c.server.origin if origin is None else origin})
+            if key:headers['Idempotency-Key']=str(key)
+            with closing(HTTPConnection('127.0.0.1',c.server.server_port,timeout=10)) as h:
+                h.request('GET' if data is None else 'POST','/api/v1/blanca'+route,json.dumps(data) if data is not None else None,headers)
+                r=h.getresponse(); result=json.loads(r.read());self.assertIn(r.status,status if isinstance(status,tuple) else (status,),result)
+                return result,r.getheader('Set-Cookie','').split(';')[0]
+        def login(email,status=200):
+            return req('/login',{'email':email,'password':PASSWORD},status=status)[1]
+        self.assertEqual('TEST_ONLY',req('/catalog')[0]['mode'])
+        login('direct@example.test',status=403);login('store-stranger@example.test',status=403)
+        owner_cookie=login('approval@example.test'); buyer_cookie=login('store-buyer@example.test'); partner_cookie=login('store-partner@example.test')
+        req('/management',cookie=buyer_cookie,status=404)
+        req('/affiliate/apply',{'name':'Not allowed'},cookie=buyer_cookie,key=uuid4(),status=403)
+        req('/affiliate/apply',{'name':'Synthetic partner'},cookie=partner_cookie,key=uuid4())
+        req('/management/partners/'+partner,{'status':'active','rate_bps':2000,'expected_revision':1},cookie=owner_cookie,key=uuid4())
+        referral=req('/affiliate',cookie=partner_cookie)[0]['code']
+        publish={'published':True,'online_price':900,'collection':'TEST','description':'Synthetic only','image_url':'','expected_revision':0}
+        req('/management/products/'+product,publish,cookie=owner_cookie,key=uuid4())
+        req('/management/products/'+product,{**publish,'online_price':800},cookie=owner_cookie,key=uuid4(),status=409)
+        req('/checkout',{'lines':[{'product':product,'qty':1,'expected_unit_price':900}],'referral':referral},cookie=partner_cookie,key=uuid4(),status=409)
+        req('/checkout',{'lines':[{'product':product,'qty':1,'expected_unit_price':800}]},cookie=buyer_cookie,key=uuid4(),status=409)
+        payload={'lines':[{'product':product,'qty':2,'expected_unit_price':900}],'referral':referral}
+        key=uuid4()
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            staff=browser.new_page()
+            staff.goto(c.server.origin+'/')
+            staff.locator('input[name=email]').fill('approval@example.test')
+            staff.locator('input[name=password]').fill(PASSWORD);staff.get_by_role('button',name='دخول',exact=True).click()
+            expect(staff.locator('[data-live-summary=true]')).to_be_visible()
+            expect(staff.get_by_role('link',name='إدارة متجر BLANCA')).to_be_visible()
+            first=req('/checkout',payload,cookie=buyer_cookie,key=key)[0]
+            self.assertEqual(first,req('/checkout',payload,cookie=buyer_cookie,key=key)[0])
+            self.assertEqual((1800,'ONLINE_STORE','AFFILIATE'),(first['total'],first['channel'],first['acquisition_source']))
+            expect(staff.locator('[data-live-order="'+first['id']+'"]')).to_be_visible(timeout=25000)
+            expect(staff.locator('[data-live-order="'+first['id']+'"]')).to_contain_text('ONLINE STORE')
+            store=browser.new_page()
+            store.goto(c.server.origin+'/blanca')
+            store.locator('#login input[name=email]').fill('store-buyer@example.test')
+            store.locator('#login input[name=password]').fill(PASSWORD)
+            store.locator('#login button').click()
+            expect(store.locator('#signed')).to_be_visible()
+            card=store.locator('article.product').filter(has=store.get_by_role('heading',name='Synthetic online item',exact=True))
+            card.get_by_role('button',name='أضيفي للحقيبة').click()
+            store.locator('#checkout').click()
+            expect(store.locator('#notice')).to_contain_text('تم إنشاء طلب الاختبار')
+            expect(store.locator('#orders .record')).to_have_count(2)
+            old_price=store.evaluate("(n)=>(n/100).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' ج.م'",900)
+            expect(card.locator('strong')).to_have_text(old_price)
+            req('/management/products/'+product,{**publish,'online_price':1000,'expected_revision':1},cookie=owner_cookie,key=uuid4())
+            expected=store.evaluate("(n)=>(n/100).toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' ج.م'",1000)
+            expect(card.locator('strong')).to_have_text(expected,timeout=22000)
+            browser.close()
+        self.assertEqual(2,len(req('/orders',cookie=buyer_cookie)[0]['orders']))
+        self.assertEqual([],req('/orders',cookie=partner_cookie)[0]['orders'])
+        available=next(x['available'] for x in req('/catalog')[0]['products'] if x['id']==product)
+        self.assertEqual(2,available)
+        req('/checkout',{'lines':[{'product':product,'qty':3,'expected_unit_price':1000}]},cookie=buyer_cookie,key=uuid4(),status=409)
+        from concurrent.futures import ThreadPoolExecutor
+        competing={'lines':[{'product':product,'qty':2,'expected_unit_price':1000}]}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures=[pool.submit(req,'/checkout',competing,cookie=cookie,key=uuid4(),status=(200,409)) for cookie in (buyer_cookie,partner_cookie)]
+        replies=[future.result()[0] for future in futures]
+        self.assertEqual(1,sum('id' in reply for reply in replies))
+        self.assertEqual(1,sum('error' in reply for reply in replies))
+        self.assertEqual(0,next(x['available'] for x in req('/catalog')[0]['products'] if x['id']==product))
+        order=next(x for x in self.get('')['order_documents'] if x['id']==first['id'])
+        self.assertEqual('ONLINE_STORE',order['channel'])
+        self.assertEqual('AFFILIATE',order['acquisition_source'])
+        line='/orders/'+order['first_line']
+        self.post(line+'/ready',{})
+        self.post(line+'/ship',{})
+        self.post(line+'/deliver',{'recipient':'Synthetic recipient','receipt_amount':1800})
+        estimate=req('/affiliate',cookie=partner_cookie)[0]
+        self.assertEqual(360,estimate['estimated_commission'])
+        self.assertFalse(estimate['disbursement_enabled'])
+        returned=self.post(line+'/returns',{'qty':1})
+        self.post('/returns/'+returned['id']+'/approve',{})
+        self.post('/returns/'+returned['id']+'/receive',{'sellable_qty':1})
+        self.assertEqual(180,req('/affiliate',cookie=partner_cookie)[0]['estimated_commission'])
+        self.assertEqual(-900,self.get('/customers/'+customer+'/statement')['balance'])
+        req('/logout',{},cookie=buyer_cookie)
+        req('/checkout',payload,cookie=buyer_cookie,key=key,status=401)

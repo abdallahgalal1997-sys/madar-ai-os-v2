@@ -48,6 +48,7 @@ class StagingRuntime:
             raise ValueError('PostgreSQL staging database is unavailable.') from None
         if not ready:
             raise ValueError('PostgreSQL staging schema 035/036 is unavailable.')
+        self.blanca_company=None
         self.account_reader = AccountReader(self.dsn, schema, account_read_config) if account_read_config is not None else None
 
         self.receipt_writer = (ReceiptWriter(self.dsn, schema, receipt_write_config)
@@ -151,7 +152,7 @@ class StagingRuntime:
                         inventory=pg.rows(db,'''SELECT p.name,s.stock,s.reserved FROM stock_custody s JOIN products p ON p.company=s.company AND p.id=s.product
                         WHERE s.company=%s AND s.rep=%s ORDER BY p.name,p.id LIMIT 10''',company,rep)
                 from madar import notifications
-                return {'orders':[{k:o[k] for k in ('id','number','customer_name','total','state')} for o in records],
+                return {'orders':[{k:o[k] for k in ('id','number','customer_name','total','state','channel','acquisition_source')} for o in records],
                         'inventory':inventory,'notifications_unread':notifications.unread_count(db,company,user,role,postgres=True)}
             if action=='/business-intelligence' and not access['modules'].get('analytics',True):
                 raise core.Problem(403,'module_disabled')
@@ -389,6 +390,7 @@ class StagingRuntime:
             """, company, rep, rep))
         return {
             'mode': 'postgres_staging',
+            'commerce_pilot_enabled':role=='owner' and self.blanca_company==company,
             'opening_balances_enabled':pg.opening_balances_available(db),
             'company': {'id': company, 'name': identity['name']},
             'branding': identity, 'role': role, 'access_config': access, 'flow': flow,
@@ -430,6 +432,7 @@ class StagingRuntime:
     def order_documents(db, company, rep, role, access):
         records = pg.rows(db, """
             SELECT d.id,d.number,d.customer,c.name AS customer_name,
+                   x.channel AS channel,x.acquisition_source,
                    SUM(o.total)::bigint AS total,
                    (array_agg(o.id ORDER BY l.position))[1] AS first_line,
                    MIN(COALESCE(o.stage,o.status)) AS state,
@@ -442,6 +445,7 @@ class StagingRuntime:
                        FILTER (WHERE o.status='invoiced' AND o.qty>COALESCE(returned.qty,0)),
                        '[]'::jsonb) AS returnable
             FROM sales_documents d JOIN customers c ON c.company=d.company AND c.id=d.customer
+            LEFT JOIN online_orders x ON x.company=d.company AND x.document=d.id
             JOIN sales_document_lines l ON l.company=d.company AND l.document=d.id
             JOIN orders o ON o.company=l.company AND o.id=l.order_id
             JOIN products p ON p.company=o.company AND p.id=o.product
@@ -451,7 +455,7 @@ class StagingRuntime:
                 WHERE r.company=o.company AND r.order_id=o.id AND r.status<>'rejected'
             ) returned ON true
             WHERE d.company=%s AND d.kind='orders' AND (%s::text IS NULL OR c.rep=%s)
-            GROUP BY d.id,d.number,d.customer,c.name,d.created
+            GROUP BY d.id,d.number,d.customer,c.name,d.created,x.channel,x.acquisition_source
             ORDER BY d.created DESC,d.number DESC LIMIT 100
         """, company, rep, rep)
         can_write = access['write'] is None or 'sales' in access['write']

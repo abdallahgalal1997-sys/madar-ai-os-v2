@@ -10,8 +10,17 @@ from madar import core, online_commerce as online, postgres_storage as pg, postg
 
 def _scope(dsn,schema):
     tx._test_scope(dsn,schema)
-    if not schema.startswith(('madar_pilot_c06_','madar_pilot_c07_')):
-        raise RuntimeError('Online commerce requires a dedicated checkpoint 06 or 07 test schema.')
+    if not schema.startswith(('madar_pilot_c06_','madar_pilot_c07_','madar_pilot_c14_')):
+        raise RuntimeError('Online commerce requires a dedicated test schema.')
+    if schema.startswith('madar_pilot_c14_'):
+        from tools.run_staging_acceptance import preflight
+        import re
+        preflight()
+        if not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}',schema):
+            raise RuntimeError('Invalid C14 test schema.')
+        with closing(pg.connect(dsn,schema)) as db,pg.read(db):
+            if [r['version'] for r in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37))):
+                raise RuntimeError('C14 commerce schema not ready.')
 
 
 def _product(db,company,product):
@@ -23,7 +32,11 @@ def _product(db,company,product):
 
 
 def _owner(db,company,actor):
-    postgres_write._require_member(db,company,actor,'owner')
+    role=postgres_write._require_member(db,company,actor,'owner')
+    if db.execute('SELECT current_schema() AS name').fetchone()['name'].startswith('madar_pilot_c14_'):
+        from madar import master_access
+        master_access.require_command(tx.effective_access(db,company,actor,role),'/online/products',{})
+        return
     if pg.one(db,'SELECT version FROM access_releases WHERE company=%s LIMIT 1',company):
         raise core.Problem(409,'postgres_custom_permissions_unsupported')
 
@@ -99,7 +112,7 @@ def offers(dsn,schema,company):
 
 def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None):
     _scope(dsn,schema); online.checkout_lines(data)
-    if source=='AFFILIATE' and schema.startswith('madar_pilot_c07_'):
+    if source=='AFFILIATE' and schema.startswith(('madar_pilot_c07_','madar_pilot_c14_')):
         from madar import affiliate
         affiliate.referral_code(referral)
     else:

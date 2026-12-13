@@ -1,4 +1,4 @@
-"""Loopback-only C10 commerce HTTP adapter. Never use with production data.
+"""Loopback-only C10/C14 commerce HTTP adapter. Never use with production data.
 The configured company and customer binding are server-owned fixture values.
 No direct DB access by browser; no new business engine or financial ledger.
 """
@@ -24,17 +24,36 @@ def checkout_intent(data):
 
 
 class BlancaGateway:
-    def __init__(self, dsn, schema, company, service_actor, customer_bindings):
+    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=()):
         # Check before importing the optional driver; default runtime never needs it.
         if (os.environ.get('MADAR_ENV')!='test' or not dsn or
                 dsn!=os.environ.get('MADAR_TEST_POSTGRES_DSN') or
-                not isinstance(schema,str) or not re.fullmatch(r'madar_pilot_c07_[a-z0-9_]{1,40}',schema)):
-            raise ValueError('BLANCA gateway requires disposable C07 PostgreSQL test schema.')
+                not isinstance(schema,str) or not re.fullmatch(r'madar_pilot_(?:c07_[a-z0-9_]{1,40}|c14_[a-f0-9]{32})',schema)):
+            raise ValueError('BLANCA gateway requires disposable PostgreSQL test schema.')
         if not company or not service_actor or not isinstance(customer_bindings,dict) or not all(
                 isinstance(k,str) and k and isinstance(v,str) and v for k,v in customer_bindings.items()):
             raise ValueError('Explicit fixture company, service actor and customer bindings required.')
         self.dsn, self.schema, self.company, self.service_actor = dsn,schema,company,service_actor
         self.bindings = MappingProxyType(dict(customer_bindings))
+        self.current_snapshot=schema.startswith('madar_pilot_c14_')
+        if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
+            raise ValueError('Explicit partner fixture identities required.')
+        self.partner_identities=frozenset(partner_identities)
+        if self.current_snapshot:
+            from madar.postgres_online_commerce import _scope
+            _scope(dsn,schema)
+            if len(set(self.bindings.values()))!=len(self.bindings):
+                raise ValueError('Each pilot customer must have a unique identity.')
+            pg,db=self._db()
+            with closing(db),pg.read(db):
+                self._owner(db,service_actor)
+                for actor in self.bindings.keys()|self.partner_identities:
+                    user=pg.one(db,'SELECT id,master FROM users WHERE id=%s',actor)
+                    if not user or user['master'] or pg.one(db,'SELECT user_id FROM members WHERE user_id=%s LIMIT 1',actor):
+                        raise ValueError('Public fixture identities must be non-staff accounts.')
+                for customer in self.bindings.values():
+                    if not pg.one(db,'SELECT id FROM customers WHERE company=%s AND id=%s',company,customer):
+                        raise ValueError('Customer binding must belong to the configured company.')
 
     def _db(self):
         from madar import postgres_storage as pg
@@ -45,20 +64,36 @@ class BlancaGateway:
             raise core.Problem(400,'invalid_login_fields')
         pg, db = self._db()
         with closing(db):
-            return core.login(db,data,backend=pg)
+            token=core.login(db,data,backend=pg)
+        if self.current_snapshot:
+            try: self._user(token)
+            except core.Problem:
+                self.logout(token)
+                raise
+        return token
 
     def logout(self, token):
         pg, db = self._db()
         with closing(db),pg.write(db):
             core.revoke_session(db,token,backend=pg)
 
+    def _actor(self, db, user):
+        if user['master']:
+            raise core.Problem(403,'blanca_identity_unavailable')
+        actor=user['id']
+        if self.current_snapshot:
+            from madar import postgres_storage as pg
+            if actor in self.bindings or actor in self.partner_identities:
+                if pg.one(db,'SELECT user_id FROM members WHERE user_id=%s LIMIT 1',actor):
+                    raise core.Problem(403,'blanca_identity_unavailable')
+            elif not pg.one(db,"SELECT user_id FROM members WHERE company=%s AND user_id=%s AND role='owner'",self.company,actor):
+                raise core.Problem(403,'blanca_identity_unavailable')
+        return actor
+
     def _user(self, token):
         pg, db = self._db()
         with closing(db),pg.read(db):
-            user=core.identity(db,token,backend=pg)
-            if user['master']:
-                raise core.Problem(403,'blanca_identity_unavailable')
-            return user['id']
+            return self._actor(db,core.identity(db,token,backend=pg))
 
     def _owner(self, db, actor):
         from madar import postgres_online_commerce as commerce
@@ -70,11 +105,21 @@ class BlancaGateway:
         return self.bindings[actor]
 
     def dispatch(self, method, path, token, key, data):
+        from madar import postgres_online_commerce as commerce
+        if method=='GET' and path=='/catalog':
+            base=(self.dsn,self.schema,self.company)
+            return {'mode':'TEST_ONLY','products':commerce.catalog(*base),'offers':commerce.offers(*base)}
+        pg,db=self._db()
+        with closing(db),pg.transaction(db,'SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY'):
+            pg.lock_session(db,core.digest(token),shared=True)
+            actor=self._actor(db,core.identity(db,token,backend=pg))
+            return self._dispatch(method,path,actor,key,data)
+
+    def _dispatch(self,method,path,actor,key,data):
         from madar import postgres_online_commerce as commerce, postgres_affiliate as partners
         base=(self.dsn,self.schema,self.company)
-        if method=='GET' and path=='/catalog':
-            return {'mode':'TEST_ONLY','products':commerce.catalog(*base),'offers':commerce.offers(*base)}
-        actor=self._user(token)
+        if self.current_snapshot and path.startswith('/affiliate') and actor not in self.partner_identities:
+            raise core.Problem(403,'blanca_identity_unavailable')
         if method=='GET' and path=='/account':
             return {'customer_linked':actor in self.bindings,'mode':'TEST_ONLY'}
         if method=='POST' and path=='/checkout':

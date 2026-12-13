@@ -6,8 +6,11 @@ from madar import affiliate, core, postgres_storage as pg, postgres_transactions
 
 def _scope(dsn,schema):
     tx._test_scope(dsn,schema)
-    if not schema.startswith('madar_pilot_c07_'):
-        raise RuntimeError('Affiliate services require isolated checkpoint 07 schema')
+    if not schema.startswith(('madar_pilot_c07_','madar_pilot_c14_')):
+        raise RuntimeError('Affiliate services require isolated test schema')
+    if schema.startswith('madar_pilot_c14_'):
+        from madar.postgres_online_commerce import _scope as commerce_scope
+        commerce_scope(dsn,schema)
 
 
 def _run(dsn,schema,company,actor,key,route,data,op,*,staff=False):
@@ -15,9 +18,8 @@ def _run(dsn,schema,company,actor,key,route,data,op,*,staff=False):
     with closing(pg.connect(dsn,schema)) as db,pg.write(db):
         tx._lock_runtime(db,schema)
         if staff:
-            postgres_write._require_member(db,company,actor,'owner')
-            if pg.one(db,'SELECT version FROM access_releases WHERE company=%s LIMIT 1',company):
-                raise core.Problem(409,'postgres_custom_permissions_unsupported')
+            from madar.postgres_online_commerce import _owner
+            _owner(db,company,actor)
         elif not pg.one(db,'SELECT id FROM users WHERE id=%s',actor) or not pg.one(db,'SELECT id FROM companies WHERE id=%s',company):
             raise core.Problem(404,'affiliate_identity_not_found')
         return core.command(db,company,{'id':actor},key,route,data,lambda:op(db),backend=pg)
@@ -146,9 +148,8 @@ def management(dsn,schema,company,actor):
     """Owner-only review projection; no partner customer data or payout execution."""
     _scope(dsn,schema)
     with closing(pg.connect(dsn,schema)) as db,pg.read(db):
-        postgres_write._require_member(db,company,actor,'owner')
-        if pg.one(db,'SELECT version FROM access_releases WHERE company=%s LIMIT 1',company):
-            raise core.Problem(409,'postgres_custom_permissions_unsupported')
+        from madar.postgres_online_commerce import _owner
+        _owner(db,company,actor)
         result=[]
         for p in pg.rows(db,'SELECT partner,name FROM affiliate_partners WHERE company=%s ORDER BY name,partner',company):
             summary=_summary(db,company,p['partner'])

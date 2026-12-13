@@ -143,12 +143,12 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start()
         self.addCleanup(self.stop)
 
-    def start(self, account_read_config=None, auth_config=None, receipt_write_config=None, sales_write_config=None):
+    def start(self, account_read_config=None, auth_config=None, receipt_write_config=None, sales_write_config=None, blanca_pilot=None):
         self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
                                   postgres_staging_account_read_config=account_read_config,
                                   postgres_staging_auth_config=auth_config,
                                   postgres_staging_receipt_write_config=receipt_write_config,
-                                  postgres_staging_sales_write_config=sales_write_config)
+                                  postgres_staging_sales_write_config=sales_write_config,blanca_pilot=blanca_pilot)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 

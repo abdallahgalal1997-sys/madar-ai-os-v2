@@ -148,6 +148,14 @@ class Handler(BaseHTTPRequestHandler):
             self.json(200, {'status':'ok'})
             return
         if self.server.postgres_runtime is not None:
+            if self.server.blanca_pilot is not None:
+                if path==blanca_gateway.PREFIX or path.startswith(blanca_gateway.PREFIX+'/'):
+                    self.blanca_request(method,path,target.query)
+                    return
+                if method=='GET' and path in ('/blanca','/blanca/affiliate','/blanca/manage','/blanca.js','/blanca.css'):
+                    filename,kind=STATIC[path]
+                    self.send(200,(WEB/filename).read_bytes(),kind)
+                    return
             self.postgres_request(method, path, target.query)
             return
         if method == 'GET' and path == '/push-readyz':
@@ -1106,8 +1114,10 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
                                             or postgres_staging_sales_write_config is not None)):
         raise ValueError('Dedicated PostgreSQL credentials require PostgreSQL HTTP staging.')
     if postgres_staging_schema is not None:
+        if blanca_pilot is not None and (not isinstance(blanca_pilot,blanca_gateway.BlancaGateway) or not blanca_pilot.current_snapshot):
+            raise ValueError('Only the explicit C14 BLANCA pilot can share the PostgreSQL staging runtime.')
         if (environment != 'test' or bind != '127.0.0.1' or public_origin is not None
-                or postgres_read_config is not None or blanca_pilot is not None):
+                or postgres_read_config is not None):
             raise ValueError('PostgreSQL HTTP staging requires a test-only loopback server without other pilots.')
         try:
             from madar.postgres_http import StagingRuntime
@@ -1118,6 +1128,14 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
         postgres_runtime = StagingRuntime(postgres_staging_schema, postgres_staging_account_read_config,
                                           postgres_staging_auth_config, postgres_staging_receipt_write_config,
                                           postgres_staging_sales_write_config)
+        if blanca_pilot is not None:
+            if (not isinstance(blanca_pilot,blanca_gateway.BlancaGateway) or not blanca_pilot.current_snapshot
+                    or blanca_pilot.schema!=postgres_runtime.schema or blanca_pilot.dsn!=postgres_runtime.dsn
+                    or postgres_runtime.sales_writer is None or blanca_pilot.company not in postgres_runtime.sales_writer.dsns):
+                raise ValueError('BLANCA must use the same isolated C14 database and verified company writer.')
+            postgres_runtime.blanca_company=blanca_pilot.company
+    if isinstance(blanca_pilot,blanca_gateway.BlancaGateway) and blanca_pilot.current_snapshot and postgres_runtime is None:
+        raise ValueError('C14 BLANCA requires the same PostgreSQL staging HTTP runtime.')
     if blanca_pilot is not None and (os.environ.get('MADAR_ENV')!='test' or bind!='127.0.0.1' or public_origin is not None):
         raise ValueError('BLANCA pilot is test-only and loopback-only.')
     pilot = None

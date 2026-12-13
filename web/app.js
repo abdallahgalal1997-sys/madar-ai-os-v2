@@ -6067,7 +6067,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     ship:['تسجيل الشحن','تم تسجيل شحن الطلب.'], cancel:['إلغاء الطلب','تم إلغاء الطلب.']
   };
   const orders = table(['رقم الطلب','العميل','الإجمالي','الحالة','الإجراءات'], data.order_documents.map(order => [
-    String(order.number), order.customer_name, money.format(order.total/100), labels[order.state] || order.state,
+    String(order.number)+(order.channel==='ONLINE_STORE'?' · ONLINE STORE':''), order.customer_name, money.format(order.total/100), labels[order.state] || order.state,
     el('div',{className:'toolbar'},...(order.state==='invoiced'?[el('a',{href:path+'/sales-documents/'+order.id+'/print',target:'_blank',rel:'noopener'},'طباعة الفاتورة')]:[]),...order.actions.map(action => {
       if (action === 'deliver') return deliveryForm(order.first_line, refresh, canCollect);
       const [label, message] = actions[action];
@@ -6136,7 +6136,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     try{
       const state=await api(path+'/live-summary');
       if(ticket!==liveTicket||version!==viewVersion||!livePanelBody.isConnected)return;
-      const liveOrders=table(['الطلب','العميل','المبلغ','الحالة'],state.orders.map(o=>[String(o.number),o.customer_name,money.format(o.total/100),labels[o.state]||o.state]));
+      const liveOrders=table(['الطلب','العميل','المبلغ','الحالة'],state.orders.map(o=>[String(o.number)+(o.channel==='ONLINE_STORE'?' · ONLINE STORE':''),o.customer_name,money.format(o.total/100),labels[o.state]||o.state]));
       liveOrders.querySelectorAll('tbody tr').forEach((row,i)=>{if(state.orders[i])row.dataset.liveOrder=state.orders[i].id;});
       livePanelBody.replaceChildren(el('small',{},'آخر قراءة ناجحة: '+new Date().toLocaleTimeString('ar-EG')),
         stockMetric('إشعارات غير مقروءة',state.notifications_unread),panel('أحدث الطلبات',liveOrders),
@@ -6146,7 +6146,7 @@ function postgresStagingCompany(path, data, refresh, version) {
   workspace.replaceChildren(
     el('h1',{},data.branding.public_name),
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
-    livePanel,...(dayPanel?[dayPanel]:[]),...(salesPanel?[salesPanel]:[]),orderPanel,
+    livePanel,...(data.commerce_pilot_enabled?[panel('ONLINE COMMERCE · اختبار',el('p',{},'المتجر التجريبي متصل بقاعدة بيانات هذه الشركة. لا توجد مدفوعات أو شحن فعلي.'),el('a',{href:'/blanca/manage',target:'_blank',rel:'noopener'},'إدارة متجر BLANCA'))]:[]),...(dayPanel?[dayPanel]:[]),...(salesPanel?[salesPanel]:[]),orderPanel,
     postgresStagingTransfers(path,data,locations,refresh),
     ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
     ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path)] : []),

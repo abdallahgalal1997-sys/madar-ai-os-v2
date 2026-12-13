@@ -162,3 +162,7 @@ Master GET/POST /master/companies uses shared company provisioning and durable p
 ### Employee session lifecycle
 
 Owner/master POST /members/{id}/revoke-sessions (company-scoped, explicit confirmation) invalidates existing sessions for single-company representative/accountant accounts only. Per-user creation lock plus existing shared/exclusive session locks ensure in-flight commands finish and old-token retries fail; re-authentication remains possible. No account deletion, global multi-company suspension, device credential rotation, MFA or production approval.
+
+### C14 BLANCA integrated staging
+
+Explicit C14 loopback gateway on the same PostgreSQL HTTP server/DSN and configured company writer, shared test-only commerce/affiliate engines and staff fulfillment. Fixture-only customer/partner link allowlists; owner management and session-locked checkout. Public catalog/checkout, publication, stock reservation and order revenue, channel marker, partial return and affiliate estimate exercised together. No production public identities, payment/shipping, dedicated commerce service DB grants or commission payout accounting. Default routes stay closed without explicit gateway; M280 not closed.

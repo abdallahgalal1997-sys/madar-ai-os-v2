@@ -1,16 +1,16 @@
-id,scenario,status,evidence_or_gap
-1,Store order appears in MADAR,PARTIAL_LOCAL,C10 HTTP over real disposable PostgreSQL: checkout order appears in owner commerce management on the next focused poll with unsaved product edits preserved. Production gateway and live MADAR events unverified.
+﻿id,scenario,status,evidence_or_gap
+1,Store order appears in MADAR,PARTIAL_LOCAL,C14 unified loopback HTTP: checkout appears on actual MADAR staff Chromium focused polling with ONLINE STORE marker; no production/live approval.
 2,Android order appears in web,BLOCKED,Native order write path and production API not complete
-3,Online price change appears in storefront,PARTIAL_LOCAL,Published staging price appeared in direct Chromium in about 10 seconds. Production storefront latency unverified.
-4,Inventory changes after sale,PARTIAL_LOCAL,C13 commercial and integrated SQLite sale/stock tests pass; live PostgreSQL unverified
-5,Concurrent orders cannot oversell,PARTIAL_LOCAL,C05 concurrent reservations passed in PostgreSQL staging. Public production checkout concurrency unverified.
+3,Online price change appears in storefront,PARTIAL_LOCAL,C14 isolated owner price publication and Chromium storefront catalog refresh verified; no production latency claim.
+4,Inventory changes after sale,PARTIAL_LOCAL,"C14 same PostgreSQL checkout reservation, delivery, return, and published stock availability verified; production not accepted."
+5,Concurrent orders cannot oversell,PARTIAL_LOCAL,C14 two competing HTTP checkout requests for final stock: one accepted and one denied; no oversell. Production gateway unverified.
 6,Field task delivers real phone notification,BLOCKED,Native FCM and physical device evidence absent
 7,Offline operation syncs on reconnect,PARTIAL_LOCAL,GPS queue JVM tests only; business offline writes incomplete
 8,Repeated collection cannot duplicate financial records,PARTIAL_LOCAL,SQLite and isolated PostgreSQL receipt replay passed. Live collection flow still unverified.
-9,Affiliate commission follows order lifecycle,PARTIAL_LOCAL,C07 PostgreSQL affiliate lifecycle estimates and C10 HTTP portal passed. Booked liability and payout remain open.
-10,Return updates stock accounts commission,PARTIAL_LOCAL,C13 SQLite return and affiliate return calculator tests pass separately; combined PostgreSQL unverified
-11,Permission change reaches all clients,PARTIAL_LOCAL,C13 web and mobile HTTP permission and session tests pass; all live clients unverified
+9,Affiliate commission follows order lifecycle,PARTIAL_LOCAL,C14 same backend affiliate-attributed order delivery with allocated collection; estimate decreases after partial return. No booked liability or payout.
+10,Return updates stock accounts commission,PARTIAL_LOCAL,"C14 native combined return, stock, customer statement and commission estimate verified; production/refund and payout acceptance open."
+11,Permission change reaches all clients,PARTIAL_LOCAL,"C14 actual browser loses access after published access policy or administrative employee session termination; native mobile status partial, Android live unverified."
 12,Switch theme without changing operations,PARTIAL_LOCAL,"Direct Chromium on local app: four experiences, five viewports, light/dark and one unsaved draft preservation path. Full production UI/language/role acceptance pending."
-13,Server restart preserves data,BLOCKED,Native restore and staging PostgreSQL service restart verified with checkout replay and equivalent ledger. PostgreSQL-only application restart and production durability remain unverified.
-14,Reconnect and recover missed events,PARTIAL_LOCAL,C13 local owner state recovery and HTTP tests pass; cross-client replay unverified
-15,Tenant isolation across all clients,PARTIAL_LOCAL,C13 SQLite HTTP tenant isolation and restricted UI tests pass; all live client and PostgreSQL isolation unverified
+13,Server restart preserves data,PARTIAL_LOCAL,C14 isolated new company runtime restart with persisted sale/receipt/statement and verified writer configuration. Production durability/backup acceptance open.
+14,Reconnect and recover missed events,PARTIAL_LOCAL,C14 scoped staff Chromium offline/reconnect catches order without losing unsaved inputs; durable event replay and Android business sync open.
+15,Tenant isolation across all clients,PARTIAL_LOCAL,"C14 native PostgreSQL tenant-bound activation, staff/commerce account scope, direct foreign access denial and actual browser controls; all production clients unverified."
