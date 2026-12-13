@@ -59,7 +59,7 @@ class AffiliateFinanceTests(unittest.TestCase):
             panel=page.locator('#affiliate-finance')
             row=panel.locator('.record').filter(has_text=request['id'])
             expect(row).to_be_visible()
-            form=row.locator('form').filter(has=row.get_by_role('button',name='اعتماد الصرف'))
+            form=row.locator('form').filter(has=page.get_by_role('button',name='اعتماد الصرف'))
             form.locator('input[name=confirm]').check()
             form.get_by_role('button',name='اعتماد الصرف').click()
             expect(row).to_contain_text('approved')
