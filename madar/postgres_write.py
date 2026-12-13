@@ -380,12 +380,12 @@ def _return_destination(db, company, source, data, *, custody):
     return location
 
 
-def _post_journal(db, company, kind, ref, debit, credit, amount, *, sequence=None):
+def _post_journal(db, company, kind, ref, debit, credit, amount, *, sequence=None, effective_at=None):
     try:
         db.execute("""INSERT INTO journal(company,kind,ref,debit,credit,amount,posted_at,source_sequence)
-                      VALUES (%s,%s,%s,%s,%s,%s,date_trunc('second',clock_timestamp()),
+                      VALUES (%s,%s,%s,%s,%s,%s,COALESCE(%s::timestamptz,date_trunc('second',clock_timestamp())),
                              COALESCE(%s::bigint,(SELECT COALESCE(MAX(source_sequence),0)+1 FROM journal)))""",
-                   (company,kind,ref,debit,credit,amount,sequence))
+                   (company,kind,ref,debit,credit,amount,effective_at,sequence))
     except postgres.DatabaseError as error:
         if error.sqlstate=='23514' and error.diag.message_primary=='posting_period_closed':
             raise core.Problem(409,'posting_period_closed') from None

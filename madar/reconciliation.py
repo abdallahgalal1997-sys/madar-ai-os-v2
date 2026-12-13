@@ -76,6 +76,16 @@ def report(db, company, role, query, *, postgres=False):
     counts = {key: 0 for key in ('missing', 'orphan', 'premature', 'mismatch')}
     sql=DOCUMENTS
     if postgres:
+        from madar import postgres_storage as pg
+        if pg.opening_balances_available(db):
+            sql=sql.replace("),\nchecked AS (","""
+    UNION ALL
+    SELECT 'opening_balance',id,ABS(amount-previous_amount),
+           CASE WHEN amount>previous_amount THEN 'AR' ELSE 'OPENING_EQUITY' END,
+           CASE WHEN amount>previous_amount THEN 'OPENING_EQUITY' ELSE 'AR' END,
+           amount<>previous_amount FROM customer_opening_entries WHERE company=:company
+),
+checked AS (""")
         # PostgreSQL requires consistent boolean types across UNION branches.
         sql=sql.replace(",1 FROM",",TRUE FROM").replace(",1\n",",TRUE\n").replace("END,1\n","END,TRUE\n").replace("END,0,0","END,FALSE,FALSE")
     for row in st.rows(db,sql+'SELECT issue,COUNT(*) AS count FROM issues GROUP BY issue',params,postgres=postgres):

@@ -2800,3 +2800,267 @@ class PostgresCatalogTests(unittest.TestCase):
             self.assertTrue(response.value.ok,response.value.text())
             self.assertEqual('01012345674',response.value.json()['contact']['phone'])
             browser.close()
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresOpeningTests(unittest.TestCase):
+    def setUp(self):
+        from madar import reports
+        from datetime import datetime, timedelta
+        c=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.case=c
+        self.addCleanup(c.doCleanups)
+        c.setUp(procurement_staff=True)
+        self.path=c.company_b;self.company=self.path.rsplit('/',1)[-1]
+        self.route='/customers/'+c.rep_customer+'/opening-balance'
+        self.today=datetime.now(reports.CAIRO).date()
+        self.yesterday=self.today-timedelta(days=1)
+        c.stop()
+        self.assertEqual(36,c.pg.initialize_opening_balances(c.dsn,c.schema))
+        self.assertEqual(36,c.pg.initialize_opening_balances(c.dsn,c.schema))
+        c.start()
+        self.writers=c.configure_sales_writers()
+        self.owner=c.login('approval');self.accountant=c.login('procurement-accountant');self.rep=c.login('rep')
+    def post(self,route,body,actor=None,key=None,status=200):
+        return self.case.request(self.path+route,actor or self.owner,data=body,key=key or uuid4(),status=status)[0]
+    def get(self,route,actor=None,status=200):
+        return self.case.request(self.path+route,actor or self.owner,status=status)[0]
+    def opening(self,amount,revision,day=None):
+        return {'amount':amount,'revision':revision,'effective_on':(day or self.yesterday).isoformat(),
+                'source':'Synthetic legacy ledger','reason':'Opening reconciliation'}
+    def test_opening_and_correction_balance_reports_and_scope(self):
+        c=self.case
+        customer='/customers/'+c.rep_customer
+        before=self.get(customer+'/statement')['balance']
+        self.assertFalse(self.get(self.route)['known'])
+        self.get(self.route,self.rep,status=403)
+        self.post(self.route,self.opening(10000,0),self.accountant,status=403)
+        self.post(self.route,self.opening(10000,0),self.rep,status=403)
+        key=uuid4()
+        result=self.post(self.route,self.opening(10000,0),key=key)
+        self.assertEqual(result,self.post(self.route,self.opening(10000,0),key=key))
+        self.post(self.route,self.opening(10000,0),status=409)
+        self.assertEqual(before+10000,self.get(customer+'/statement')['balance'])
+        self.assertEqual(10000,self.get(self.route,self.accountant)['amount'])
+        self.post(self.route,self.opening(-2000,1))
+        self.assertEqual(before-2000,self.get(customer+'/statement')['balance'])
+        self.assertEqual([-2000,10000],[x['amount'] for x in self.get(self.route)['items']])
+        self.assertEqual(0,self.get('/reconciliation')['count'])
+        query='?from='+self.yesterday.isoformat()+'&to='+self.today.isoformat()
+        trial=self.get('/trial-balance'+query)
+        self.assertEqual(trial['totals']['debit'],trial['totals']['credit'])
+        equity=next(v for v in trial['accounts'] if v['account']=='OPENING_EQUITY')
+        self.assertEqual((12000,10000,2000),(equity['debit'],equity['credit'],equity['closing_debit']))
+        self.assertEqual(2000,self.get('/account-ledger'+query+'&account=OPENING_EQUITY')['closing'])
+        position=self.get(customer+'/statement?from='+self.today.isoformat()+'&to='+self.today.isoformat())
+        self.assertEqual(before-2000,position['balance'])
+        self.assertEqual(-2000,position['period']['opening'])
+        other=c.login('direct')
+        c.request(c.company_a+self.route,other,status=404)
+        self.post('/posting-period/close',{'through':self.yesterday.isoformat(),'revision':0,'reason':'Close opening date'})
+        self.post(self.route,self.opening(500,2),status=409)
+        self.post(self.route,self.opening(500,2,self.today),status=200)
+        self.assertEqual(3,self.get(self.route)['revision'])
+
+    def test_concurrent_zero_opening_and_late_failure_rollback(self):
+        from psycopg import errors
+        from concurrent.futures import ThreadPoolExecutor
+        c=self.case
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures=[pool.submit(self.post,self.route,self.opening(n,0),self.owner,uuid4(),(200,409)) for n in (2000,4000)]
+            results=[f.result() for f in futures]
+        self.assertEqual(1,sum('id' in r for r in results))
+        value=self.get(self.route)['amount']
+        self.assertIn(value,(2000,4000))
+        self.post(self.route,self.opening(value,1),status=409)
+        self.post(self.route,self.opening(5000,1,self.today.replace(year=self.today.year+1)),status=400)
+        # An explicit known zero is not a receipt or a positive journal entry.
+        zero='/customers/'+c.office_customer+'/opening-balance'
+        result=self.post(zero,self.opening(0,0))
+        self.assertTrue(self.get(zero)['known'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            self.assertIsNone(c.pg.one(db,"SELECT ref FROM journal WHERE company=%s AND ref=%s",self.company,result['id']))
+        # Direct insertion without a matching journal must fail on commit.
+        with closing(c.pg.connect(c.dsn,c.schema)) as db:
+            actor=c.pg.one(db,"SELECT user_id FROM members WHERE company=%s AND role='owner'",self.company)['user_id']
+            with self.assertRaises(errors.CheckViolation),c.pg.write(db):
+                db.execute("""INSERT INTO customer_opening_entries(company,id,customer,actor,revision,previous_amount,amount,effective_on,
+                            effective_at,source,reason) VALUES (%s,%s,%s,%s,2,%s,9999,%s,%s::date::timestamp AT TIME ZONE 'Africa/Cairo','Synthetic','No journal')""",
+                           (self.company,str(uuid4()),c.rep_customer,actor,value,self.today,self.today))
+            with self.assertRaises(errors.CheckViolation),c.pg.write(db):
+                db.execute("DELETE FROM customer_opening_entries WHERE company=%s AND customer=%s", (self.company,c.rep_customer))
+        self.assertEqual(1,self.get(self.route)['revision'])
+        self.post(self.route,self.opening(0,1,self.today))
+        self.assertEqual(0,self.get(self.route)['amount'])
+        self.assertEqual(0,self.get('/reconciliation')['count'])
+
+    def test_browser_opening_and_print(self):
+        from playwright.sync_api import sync_playwright,expect
+        c=self.case
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            directory=page.locator('section').filter(has=page.get_by_role('heading',name='الأواجل وأرصدة العملاء',exact=True)).last
+            directory.locator('[data-customer-id="'+c.rep_customer+'"]').click()
+            section=page.locator('section').filter(has=page.get_by_role('heading',name='الرصيد الافتتاحي للعميل',exact=True)).last
+            section.locator('input[name=amount]').fill('-25.50')
+            section.locator('input[name=effective_on]').fill(self.yesterday.isoformat())
+            section.locator('input[name=source]').fill('Verified test source')
+            section.locator('input[name=reason]').fill('Opening browser')
+            with page.expect_response(lambda r:r.url.endswith('/opening-balance') and r.request.method=='POST') as response:
+                section.get_by_role('button',name='ترحيل الرصيد الافتتاحي',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            self.assertEqual(-2550,response.value.json()['amount'])
+            browser.close()
+        print_path=self.path+'/customers/'+c.rep_customer+'/print'
+        html=c.request(print_path,self.owner,api=False)[0]
+        self.assertIn('رصيد افتتاحي / تصحيح',html)
+
+    def test_opening_with_dedicated_account_reader_and_receipt_writer(self):
+        from madar import postgres_account_reader,postgres_receipt_writer,postgres_tenant
+        from psycopg import errors
+        from psycopg.conninfo import make_conninfo
+        c=self.case
+        self.post(self.route,self.opening(8000,0))
+        before=self.get('/customers/'+c.rep_customer+'/statement')['balance']
+        readers={company:c.provision_company_writer(postgres_account_reader.bind,company) for company in (c.company,self.company)}
+        writers={company:c.provision_company_writer(postgres_receipt_writer.bind,company) for company in (c.company,self.company)}
+        configs={}
+        for name,data in (('reader',readers),('receipts',writers),('sales',self.writers)):
+            f=c.database.parent/('opening-'+name+'.json');f.touch(mode=0o600);f.write_text(json.dumps(data));configs[name]=f
+        c.stop();c.start(account_read_config=configs['reader'],receipt_write_config=configs['receipts'],sales_write_config=configs['sales'])
+        self.owner=c.login('approval');self.rep=c.login('rep')
+        customer='/customers/'+c.rep_customer
+        self.assertEqual(before,self.get(customer+'/statement',self.rep)['balance'])
+        key=uuid4()
+        receipt=self.post(customer+'/receipts',{'amount':1500},self.rep,key)
+        self.assertEqual(receipt,self.post(customer+'/receipts',{'amount':1500},self.rep,key))
+        self.assertEqual(before-1500,self.get(customer+'/statement',self.rep)['balance'])
+        self.assertEqual(0,self.get('/reconciliation')['count'])
+        # Dedicated reader cannot mutate the source even with valid tenant scope.
+        dsn=make_conninfo(c.dsn,**readers[self.company])
+        with closing(c.pg.connect(dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company):
+            self.assertIsNone(c.pg.one(db,'SELECT customer FROM customer_opening_entries WHERE company=%s',c.company))
+        with closing(c.pg.connect(dsn,c.schema)) as db:
+            with self.assertRaises(errors.InsufficientPrivilege),postgres_tenant.tenant_transaction(db,c.schema,self.company,writable=True):
+                db.execute("DELETE FROM customer_opening_entries WHERE company=%s",(self.company,))
+
+
+
+    def test_batch_preview_atomic_correction_and_browser(self):
+        from playwright.sync_api import sync_playwright,expect
+        c=self.case
+        a,b=c.rep_customer,c.office_customer
+        route_b='/customers/'+b+'/opening-balance'
+        payload={'items':[{'customer':a,**self.opening(3000,0)},{'customer':b,**self.opening(-1000,0)}]}
+        self.post('/opening-balances/preview',payload,self.accountant,status=403)
+        self.post('/opening-balances/batch',payload,self.rep,status=403)
+        preview=self.post('/opening-balances/preview',payload)
+        self.assertEqual((2,3000,1000),(preview['valid_count'],preview['debit_delta'],preview['credit_delta']))
+        self.assertEqual(0,self.get(self.route)['revision'])
+        bad={'items':[payload['items'][0],{**payload['items'][1],'customer':c.customer}]}
+        self.assertEqual(1,self.post('/opening-balances/preview',bad)['valid_count'])
+        self.post('/opening-balances/batch',bad,status=404)
+        self.assertEqual(0,self.get(self.route)['revision'])
+        dup={'items':[payload['items'][0],payload['items'][0]]}
+        self.post('/opening-balances/batch',dup,status=409)
+        self.assertEqual(0,self.get(self.route)['revision'])
+        key=uuid4()
+        result=self.post('/opening-balances/batch',payload,key=key)
+        self.assertEqual(result,self.post('/opening-balances/batch',payload,key=key))
+        self.assertEqual((3000,-1000),(self.get(self.route)['amount'],self.get(route_b)['amount']))
+        # A stale revision on the second row must roll back the entire correction.
+        stale={'items':[{'customer':a,**self.opening(3500,1,self.today)},{'customer':b,**self.opening(0,0,self.today)}]}
+        self.post('/opening-balances/batch',stale,status=409)
+        self.assertEqual(3000,self.get(self.route)['amount'])
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('section').filter(has=page.get_by_role('heading',name='استيراد أرصدة افتتاحية أو تصحيح جماعي',exact=True)).last
+            panel.locator('textarea').fill(a+'\t35.50\t1\n'+b+'\t0\t1')
+            panel.locator('input[name=source]').fill('Verified batch source')
+            panel.locator('input[name=reason]').fill('Batch correction')
+            with page.expect_response(lambda r:r.url.endswith('/opening-balances/preview')) as response:
+                panel.get_by_role('button',name='معاينة الدفعة').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            expect(panel.get_by_role('button',name='ترحيل الدفعة المعتمدة')).to_be_enabled()
+            with page.expect_response(lambda r:r.url.endswith('/opening-balances/batch')) as response:
+                panel.get_by_role('button',name='ترحيل الدفعة المعتمدة').click()
+            self.assertTrue(response.value.ok,response.value.text())
+            browser.close()
+        self.assertEqual((3550,0),(self.get(self.route)['amount'],self.get(route_b)['amount']))
+        self.assertEqual(0,self.get('/reconciliation')['count'])
+
+
+@unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
+                     os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
+                     'independent disposable PostgreSQL staging clusters required')
+class PostgresOpeningRecoveryTests(unittest.TestCase):
+    def test_c14_upgrade_preserves_history_and_restore(self):
+        from madar import current_snapshot,postgres_migration,postgres_recovery,postgres_statements,reconciliation,reports
+        from datetime import datetime
+        from psycopg import sql
+        c=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(c.doCleanups)
+        c.setUp(procurement_staff=True,procurement_history=True)
+        company=c.company_b.rsplit('/',1)[-1]
+        # The 94-table contract is still 57 -> 035. Only the account chart
+        # receives a new seed; compare all other mapped fingerprints unchanged.
+        tables=tuple(t for t in current_snapshot.TABLES if t.name!='operating_accounts')
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            before=postgres_migration.manifest(db,postgres=True,tables=tables)
+        c.stop()
+        self.assertEqual(36,c.pg.initialize_opening_balances(c.dsn,c.schema))
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            self.assertEqual(before,postgres_migration.manifest(db,postgres=True,tables=tables))
+        c.start()
+        owner=c.login('approval');today=datetime.now(reports.CAIRO).date().isoformat()
+        c.request(c.company_b+'/customers/'+c.rep_customer+'/opening-balance',owner,
+                  data={'amount':9000,'revision':0,'effective_on':today,'source':'Synthetic books','reason':'Opening'},key=uuid4())
+        # Rehearsal backup uses the existing native tools and excludes auth sessions.
+        c.stop()
+        target=os.environ['MADAR_TEST_POSTGRES_RESTORE_DSN']
+        def cleanup_target():
+            with closing(c.pg.connect(target,c.schema)) as db,c.pg.write(db):
+                db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(c.schema)))
+        self.addCleanup(cleanup_target)
+        def state(db):
+            rows=c.pg.rows(db,"SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE' ORDER BY table_name")
+            import hashlib
+            result={}
+            for r in rows:
+                name=r['table_name']
+                if name in ('sessions','tenant_bindings'):continue
+                values=db.execute(sql.SQL('SELECT to_jsonb(t)::text AS value FROM {} t ORDER BY to_jsonb(t)::text COLLATE "C"').format(sql.Identifier(name)))
+                digest=hashlib.sha256();count=0
+                for v in values:
+                    digest.update(v['value'].encode()+b'\n');count+=1
+                result[name]=(count,digest.hexdigest())
+            return result
+        with tempfile.TemporaryDirectory() as directory:
+            archive=Path(directory)/'opening036.dump'
+            with closing(c.pg.connect(c.dsn,c.schema)) as db:
+                before=state(db)
+                expected=postgres_statements.statement(db,company,{'id':c.rep_customer})
+                postgres_recovery._native(db,'pg_dump','--format=custom','--no-owner','--no-privileges',
+                    '--schema='+c.schema,'--exclude-table-data='+c.schema+'.sessions',
+                    '--exclude-table-data='+c.schema+'.tenant_bindings','--file='+str(archive))
+            with closing(c.pg.connect(target,c.schema)) as db:
+                postgres_recovery._native(db,'pg_restore','--exit-on-error','--single-transaction','--no-owner','--no-privileges',str(archive))
+                self.assertEqual(before,state(db))
+                self.assertEqual(expected,postgres_statements.statement(db,company,{'id':c.rep_customer}))
+                self.assertEqual(0,reconciliation.report(db,company,'owner','',postgres=True)['count'])
+                self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
+                self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM tenant_bindings')['n'])
+                self.assertEqual(36,c.pg.one(db,'SELECT max(version) AS n FROM storage_migrations')['n'])
+        c.start()

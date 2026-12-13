@@ -602,14 +602,34 @@ TRANSFER_CHECKS = {
 }
 
 
+OPENING_COLUMNS=('company','id','customer','actor','revision','previous_amount','amount','effective_on','effective_at','source','reason','created')
+OPENING_INSERT=OPENING_COLUMNS[:-1]
+OPENING_EVENTS={
+    'journal': """(kind='opening_balance' AND EXISTS (
+       SELECT 1 FROM {schema}.customer_opening_entries b WHERE b.company=journal.company AND b.id=journal.ref
+         AND b.amount<>b.previous_amount AND abs(b.amount-b.previous_amount)=journal.amount
+         AND b.effective_at=journal.posted_at AND debit=CASE WHEN b.amount>b.previous_amount THEN 'AR' ELSE 'OPENING_EQUITY' END
+         AND credit=CASE WHEN b.amount>b.previous_amount THEN 'OPENING_EQUITY' ELSE 'AR' END))""",
+    'audit': """(action='customer.opening_balance' AND EXISTS (
+        SELECT 1 FROM {schema}.customer_opening_entries b WHERE b.company=audit.company AND b.id=audit.subject AND b.actor=audit.actor))""",
+    'outbox': """EXISTS (SELECT 1 FROM {schema}.audit a JOIN {schema}.customer_opening_entries b
+       ON b.company=a.company AND b.id=a.subject AND b.actor=a.actor
+       WHERE a.id=outbox.id AND a.action='customer.opening_balance' AND outbox.event=a.action
+         AND b.company=outbox.payload::jsonb->>'company' AND b.customer=outbox.payload::jsonb->>'customer'
+         AND b.revision=(outbox.payload::jsonb->>'revision')::bigint
+         AND b.amount-b.previous_amount=(outbox.payload::jsonb->>'delta')::bigint)""",
+}
+
+
 def _extend(db, schema, login, oid):
     namespace = sql.Identifier(schema)
+    opening=pg.opening_balances_available(db)
     custody_match = sql.SQL(transactions.CUSTODY_MATCH).format(
         schema=sql.SQL('{}.').format(namespace),company=sql.SQL('company_id'),product=sql.SQL('product_id'))
     db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,custody_match=custody_match,
         inventory_revision=sql.SQL(REVISION).format(schema=sql.SQL('{}.').format(namespace),
             company=sql.SQL('company_id'),product=sql.SQL('product_id'),rep=sql.SQL('rep_id')),locks=sql.SQL(', ').join(
-        sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(35))),prepare=False)
+        sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(36 if opening else 35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
                             ('staff_sale_stock','text,text'),('staff_period_state','text'),('staff_inventory_revision','text,text,text'),('staff_return_custody_matches','text,text'),
                             ('staff_dispatch_can_report','text,text,text,bigint'),
@@ -617,7 +637,7 @@ def _extend(db, schema, login, oid):
         qualified = sql.Identifier(schema,name)
         db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}({}) FROM PUBLIC').format(qualified,sql.SQL(signature)))
         db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {}({}) TO {}').format(qualified,sql.SQL(signature),login))
-    for privilege, contracts in (('SELECT',READ),('INSERT',INSERT),('UPDATE',UPDATE)):
+    for privilege, contracts in (('SELECT',READ|({'customer_opening_entries':OPENING_COLUMNS} if opening else {})),('INSERT',INSERT|({'customer_opening_entries':OPENING_INSERT} if opening else {})),('UPDATE',UPDATE)):
         for relation, columns in contracts.items():
             db.execute(sql.SQL('GRANT {} ({}) ON {} TO {}').format(
                 sql.SQL(privilege),sql.SQL(', ').join(map(sql.Identifier,columns)),
@@ -728,6 +748,8 @@ def _extend(db, schema, login, oid):
             sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(
                 schema=namespace,order_events=sql.SQL(ORDER_EVENTS),document_events=sql.SQL(DOCUMENT_EVENTS),
                 transfer_events=sql.SQL(TRANSFER_EVENTS)))
+        if opening and relation in OPENING_EVENTS:
+            condition=sql.SQL('({}) OR ({})').format(condition,sql.SQL(OPENING_EVENTS[relation]).format(schema=namespace))
         db.execute(sql.SQL('ALTER POLICY {} ON {} WITH CHECK ({})').format(
             sql.Identifier('stage_receipts_'+str(oid)),sql.Identifier(schema,relation),condition))
 
@@ -748,6 +770,11 @@ class SalesWriter:
             raise ValueError('Invalid or unavailable PostgreSQL staging sales writer configuration.') from None
 
     def require_role(self, db):
+        opening=pg.opening_balances_available(db)
+        read_columns=READ|({'customer_opening_entries':OPENING_COLUMNS} if opening else {})
+        insert_columns=INSERT|({'customer_opening_entries':OPENING_INSERT} if opening else {})
+        if opening and not pg.one(db,"SELECT has_column_privilege('customer_opening_entries','amount','SELECT') AND has_column_privilege('customer_opening_entries','amount','INSERT') AS ok")['ok']:
+            raise PermissionError('Migration 036 needs a fresh sales writer binding.')
         if postgres_tenant.eligible_role(db,self.schema,db.info.user) is None:
             raise PermissionError('Sales writer requires an eligible login.')
         if not pg.one(db, """
@@ -766,8 +793,8 @@ class SalesWriter:
                       OR (c.relname <> ALL(%s::text[]) AND has_any_column_privilege(c.oid,'UPDATE')))
               ) AS safe
             FROM unnest(%s::text[]) AS tables(name)
-        """,sorted(receipts.READ_COLUMNS.keys()|READ.keys()),sorted(receipts.INSERT_COLUMNS.keys()|INSERT.keys()),
-            list(UPDATE),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|READ.keys()|INSERT.keys())-
+        """,sorted(receipts.READ_COLUMNS.keys()|read_columns.keys()),sorted(receipts.INSERT_COLUMNS.keys()|insert_columns.keys()),
+            list(UPDATE),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|read_columns.keys()|insert_columns.keys())-
                                 {'sales_account_entries','sales_dispatch_progress','sales_purchase_receipt_check','sales_supplier_return_check','sales_custody_check','operating_accounts'}))['safe']:
             raise PermissionError('Sales writer has missing or unsafe privileges.')
 

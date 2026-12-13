@@ -130,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
             limit = branding.MAX_BODY_BYTES if re.fullmatch(r'/api/v1/master/companies/[a-f0-9-]+/branding', path) else 16384
             if re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/customers/import/workbook', path):
                 limit = customer_workbook.MAX_REQUEST_BYTES
-            elif re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/customers/import(?:/preview)?', path):
+            elif re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/(?:customers/import(?:/preview)?|opening-balances/(?:preview|batch))', path):
                 limit = 256 * 1024
             if not 1 <= size <= limit:
                 raise ValueError()

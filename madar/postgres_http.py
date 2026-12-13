@@ -47,7 +47,7 @@ class StagingRuntime:
         except pg.DatabaseError:
             raise ValueError('PostgreSQL staging database is unavailable.') from None
         if not ready:
-            raise ValueError('PostgreSQL staging schema 035 is unavailable.')
+            raise ValueError('PostgreSQL staging schema 035/036 is unavailable.')
         self.account_reader = AccountReader(self.dsn, schema, account_read_config) if account_read_config is not None else None
 
         self.receipt_writer = (ReceiptWriter(self.dsn, schema, receipt_write_config)
@@ -62,7 +62,7 @@ class StagingRuntime:
     def ready(self):
         with closing(self.connect()) as db, pg.read(db):
             versions = pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')
-            if [row['version'] for row in versions] != list(range(1,36)):
+            if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37))):
                 return False
         if self.auth.restricted:
             with self.auth.connection():
@@ -302,6 +302,7 @@ class StagingRuntime:
             """, company, rep, rep))
         return {
             'mode': 'postgres_staging',
+            'opening_balances_enabled':pg.opening_balances_available(db),
             'company': {'id': company, 'name': identity['name']},
             'branding': identity, 'role': role, 'access_config': access, 'flow': flow,
             'treasury':treasury.workspace(db,company,{'id':rep},role,postgres=True),

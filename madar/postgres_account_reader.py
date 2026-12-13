@@ -29,6 +29,13 @@ PROJECTIONS = {
 }
 
 
+OPENING_PROJECTION={'customer_opening_entries':('company','id','customer','amount','previous_amount')}
+
+
+def opening_projection(db):
+    return OPENING_PROJECTION if pg.opening_balances_available(db) else {}
+
+
 def bind(dsn, schema, principal, company):
     from tools.run_staging_acceptance import preflight
 
@@ -38,8 +45,8 @@ def bind(dsn, schema, principal, company):
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
         pg.lock_schema_migrations(db, schema)
         versions = pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')
-        if [row['version'] for row in versions] != list(range(1,36)):
-            raise ValueError('Account reader binding requires PostgreSQL migration 035.')
+        if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37))):
+            raise ValueError('Account reader binding requires PostgreSQL migration 035 or 036.')
         role = postgres_tenant.eligible_role(db, schema, principal)
         if role is None or not pg.one(db, 'SELECT id FROM companies WHERE id=%s', company):
             raise ValueError('Use a dedicated unprivileged login and an existing company.')
@@ -57,7 +64,7 @@ def bind(dsn, schema, principal, company):
         db.execute('INSERT INTO tenant_bindings(principal,company) VALUES (%s,%s)', (role['oid'],company))
         login = sql.Identifier(principal)
         db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(schema),login))
-        for relation, fields in PROJECTIONS.items():
+        for relation, fields in (PROJECTIONS|opening_projection(db)).items():
             db.execute(sql.SQL('GRANT SELECT ({}) ON {} TO {}').format(
                 sql.SQL(', ').join(map(sql.Identifier,fields)),sql.Identifier(schema,relation),login))
 
@@ -92,7 +99,9 @@ class AccountReader:
         with closing(pg.connect(dsn,self.schema)) as db:
             db.execute("SET statement_timeout = '5s'")
             with postgres_tenant.tenant_transaction(db,self.schema,company):
-                tables = [name for name in PROJECTIONS if name != 'sales_account_entries']
+                tables = [name for name in PROJECTIONS|opening_projection(db) if name != 'sales_account_entries']
+                if opening_projection(db) and not pg.one(db,"SELECT has_column_privilege('customer_opening_entries','customer','SELECT') AS ok")['ok']:
+                    raise PermissionError('Migration 036 needs a fresh account reader binding.')
                 if postgres_tenant.eligible_role(db,self.schema,db.info.user) is None:
                     raise PermissionError('Account reader no longer has an eligible login.')
                 if not pg.one(db, """

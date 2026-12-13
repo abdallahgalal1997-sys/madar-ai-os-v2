@@ -970,7 +970,7 @@ function accountsPanel(path, customers, role, cash, refresh, shortcuts, access) 
 }
 
 function customerStatementPanel(endpoint, full, operational=null) {
-  const labels = {invoice:'فاتورة بيع',receipt:'تحصيل',sale_return:'مرتجع بيع',customer_refund:'رد نقدي للعميل'};
+  const labels = {invoice:'فاتورة بيع',receipt:'تحصيل',sale_return:'مرتجع بيع',customer_refund:'رد نقدي للعميل',opening_balance:'رصيد افتتاحي / تصحيح'};
   const saved = customerStatementPeriods.get(endpoint);
   const from = input('from','date',{value:saved?.from || ''});
   const to = input('to','date',{value:saved?.to || ''});
@@ -1426,7 +1426,7 @@ function businessIntelligencePanel(path,role,legacy,openCustomer) {
   let selected=null,kind=null,page=1,ticket=0,tab='overview',opportunityMode='dormant';
   const fmt=n=>n===null||n===undefined?'—':money.format(n/100);
   const integer=n=>String(n);
-  const name={invoice:'فاتورة بيع',sale_return:'مرتجع بيع',receipt:'تحصيل',expense:'مصروف'};
+  const name={invoice:'فاتورة بيع',sale_return:'مرتجع بيع',receipt:'تحصيل',expense:'مصروف',equity:'حقوق ملكية'};
   const dimensions={day:'اليوم',actor:'المستخدم',team:'الفريق',product:'الصنف',customer:'العميل',territory:'المنطقة'};
   function reset(){selected=null;kind=null;page=1;return load();}
   for(const [title,start,end] of [['اليوم',today,today],['أمس',shift(today,-1),shift(today,-1)],['آخر 7 أيام',shift(today,-6),today],['آخر 30 يومًا',shift(today,-29),today],['هذا الشهر',today.slice(0,7)+'-01',today]]) presets.append(el('button',{type:'button',className:'secondary',onclick:()=>{from.value=start;to.value=end;reset();}},title));
@@ -1744,7 +1744,7 @@ function postingPeriodPanel(path, role, refresh, canWrite=true) {
 function chartAccountsPanel(path, role, refresh, canWrite=true) {
   const result = el('div');
   const editable = canWrite && role === 'owner';
-  const categories = {asset:'أصل',liability:'التزام',revenue:'إيراد',contra_revenue:'حساب مقابل للإيراد',expense:'مصروف'};
+  const categories = {asset:'أصل',liability:'التزام',revenue:'إيراد',contra_revenue:'حساب مقابل للإيراد',expense:'مصروف',equity:'حقوق ملكية'};
   queueMicrotask(async () => {
     try {
       const chart = await api(path+'/chart-of-accounts');
@@ -1883,7 +1883,7 @@ function reconciliationPanel(path) {
         const accounts = (debit,credit) => el('bdi',{},debit || '—',' / ',credit || '—');
         const rows = report.issues.map(row => {
           const mismatch = [row.wrong_amount ? 'المبلغ' : '',row.wrong_accounts ? 'الحسابات' : ''].filter(Boolean);
-          return [reportKinds[row.kind],el('bdi',{},row.ref),
+          return [(row.kind==='opening_balance'?'رصيد افتتاحي / تصحيح':reportKinds[row.kind]),el('bdi',{},row.ref),
             row.issue === 'mismatch' ? mismatch.join(' و') : labels[row.issue],
             format(row.document_amount),format(row.journal_amount),
             accounts(row.kind === 'receipt' && row.expected_credit ? 'CASH | REP_CUSTODY' : row.expected_debit,
@@ -1943,7 +1943,7 @@ function accountLedgerPanel(path) {
         metric('رصيد آخر الفترة',balance(ledger.closing)));
       const rows = ledger.entries.map(entry => [
         cairoTime.format(new Date(entry.posted_at.replace(' ','T')+'Z')),
-        reportKinds[entry.kind],entry.customer || '—',entry.other_name,
+        (entry.kind==='opening_balance'?'رصيد افتتاحي / تصحيح':reportKinds[entry.kind]),entry.customer || '—',entry.other_name,
         el('bdi',{title:entry.ref},entry.ref.slice(0,8)),
         entry.debit_amount ? format(entry.debit_amount) : '—',
         entry.credit_amount ? format(entry.credit_amount) : '—',balance(entry.balance)
@@ -5969,6 +5969,67 @@ function postgresStagingCatalog(path,data,refresh){
   return panel('إدارة الأصناف والأسعار',notice,content);
 }
 
+function postgresOpeningBatchPanel(path,data,refresh){
+  const rows=el('textarea',{rows:5,placeholder:'معرف العميل\tالرصيد بالجنيه\tرقم المراجعة',maxLength:30000});
+  const day=input('effective_on','date',{value:cairoDate.format(new Date()),max:cairoDate.format(new Date())});
+  const source=input('source','text',{maxLength:250}),reason=input('reason','text',{maxLength:250});
+  const result=el('div'),notice=el('p',{className:'stock-hint',role:'status'});
+  let approved=null,version=0;
+  const submit=el('button',{type:'button',disabled:true,onclick:async()=>{const payload=approved;submit.disabled=true;if(payload)await refresh('/opening-balances/batch',payload,'تم ترحيل كل الأرصدة دون حذف أي سجل.',true);}},'ترحيل الدفعة المعتمدة');
+  function invalidate(){version++;approved=null;submit.disabled=true;result.replaceChildren();notice.textContent='';}
+  for(const control of [rows,day,source,reason])control.oninput=invalidate;
+  const preview=el('button',{type:'button',className:'secondary',onclick:async()=>{
+    invalidate();const v=version;
+    try{
+      const cells=rows.value.replace(/\r/g,'').split('\n').filter(x=>x.trim()).map(x=>x.split('\t').map(f=>f.trim()));
+      if(!cells.length||cells.length>100||cells.some(x=>x.length!==3||!/^[-]?[0-9]{1,11}(\.[0-9]{1,2})?$/.test(x[1])||!/^\d{1,9}$/.test(x[2])))throw new Error('الصق من 1 إلى 100 صفًا: المعرف، الرصيد، رقم المراجعة.');
+      const payload={items:cells.map(([customer,value,revision])=>({customer,amount:value.startsWith('-')?-cents(value.slice(1)):cents(value),
+        revision:Number(revision),effective_on:day.value,source:source.value,reason:reason.value}))};
+      const report=await api(path+'/opening-balances/preview',payload);
+      if(v!==version||!result.isConnected)return;
+      notice.textContent=report.valid_count+' / '+report.count+' صالح · مدين '+formatPiastres(report.debit_delta)+' · دائن '+formatPiastres(report.credit_delta);
+      const valid=report.items.map(x=>[String(x.index+1),x.name,formatPiastres(x.before),formatPiastres(x.after),formatPiastres(x.delta),'صالح']);
+      const failed=report.errors.map(x=>[String(x.index+1),'—','—','—','—',errors[x.error]||x.error]);
+      result.replaceChildren(stockResponsiveTable(['الصف','العميل','السابق','الجديد','الفرق','التحقق'],[...valid,...failed],'معاينة الأرصدة'));
+      if(!report.errors.length){approved=payload;submit.disabled=false;}
+    }catch(error){if(v===version)notice.textContent=errorMessage(error);}
+  }},'معاينة الدفعة');
+  return panel('استيراد أرصدة افتتاحية أو تصحيح جماعي',
+    el('p',{},'الصق 3 أعمدة من Excel: معرف العميل، الرصيد (المدين موجب والدائن سالب)، المراجعة الحالية (0 لأول إدخال). يتم رفض الدفعة بالكامل عند أي خطأ.'),
+    el('details',{},el('summary',{},'معرفات العملاء'),stockResponsiveTable(['العميل','المعرف'],data.customers.map(c=>[c.name,c.id]),'معرفات العملاء')),
+    label('بيانات الدفعة',rows),label('تاريخ الأثر',day),label('المصدر',source),label('السبب',reason),
+    el('div',{className:'toolbar'},preview,submit),notice,result);
+}
+
+function postgresOpeningBalancePanel(path,customer,data,refresh){
+  const section=el('section',{},el('h2',{},'الرصيد الافتتاحي للعميل'));
+  const content=el('div'),notice=el('p',{className:'stock-hint',role:'status'});
+  const route='/customers/'+customer+'/opening-balance';
+  const owner=data.role==='owner'&&luxeActionAllowed(data.access_config,'finance');
+  section.append(el('p',{className:'stock-hint'},'الرصيد المدين موجب والدائن سالب. التصحيح يضيف الفرق فقط ولا يحذف قيدًا تاريخيًا.'),notice,content);
+  queueMicrotask(async()=>{
+    try{
+      const v=await api(path+route);if(!section.isConnected)return;
+      notice.textContent=v.known?'الرصيد الافتتاحي المعتمد: '+balanceText(v.amount):'لا يوجد رصيد افتتاحي معتمد.';
+      const history=stockResponsiveTable(['المراجعة','الرصيد السابق','الرصيد الجديد','تاريخ الأثر','المصدر','السبب'],
+        v.items.map(x=>[String(x.revision),formatPiastres(x.previous_amount),formatPiastres(x.amount),x.effective_on,x.source,x.reason]),'سجل الأرصدة الافتتاحية');
+      content.replaceChildren(history);
+      if(owner){
+        const value=input('amount','text',{inputMode:'decimal',pattern:'-?[0-9]{1,11}(\\.[0-9]{1,2})?',dir:'ltr',value:(v.amount/100).toFixed(2)});
+        const day=input('effective_on','date',{value:v.effective_on||cairoDate.format(new Date()),min:v.effective_on||undefined,max:cairoDate.format(new Date())});
+        const edit=form([label('الرصيد بالجنيه (مدين + / دائن -)',value),label('تاريخ الأثر',day),
+          label('مصدر الرصيد الموثوق',input('source','text',{maxLength:250})),label('سبب التسجيل أو التصحيح',input('reason','text',{maxLength:250}))],
+          v.known?'ترحيل تصحيح الرصيد':'ترحيل الرصيد الافتتاحي',fields=>{
+            const negative=fields.amount.startsWith('-'),minor=cents(negative?fields.amount.slice(1):fields.amount);
+            return refresh(route,{...fields,amount:negative?-minor:minor,revision:v.revision},'تم ترحيل الرصيد دون تغيير السجلات السابقة.',true);
+          });
+        content.append(edit);
+      }
+    }catch(error){if(section.isConnected)notice.textContent=errorMessage(error);}
+  });
+  return section;
+}
+
 function postgresStagingCompany(path, data, refresh, version) {
   document.body.dataset.workspace = 'company';
   const canSales = luxeActionAllowed(data.access_config, 'sales');
@@ -6018,6 +6079,7 @@ function postgresStagingCompany(path, data, refresh, version) {
       labels[order.stage || order.status] || order.stage || order.status
     ]));
     report.replaceChildren(el('h3',{},account.customer.name),controls.details,...controls.contactForm,...controls.pricing,
+      ...(data.opening_balances_enabled&&data.role!=='rep'?[postgresOpeningBalancePanel(path,id,data,refresh)]:[]),
       el('details',{},el('summary',{},'آخر طلبات العميل'),recentOrders),customerStatementPanel(endpoint,account),
       ...(canCollect && data.role !== 'rep' && account.balance < 0 ? [customerCashRefundForm(id,refresh)] : []));
     status();
@@ -6056,6 +6118,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
     ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
     ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),
+    ...(data.opening_balances_enabled&&data.role==='owner'&&luxeActionAllowed(data.access_config,'finance')?[postgresOpeningBatchPanel(path,data,refresh)]:[]),
     postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
   );

@@ -80,13 +80,14 @@ def write_group(action):
     root=action.strip('/').split('/')[0]
     if module_for(action)=='procurement': return 'procurement'
     if root=='customers':
+        if action.endswith('/opening-balance'): return 'finance'
         if action.endswith('/receipts') or action.endswith('/refunds'): return 'collections'
         if action.endswith('/tracking-sites'): return 'field'
         return 'customers'
     if root in ('orders','quotations','sales-documents','returns'): return 'sales'
     if root in ('visits','location','weekly-plans','weekly-plan-items','followups','missed-visit-followups','field-targets','field-prospects','field-performance-policy','field-territories'): return 'field'
     if root in ('stock-transfers','stock-transfer-settings','stock-custody','products','product-categories'): return 'inventory'
-    if root in ('financial-wallets','cash-counts','expenses','expense-categories','handovers','posting-period','chart-of-accounts'): return 'finance'
+    if root in ('financial-wallets','cash-counts','expenses','expense-categories','handovers','posting-period','chart-of-accounts','opening-balances'): return 'finance'
     if root in ('notifications','push'): return 'notifications'
     return None
 

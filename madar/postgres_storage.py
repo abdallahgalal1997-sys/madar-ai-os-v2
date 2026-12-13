@@ -348,6 +348,26 @@ def initialize_affiliate(dsn, schema):
                                  '033_remaining_business_tables.sql', '034_online_commerce.sql', '035_affiliate.sql'))
 
 
+def initialize_opening_balances(dsn, schema):
+    # Never migrate a production or arbitrary schema via this rehearsal entry.
+    import os, re
+    from tools.run_staging_acceptance import preflight
+    preflight()
+    if dsn!=os.environ.get('MADAR_TEST_POSTGRES_DSN') or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}',schema):
+        raise ValueError('Opening balance migration requires the disposable C14 schema.')
+    with closing(connect(dsn,schema)) as db, read(db):
+        if [row['version'] for row in rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37))):
+            raise ValueError('Import and reconcile the C14 snapshot before migration 036.')
+        if one(db,'SELECT 1 AS bound FROM tenant_bindings LIMIT 1') and not opening_balances_available(db):
+            raise ValueError('Run migration 036 before binding fresh staging staff logins.')
+    return migrate(dsn,schema,(*SERVER_AUTH_MIGRATIONS,'032_commercial_documents.sql',
+        '033_remaining_business_tables.sql','034_online_commerce.sql','035_affiliate.sql','036_opening_balances.sql'))
+
+
+def opening_balances_available(db):
+    return one(db,"SELECT to_regclass('customer_opening_entries') IS NOT NULL AS enabled")['enabled']
+
+
 def find_login_user(db, email):
     return one(db, 'SELECT id,password FROM users WHERE email=%s', email)
 

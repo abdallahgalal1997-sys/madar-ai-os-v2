@@ -8,7 +8,7 @@ from functools import partial
 from psycopg import sql
 
 from madar import core, postgres_storage as pg, postgres_tenant, postgres_transactions
-from madar.postgres_account_reader import PROJECTIONS, load_company_dsns
+from madar.postgres_account_reader import PROJECTIONS, load_company_dsns, opening_projection
 
 
 READ_COLUMNS = {
@@ -95,8 +95,8 @@ def bind(dsn, schema, principal, company, *, extend=None):
         raise ValueError('Receipt writer binding requires the isolated C14 staging schema.')
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
         pg.lock_schema_migrations(db,schema)
-        if [row['version'] for row in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] != list(range(1,36)):
-            raise ValueError('Receipt writer binding requires PostgreSQL migration 035.')
+        if [row['version'] for row in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37))):
+            raise ValueError('Receipt writer binding requires PostgreSQL migration 035 or 036.')
         role = postgres_tenant.eligible_role(db,schema,principal)
         if role is None or not pg.one(db,'SELECT id FROM companies WHERE id=%s',company):
             raise ValueError('Use a dedicated unprivileged login and an existing company.')
@@ -119,7 +119,7 @@ def bind(dsn, schema, principal, company, *, extend=None):
         allocator = sql.Identifier(schema,'receipt_write_sequences')
         db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}(text) FROM PUBLIC').format(allocator))
         db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {}(text) TO {}').format(allocator,login))
-        for access, projections in (('SELECT',READ_COLUMNS),('INSERT',INSERT_COLUMNS)):
+        for access, projections in (('SELECT',READ_COLUMNS|opening_projection(db)),('INSERT',INSERT_COLUMNS)):
             for relation, fields in projections.items():
                 db.execute(sql.SQL('GRANT {} ({}) ON {} TO {}').format(
                     sql.SQL(access),sql.SQL(', ').join(map(sql.Identifier,fields)),
@@ -155,6 +155,9 @@ class ReceiptWriter:
             raise ValueError('Invalid or unavailable PostgreSQL staging receipt writer configuration.') from None
 
     def require_role(self, db):
+        read_columns=READ_COLUMNS|opening_projection(db)
+        if opening_projection(db) and not pg.one(db,"SELECT has_column_privilege('customer_opening_entries','customer','SELECT') AS ok")['ok']:
+            raise PermissionError('Migration 036 needs a fresh receipt writer binding.')
         if postgres_tenant.eligible_role(db,self.schema,db.info.user) is None:
             raise PermissionError('Receipt writer requires an eligible login.')
         if not pg.one(db, """
@@ -171,7 +174,7 @@ class ReceiptWriter:
                       OR (c.relname <> ALL(%s::text[]) AND has_any_column_privilege(c.oid,'INSERT')))
               ) AS safe
             FROM unnest(%s::text[]) AS tables(name)
-        """,list(READ_COLUMNS),list(INSERT_COLUMNS),sorted((READ_COLUMNS.keys()|INSERT_COLUMNS.keys())-{'sales_account_entries'}))['safe']:
+        """,list(read_columns),list(INSERT_COLUMNS),sorted((read_columns.keys()|INSERT_COLUMNS.keys())-{'sales_account_entries'}))['safe']:
             raise PermissionError('Receipt writer has missing or unsafe privileges.')
 
     def receive(self, company, actor, customer, key, data):

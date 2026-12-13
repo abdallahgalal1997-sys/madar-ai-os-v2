@@ -4,7 +4,7 @@ ENTRY_LABELS = {
     'invoice':'فاتورة بيع',
     'receipt':'تحصيل',
     'sale_return':'مرتجع بيع',
-    'customer_refund':'رد نقدي للعميل',
+    'customer_refund':'رد نقدي للعميل', 'opening_balance':'رصيد افتتاحي / تصحيح',
 }
 
 

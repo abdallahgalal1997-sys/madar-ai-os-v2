@@ -7,10 +7,11 @@ def statement(db, company, customer, period=None):
     if period is None:
         opening = 0
         metadata = {}
-        entries = pg.rows(db, '''
+        order='posted_at NULLS FIRST,source_sequence' if pg.opening_balances_available(db) else 'source_sequence'
+        entries = pg.rows(db, f'''
             SELECT ref,kind,debit,credit,posted_at,
-                   SUM(debit-credit) OVER (ORDER BY source_sequence ROWS UNBOUNDED PRECEDING) AS balance
-            FROM sales_account_entries WHERE company=%s AND customer=%s ORDER BY source_sequence
+                   SUM(debit-credit) OVER (ORDER BY {order} ROWS UNBOUNDED PRECEDING) AS balance
+            FROM sales_account_entries WHERE company=%s AND customer=%s ORDER BY {order}
         ''', company, customer['id'])
     else:
         first, last, start, end = period

@@ -1,7 +1,7 @@
 """Company-scoped staff finance routing for the isolated schema-035 runtime."""
 import re
 from contextlib import closing
-from madar import core, master_access, financial_wallets as wallets, cash_counts, posting_periods, expenses, treasury, chart_accounts, account_ledger, trial_balance, reconciliation, finance_workspace, receivables
+from madar import core, master_access, financial_wallets as wallets, cash_counts, posting_periods, expenses, treasury, chart_accounts, account_ledger, trial_balance, reconciliation, finance_workspace, receivables, opening_balances
 from madar import postgres_storage as pg, postgres_transactions as tx, postgres_write as writer
 
 WALLET_READ=re.compile(r'/financial-wallets/(main|[a-f0-9-]+)/movements')
@@ -16,15 +16,17 @@ HANDOVER=re.compile(r'/handovers/([a-f0-9-]+)/(approve|reject)')
 EXPENSE=re.compile(r'/expenses/([a-f0-9-]+)/(approve|reject)')
 COUNT=re.compile(r'/cash-counts/([a-f0-9-]+)/(adjust|close)')
 PERIOD=re.compile(r'/posting-period/(close|reopen)')
+OPENING=re.compile(r'/customers/([a-f0-9-]+)/opening-balance')
 CHART=re.compile(r'/chart-of-accounts/([A-Z_]{1,40})')
 READS=('/financial-wallets','/cash-counts','/posting-period','/chart-of-accounts','/account-ledger','/trial-balance','/reconciliation','/finance-receivables','/receivables')
 
 
 def read_route(route):
-    return route in READS or WALLET_READ.fullmatch(route or '') is not None
+    return route in READS or WALLET_READ.fullmatch(route or '') is not None or OPENING.fullmatch(route or '') is not None
 
 
 def read(db,company,role,route,query,user):
+    if OPENING.fullmatch(route): return opening_balances.read(db,company,role,OPENING.fullmatch(route)[1])
     if route=='/chart-of-accounts': return chart_accounts.report(db,company,role,postgres=True)
     if route=='/account-ledger': return account_ledger.report(db,company,role,query,postgres=True)
     if route=='/trial-balance': return trial_balance.report(db,company,role,query,postgres=True)
@@ -38,8 +40,8 @@ def read(db,company,role,route,query,user):
 
 
 def write_route(route):
-    return route in WALLET_WRITES or route in ('/handovers','/expenses','/expense-categories','/cash-counts') or any(
-        p.fullmatch(route or '') for p in (HANDOVER,EXPENSE,COUNT,PERIOD,CHART))
+    return route in WALLET_WRITES or route in ('/handovers','/expenses','/expense-categories','/cash-counts','/opening-balances/preview','/opening-balances/batch') or any(
+        p.fullmatch(route or '') for p in (HANDOVER,EXPENSE,COUNT,PERIOD,CHART,OPENING))
 
 
 def command(db,company,actor,key,route,data,*,scoped):
@@ -48,7 +50,11 @@ def command(db,company,actor,key,route,data,*,scoped):
     master_access.require_command(tx.effective_access(db,company,actor,role),route,data)
     user={'id':actor}
     flags=dict(postgres=True,scoped=scoped)
+    if route=='/opening-balances/preview': return opening_balances.batch_preview(db,company,role,data)
     def execute():
+        if route=='/opening-balances/batch': return opening_balances.batch_post(db,company,user,role,data,scoped=scoped)
+        if OPENING.fullmatch(route):
+            return opening_balances.post(db,company,user,role,OPENING.fullmatch(route)[1],data,scoped=scoped)
         if CHART.fullmatch(route):
             return chart_accounts.rename(db,company,user,role,CHART.fullmatch(route)[1],data,postgres=True)
         if route in WALLET_WRITES:
@@ -80,7 +86,7 @@ def command(db,company,actor,key,route,data,*,scoped):
         match=PERIOD.fullmatch(route)
         return posting_periods.change(db,company,user,role,match[1],data,**flags)
     # Verify role before replay as well as before mutation.
-    if route in ('/financial-wallets','/expense-categories') or COUNT.fullmatch(route) or PERIOD.fullmatch(route) or CHART.fullmatch(route):
+    if route in ('/financial-wallets','/expense-categories','/opening-balances/batch') or COUNT.fullmatch(route) or PERIOD.fullmatch(route) or CHART.fullmatch(route) or OPENING.fullmatch(route):
         core.require_role(role,'owner')
     elif route=='/handovers':
         core.require_role(role,'rep')

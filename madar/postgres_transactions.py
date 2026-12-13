@@ -34,6 +34,7 @@ def _test_scope(dsn, schema):
 
 def _lock_runtime(db, schema):
     version = 35 if schema.startswith(('madar_pilot_c07_', 'madar_pilot_c14_')) else 34 if schema.startswith('madar_pilot_c06_') else 33
+    if schema.startswith('madar_pilot_c14_') and pg.opening_balances_available(db): version=36
     if [r['version'] for r in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] != list(range(1,version+1)):
         raise RuntimeError(f'Isolated transaction runtime requires migration {version:03d}.')
     db.execute('LOCK TABLE '+','.join(runtime_lock_tables(version))+' IN SHARE ROW EXCLUSIVE MODE')
@@ -41,8 +42,9 @@ def _lock_runtime(db, schema):
 
 def runtime_lock_tables(version):
     tables = LOCK_TABLES + (('online_offers','online_orders','online_products') if version >= 34 else ())
-    if version == 35:
+    if version >= 35:
         tables += ('affiliate_attributions','affiliate_order_receipts','affiliate_partners','affiliate_payout_requests','customer_refunds')
+    if version>=36: tables+= ('customer_opening_entries',)
     return tables
 
 
