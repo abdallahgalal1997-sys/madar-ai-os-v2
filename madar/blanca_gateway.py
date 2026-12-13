@@ -36,6 +36,7 @@ class BlancaGateway:
         self.dsn, self.schema, self.company, self.service_actor = dsn,schema,company,service_actor
         self.bindings = MappingProxyType(dict(customer_bindings))
         self.current_snapshot=schema.startswith('madar_pilot_c14_')
+        self.identity_enabled=False
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
         self.partner_identities=frozenset(partner_identities)
@@ -47,6 +48,7 @@ class BlancaGateway:
             pg,db=self._db()
             with closing(db),pg.read(db):
                 self._owner(db,service_actor)
+                self.identity_enabled=pg.commerce_identity_available(db)
                 for actor in self.bindings.keys()|self.partner_identities:
                     user=pg.one(db,'SELECT id,master FROM users WHERE id=%s',actor)
                     if not user or user['master'] or pg.one(db,'SELECT user_id FROM members WHERE user_id=%s LIMIT 1',actor):
@@ -59,9 +61,12 @@ class BlancaGateway:
         from madar import postgres_storage as pg
         return pg, pg.connect(self.dsn,self.schema)
 
-    def login(self, data):
+    def login(self, data, *, peer=None):
         if set(data)!={'email','password'}:
             raise core.Problem(400,'invalid_login_fields')
+        if self.identity_enabled:
+            from madar import postgres_commerce_identity as identity
+            identity.throttle(self.dsn,self.schema,self.company,peer,data.get('email'),'login')
         pg, db = self._db()
         with closing(db):
             token=core.login(db,data,backend=pg)
@@ -83,7 +88,10 @@ class BlancaGateway:
         actor=user['id']
         if self.current_snapshot:
             from madar import postgres_storage as pg
-            if actor in self.bindings or actor in self.partner_identities:
+            record=self._identity(db,actor)
+            if record and record['status']=='disabled':
+                raise core.Problem(403,'blanca_identity_unavailable')
+            if actor in self.bindings or actor in self.partner_identities or record:
                 if pg.one(db,'SELECT user_id FROM members WHERE user_id=%s LIMIT 1',actor):
                     raise core.Problem(403,'blanca_identity_unavailable')
             elif not pg.one(db,"SELECT user_id FROM members WHERE company=%s AND user_id=%s AND role='owner'",self.company,actor):
@@ -99,16 +107,39 @@ class BlancaGateway:
         from madar import postgres_online_commerce as commerce
         commerce._owner(db,self.company,actor)
 
+    def _identity(self,db,actor):
+        if not self.identity_enabled:return None
+        from madar import postgres_commerce_identity as identity
+        return identity.known(db,self.company,actor)
+
+    def identity(self,actor):
+        pg,db=self._db()
+        with closing(db),pg.read(db):return self._identity(db,actor)
+
     def _customer(self, actor):
+        record=self.identity(actor) if self.identity_enabled else None
+        if record:
+            if record['status']=='active' and record['customer']:return record['customer']
+            raise core.Problem(403,'online_customer_not_linked')
         if actor not in self.bindings:
             raise core.Problem(403,'online_customer_not_linked')
         return self.bindings[actor]
+
+    def register(self,data,peer):
+        if not self.identity_enabled:raise core.Problem(503,'commerce_identity_unavailable')
+        from madar import postgres_commerce_identity as identity
+        return identity.register(self.dsn,self.schema,self.company,self.service_actor,data,peer)
 
     def dispatch(self, method, path, token, key, data):
         from madar import postgres_online_commerce as commerce
         if method=='GET' and path=='/catalog':
             base=(self.dsn,self.schema,self.company)
-            return {'mode':'TEST_ONLY','products':commerce.catalog(*base),'offers':commerce.offers(*base)}
+            result={'mode':'TEST_ONLY','products':commerce.catalog(*base),'offers':commerce.offers(*base)}
+            if self.identity_enabled:
+                from madar import postgres_commerce_identity as identity
+                pg,db=self._db()
+                with closing(db),pg.read(db):result.update(identity_enabled=True,signup_enabled=identity.policy(db,self.company)['signup_enabled'])
+            return result
         pg,db=self._db()
         with closing(db),pg.transaction(db,'SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY'):
             pg.lock_session(db,core.digest(token),shared=True)
@@ -118,10 +149,16 @@ class BlancaGateway:
     def _dispatch(self,method,path,actor,key,data):
         from madar import postgres_online_commerce as commerce, postgres_affiliate as partners
         base=(self.dsn,self.schema,self.company)
-        if self.current_snapshot and path.startswith('/affiliate') and actor not in self.partner_identities:
-            raise core.Problem(403,'blanca_identity_unavailable')
+        record=self.identity(actor) if self.identity_enabled else None
         if method=='GET' and path=='/account':
-            return {'customer_linked':actor in self.bindings,'mode':'TEST_ONLY'}
+            account={'customer_linked':actor in self.bindings,'mode':'TEST_ONLY'}
+            if record:
+                account.update(customer_linked=record['status']=='active' and bool(record['customer']),identity_status=record['status'],identity_kind=record['kind'])
+            return account
+        if record and record['status']!='active':
+            raise core.Problem(403,'commerce_identity_pending')
+        if self.current_snapshot and path.startswith('/affiliate') and actor not in self.partner_identities and not (record and record['kind'] in ('partner','both')):
+            raise core.Problem(403,'blanca_identity_unavailable')
         if method=='POST' and path=='/checkout':
             payload,referral=checkout_intent(data)
             customer=self._customer(actor)
@@ -150,6 +187,18 @@ class BlancaGateway:
             return partners.apply(*base,actor,key,data)
         if method=='POST' and path=='/affiliate/payouts':
             return partners.request_payout(*base,actor,key,data)
+        if self.identity_enabled and path.startswith('/management/identity'):
+            from madar import postgres_commerce_identity as identity
+            if method=='GET' and path=='/management/identity':
+                pg,db=self._db()
+                with closing(db),pg.read(db):
+                    self._owner(db,actor)
+                    return identity.management(db,self.company)
+            if method=='POST' and path=='/management/identity/policy':
+                return identity.configure(*base,actor,data)
+            match=re.fullmatch(r'/management/identity/([a-f0-9-]{36})/review',path)
+            if method=='POST' and match:
+                return identity.review(*base,actor,match[1],data,tuple(self.bindings.values()))
         if method=='GET' and path=='/management':
             pg,db=self._db()
             with closing(db),pg.read(db):

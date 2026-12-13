@@ -301,7 +301,10 @@ class Handler(BaseHTTPRequestHandler):
             def cookie(value,age):
                 return f'{blanca_gateway.COOKIE}={value}; Path={blanca_gateway.PREFIX}; HttpOnly; SameSite=Strict; Max-Age={age}'
             if method=='POST' and route=='/login':
-                self.json(200,{'ok':True},cookie(gateway.login(data),28800))
+                result=(gateway.login(data,peer=self.client_address[0]) if isinstance(gateway,blanca_gateway.BlancaGateway) else gateway.login(data))
+                self.json(200,{'ok':True},cookie(result,28800))
+            elif method=='POST' and route=='/register' and isinstance(gateway,blanca_gateway.BlancaGateway):
+                self.json(200,gateway.register(data,self.client_address[0]))
             elif method=='POST' and route=='/logout':
                 gateway.logout(token)
                 self.json(200,{'ok':True},cookie('',0))

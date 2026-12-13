@@ -749,7 +749,7 @@ def _extend(db, schema, login, oid):
     db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,custody_match=custody_match,
         inventory_revision=sql.SQL(REVISION).format(schema=sql.SQL('{}.').format(namespace),
             company=sql.SQL('company_id'),product=sql.SQL('product_id'),rep=sql.SQL('rep_id')),locks=sql.SQL(', ').join(
-        sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(36 if opening else 35))),prepare=False)
+        sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(37 if pg.commerce_identity_available(db) else 36 if opening else 35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
                             ('staff_sale_stock','text,text'),('staff_remove_plan_item','text,text,text'),('staff_period_state','text'),('staff_inventory_revision','text,text,text'),('staff_return_custody_matches','text,text'),
                             ('staff_dispatch_can_report','text,text,text,bigint'),

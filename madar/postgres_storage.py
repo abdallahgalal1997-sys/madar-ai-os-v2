@@ -364,6 +364,23 @@ def initialize_opening_balances(dsn, schema):
         '033_remaining_business_tables.sql','034_online_commerce.sql','035_affiliate.sql','036_opening_balances.sql'))
 
 
+def initialize_commerce_identity(dsn, schema):
+    from tools.run_staging_acceptance import preflight
+    preflight()
+    if dsn!=os.environ['MADAR_TEST_POSTGRES_DSN'] or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}',schema):
+        raise ValueError('Commerce identity migration requires disposable C14 staging.')
+    with closing(connect(dsn,schema)) as db,read(db):
+        if [r['version'] for r in rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,37)),list(range(1,38))):
+            raise ValueError('Complete migration 036 before adding commerce identity.')
+    return migrate(dsn,schema,(*SERVER_AUTH_MIGRATIONS,'032_commercial_documents.sql',
+        '033_remaining_business_tables.sql','034_online_commerce.sql','035_affiliate.sql',
+        '036_opening_balances.sql','037_commerce_identity.sql'))
+
+
+def commerce_identity_available(db):
+    return one(db,"SELECT to_regclass('commerce_identities') IS NOT NULL AS enabled")['enabled']
+
+
 def opening_balances_available(db):
     return one(db,"SELECT to_regclass('customer_opening_entries') IS NOT NULL AS enabled")['enabled']
 
