@@ -62,6 +62,58 @@ def _cluster(db):
     return postgres.one(db, 'SELECT system_identifier::text AS id FROM pg_catalog.pg_control_system()')['id']
 
 
+
+def restore_unbound_staging_snapshot(source_dsn, target_dsn, schema, archive):
+    """Restore a C14+ disposable archive without historical login-role policies.
+
+    Preserve generic RLS policies. Only omit role-specific policies whose roles
+    are explicitly bound in the source tenant registry; unknown roles fail closed.
+    Callers must use a schema dump excluding sessions and tenant_bindings data,
+    and verify restored digests before binding fresh staff credentials.
+    """
+    from madar import postgres_transactions as tx
+    tx._test_scope(source_dsn,schema)
+    if (os.environ.get('MADAR_DISPOSABLE_TEST_CLUSTERS')!='yes' or
+            target_dsn!=os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') or not target_dsn or
+            not schema.startswith('madar_pilot_c14_')):
+        raise RuntimeError('Independent disposable restore cluster required.')
+    with closing(postgres.connect(source_dsn,schema)) as source, closing(postgres.connect(target_dsn,schema)) as target:
+        if _cluster(source)==_cluster(target) or postgres.one(target,'SELECT to_regnamespace(%s) AS present',schema)['present'] is not None:
+            raise RuntimeError('Restore destination must be independent and empty.')
+        policies=postgres.rows(source, """SELECT 'pg_policy'::regclass::oid AS classid,p.oid,
+            NOT EXISTS(SELECT 1 FROM unnest(p.polroles) AS role_id
+              WHERE role_id=0 OR NOT EXISTS(SELECT 1 FROM tenant_bindings b WHERE b.principal=role_id)) AS bound
+            FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname=%s AND p.polroles<>ARRAY[0::oid]""",schema)
+        if any(not p['bound'] for p in policies):
+            raise RuntimeError('Unrecognized role-specific policy; restore requires review.')
+        omit={(str(p['classid']),str(p['oid'])) for p in policies}
+        toc=subprocess.check_output(['pg_restore','--list',str(archive)],text=True,timeout=300)
+        kept=[];removed=set()
+        for line in toc.splitlines():
+            fields=line.split(';',1)[-1].split()
+            identity=tuple(fields[:2])
+            if len(fields)>5 and fields[2:5]==['TABLE','DATA',schema] and fields[5] in ('sessions','tenant_bindings'):
+                raise RuntimeError('Archive contains historical session or binding data.')
+            if len(fields)>2 and fields[2]=='POLICY' and identity in omit:
+                removed.add(identity)
+            else:
+                kept.append(line)
+        if removed!=omit:
+            raise RuntimeError('Restore archive policy inventory differs from source.')
+        with TemporaryDirectory(prefix='madar-unbound-restore-') as directory:
+            filtered=Path(directory)/'restore.list'
+            filtered.write_text('\n'.join(kept)+'\n',encoding='utf-8')
+            _native(target,'pg_restore','--exit-on-error','--single-transaction','--no-owner','--no-privileges',
+                    '--use-list='+str(filtered),str(archive))
+        # Do not return a restored schema as ready until historical session and
+        # binding data have been confirmed absent.
+        for table in ('sessions','tenant_bindings'):
+            if target.execute(sql.SQL('SELECT EXISTS(SELECT 1 FROM {}) AS present').format(sql.Identifier(table))).fetchone()['present']:
+                raise RuntimeError('Restored historical credentials must not be activated.')
+        return len(removed)
+
+
 def _relations(db, schema):
     return postgres.rows(db, """
         SELECT c.relname AS name, c.relkind::text AS kind, c.relrowsecurity AS rls,

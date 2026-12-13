@@ -110,17 +110,23 @@ class AffiliateFinanceTests(unittest.TestCase):
                     digest.update(value['value'].encode()+b'\n');count+=1
                 result[name]=(count,digest.hexdigest())
             return result
+        def generic_policies(db):
+            return c.pg.rows(db,'''SELECT tablename,policyname,permissive,cmd,roles::text,qual,with_check
+                FROM pg_policies WHERE schemaname=current_schema() AND roles=ARRAY['public'::name]
+                ORDER BY tablename,policyname''')
         with tempfile.TemporaryDirectory() as directory:
             archive=Path(directory)/'affiliate038.dump'
             with closing(c.pg.connect(c.dsn,c.schema)) as db:
-                before=state(db);expected=finance.position(db,self.company,partner)
+                before=state(db);policies=generic_policies(db);expected=finance.position(db,self.company,partner)
                 cash=treasury.cash_balance(db,self.company,postgres=True)
                 postgres_recovery._native(db,'pg_dump','--format=custom','--no-owner','--no-privileges',
                     '--schema='+c.schema,'--exclude-table-data='+c.schema+'.sessions',
                     '--exclude-table-data='+c.schema+'.tenant_bindings','--file='+str(archive))
+            self.assertGreater(postgres_recovery.restore_unbound_staging_snapshot(c.dsn,target,c.schema,archive),0)
             with closing(c.pg.connect(target,c.schema)) as db:
-                postgres_recovery._native(db,'pg_restore','--exit-on-error','--single-transaction','--no-owner','--no-privileges',str(archive))
                 self.assertEqual(before,state(db))
+                self.assertEqual(policies,generic_policies(db))
+                self.assertEqual(0,c.pg.one(db,"SELECT count(*) AS n FROM pg_policies WHERE schemaname=current_schema() AND roles<>ARRAY['public'::name]")['n'])
                 self.assertEqual(expected,finance.position(db,self.company,partner))
                 self.assertEqual(cash,treasury.cash_balance(db,self.company,postgres=True))
                 self.assertEqual(0,reconciliation.report(db,self.company,'owner','',postgres=True)['count'])
