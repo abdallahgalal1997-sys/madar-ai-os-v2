@@ -16,10 +16,10 @@ class FieldRuntimeTests(unittest.TestCase):
         self.path=c.company_b;self.company=self.path.rsplit('/',1)[-1]
         c.stop()
         self.assertEqual(36,c.pg.initialize_opening_balances(c.dsn,c.schema))
-        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
-            db.execute('INSERT INTO visit_location_policies VALUES (%s,1) ON CONFLICT(company) DO UPDATE SET required=1',(self.company,))
-            db.execute('INSERT INTO followup_policies VALUES (%s,1) ON CONFLICT(company) DO UPDATE SET enabled=1',(self.company,))
         c.start();c.configure_sales_writers()
+        master=c.login('master')
+        c.request('/master'+self.path+'/visit-location',master,data={'required':True})
+        c.request('/master'+self.path+'/automatic-followups',master,data={'enabled':True})
         self.owner=c.login('approval');self.accountant=c.login('procurement-accountant');self.rep=c.login('rep');self.today=fieldwork.today()
     def post(self,route,body,actor=None,key=None,status=200):
         return self.case.request(self.path+route,actor or self.owner,data=body,key=key or uuid4(),status=status)[0]
@@ -120,6 +120,9 @@ class FieldRuntimeTests(unittest.TestCase):
                 page.get_by_role('button',name='دخول',exact=True).click()
                 return page
             rep=login('rep')
+            rep.locator('.v2-daily').wait_for()
+            rep.locator('[data-day-metric=collection]').wait_for()
+            rep.get_by_role('heading',name='مركز ذكاء الأعمال',exact=True).wait_for()
             box=rep.locator('details').filter(has=rep.get_by_text('إضافة زيارة للخطة',exact=True)).last
             box.locator('summary').click()
             box.locator('select[name=customer]').select_option(c.rep_customer)
@@ -130,6 +133,7 @@ class FieldRuntimeTests(unittest.TestCase):
                 rep.get_by_role('button',name='إرسال الخطة للاعتماد',exact=True).click()
             self.assertTrue(response.value.ok,response.value.text())
             owner=login('approval')
+            owner.get_by_text('تخصيص المستهدفات والحوافز',exact=True).wait_for()
             with owner.expect_response(lambda r:r.url.endswith('/approve') and '/weekly-plans/' in r.url and r.request.method=='POST') as response:
                 owner.get_by_role('button',name='اعتماد الخطة',exact=True).click()
             self.assertTrue(response.value.ok,response.value.text())
@@ -156,3 +160,110 @@ class FieldRuntimeTests(unittest.TestCase):
         result=self.post('/missed-visit-followups/'+item+'/complete',{'outcome':'Followed up'},self.rep)
         self.assertIn(result['id'],[x['id'] for x in self.get('/followups?status=completed',self.rep)['items']])
         self.post('/missed-visit-followups/'+item+'/complete',{'outcome':'Duplicate'},self.rep,status=404)
+
+    def test_today_reporting_and_performance(self):
+        c=self.case;day=self.today.isoformat();query='?from='+day+'&to='+day
+        base=self.get('/today',self.rep)
+        self.get('/today',self.owner,status=403)
+        self.get('/delivery-overview',self.rep,status=403)
+        payload={'week':day,'rep':None,'policy':{'sales':0,'collections':1000,'customers':0,'commission_bps':300,'bonus':500}}
+        self.post('/field-performance-policy',payload,self.rep,status=403)
+        key=uuid4()
+        self.assertEqual(self.post('/field-performance-policy',payload,key=key),self.post('/field-performance-policy',payload,key=key))
+        territory=self.post('/field-territories',{'name':'Delta','rep':c.rep_id})
+        self.assertEqual(territory['id'],self.post('/field-territories',{'name':'delta','rep':c.rep_id})['id'])
+        prior=self.get('/field-performance?week='+day,self.rep)['reps'][0]['actual']
+        before=self.get('/reports'+query,self.rep)
+        before_bi=self.get('/business-intelligence'+query+'&dimension=customer',self.rep)
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':1200},self.rep)
+        self.post('/visits',{'customer':c.rep_customer,'notes':'Performance','location':self.fix()},self.rep)
+        task=self.post('/followups',{'customer':c.rep_customer,'date':day,'reason':'collection','note':'Due'},self.owner)
+        current=self.get('/today',self.rep)
+        self.assertEqual(base['collected']+1200,current['collected'])
+        self.assertEqual(base['visits']+1,current['visits'])
+        self.assertIn(task['id'],[x['id'] for x in current['followup_preview']])
+        perf=self.get('/field-performance?week='+day+'&period=day',self.rep)
+        self.assertEqual([c.rep_id],[r['id'] for r in perf['reps']])
+        r=perf['reps'][0];self.assertEqual(prior['collections']+1200,r['actual']['collections'])
+        self.assertEqual((r['actual']['collections']*300+5000)//10000,r['commission'])
+        self.assertEqual(territory['id'],perf['territories'][0]['id'])
+        after=self.get('/reports'+query,self.rep)
+        self.assertEqual(before['totals']['receipt']['amount']+1200,after['totals']['receipt']['amount'])
+        bi=self.get('/business-intelligence'+query+'&dimension=customer',self.rep)
+        self.assertEqual(before_bi['current']['collections']+1200,bi['current']['collections'])
+        self.assertNotIn('margin',bi['current'])
+        self.assertTrue(all(x['customer_id'] in (None,c.rep_customer) for x in bi['items']))
+        admin=self.get('/business-intelligence'+query+'&dimension=territory',self.owner)
+        self.assertIn('margin',admin['current'])
+        order=self.post('/sales-documents/orders',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':2,'expected_unit_price':4750}]},self.rep)
+        line='/orders/'+order['lines'][0]['id']
+        for action in ('approve','ready','ship'): self.post(line+'/'+action,{})
+        self.post(line+'/deliver',{'recipient':'Synthetic recipient'},self.rep)
+        returned=self.post(line+'/returns',{'qty':1},self.rep)
+        self.post('/returns/'+returned['id']+'/approve',{})
+        self.post('/returns/'+returned['id']+'/receive',{'sellable_qty':1})
+        sales=self.get('/reports'+query,self.rep)
+        self.assertEqual(after['net_sales']+4750,sales['net_sales'])
+        bi_after=self.get('/business-intelligence'+query+'&dimension=product',self.rep)
+        self.assertEqual(bi['current']['net_sales']+4750,bi_after['current']['net_sales'])
+        self.assertEqual(r['actual']['sales']+4750,self.get('/field-performance?week='+day,self.rep)['reps'][0]['actual']['sales'])
+        self.assertIn(order['lines'][0]['id'],[x['id'] for x in self.get('/today',self.rep)['delivered_today']])
+        deliveries=self.get('/delivery-performance'+query,self.owner)
+        self.assertGreater(sum(sum(x[k] for k in ('on_time','late','unscheduled')) for x in deliveries['items']),0)
+        self.get('/delivery-overview',self.owner)
+        self.get('/field-performance?period=unknown',self.rep,status=400)
+        self.get('/business-intelligence?dimension=unknown',self.rep,status=400)
+        self.post('/field-performance-policy',{**payload,'rep':c.rep_id,'policy':None})
+        self.assertEqual(payload['policy'],self.get('/field-performance?week='+day,self.rep)['reps'][0]['policy'])
+
+    def test_master_automation_drain_and_scope(self):
+        from concurrent.futures import ThreadPoolExecutor
+        c=self.case;master=c.login('master');ep='/master'+self.path+'/event-automation'
+        req=lambda suffix,data=None,status=200:c.request(ep+suffix,master,data=data,status=status)[0]
+        c.request(ep,self.owner,status=403)
+        config='/master'+self.path
+        c.request(config+'/visit-location',self.owner,data={'required':False},status=403)
+        c.request(config+'/automatic-followups',master,data={'enabled':False})
+        self.assertFalse(self.get('/followups',self.rep)['automatic'])
+        c.request(config+'/automatic-followups',master,data={'enabled':True})
+        self.assertTrue(self.get('/followups',self.rep)['automatic'])
+        c.request(config+'/visit-location',master,data={'required':False})
+        self.assertFalse(self.get('/fieldwork',self.rep)['location_required'])
+        c.request(config+'/visit-location',master,data={'required':True})
+        self.assertTrue(self.get('/fieldwork',self.rep)['location_required'])
+        c.request(ep+'/run',self.rep,data={'confirm':True},status=403)
+        rule=req('/rules',{'event':'receipt.posted','assigned_only':True,'due_days':0,'reason':'collection','note':'Synthetic automatic task'})['id']
+        self.assertEqual(0,req('')['pending'])
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':1500},self.rep)
+        self.assertEqual(1,req('')['pending'])
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            rows=list(pool.map(lambda _:req('/run',{'confirm':True}),range(2)))
+        self.assertEqual(1,sum(x['created'] for x in rows))
+        self.assertEqual(1,len(req('')['runs']))
+        followup=req('')['runs'][0]['followup']
+        self.assertIn(followup,[x['id'] for x in self.get('/followups',self.rep)['items']])
+        self.assertIn('automation.followup',[x['kind'] for x in self.get('/notifications?category=field',self.rep)['items']])
+        self.post('/customers/'+c.office_customer+'/receipts',{'amount':1200},self.owner)
+        self.assertEqual(1,req('/run',{'confirm':True})['skipped'])
+        self.assertEqual('automation_unassigned_customer',req('')['runs'][0]['detail'])
+        from madar import automation_worker
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':1300},self.rep)
+        self.assertEqual(1,automation_worker.tick_postgres(c.schema,self.company,'master@example.test')['created'])
+        self.assertEqual(0,automation_worker.tick_postgres(c.schema,self.company,'master@example.test')['processed'])
+        req('/rules/'+rule+'/disable',{'confirm':True})
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':1200},self.rep)
+        self.assertEqual(0,req('/run',{'confirm':True})['processed'])
+        c.request('/master'+c.company_a+'/event-automation/rules/'+rule+'/disable',master,data={'confirm':True},status=404)
+        from playwright.sync_api import sync_playwright
+        from test_postgres_http_staging import PASSWORD
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('master@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            company=next(x['name'] for x in c.request('/master/automation-companies',master)[0] if x['id']==self.company)
+            page.get_by_role('button',name=company,exact=True).click()
+            page.get_by_text('Synthetic automatic task',exact=True).wait_for()
+            browser.close()

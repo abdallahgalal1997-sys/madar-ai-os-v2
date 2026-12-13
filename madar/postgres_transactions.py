@@ -14,7 +14,7 @@ from madar import core, fieldwork, master_access, postgres_commercial, postgres_
 # A single fixed lock order for this adapter; legacy pilot writers may deadlock,
 # in which case PostgreSQL aborts one transaction, not a partial sale.
 LOCK_TABLES = (
-    'access_releases', 'cash_count_reviews', 'cash_counts', 'cash_handovers', 'commercial_customers', 'commercial_policies',
+    'access_releases','automation_rules','automation_runs', 'cash_count_reviews', 'cash_counts', 'cash_handovers', 'commercial_customers', 'commercial_policies',
     'commercial_products', 'company_account_names', 'customer_contacts', 'customers', 'expense_categories', 'expenses', 'financial_allocations', 'financial_wallets', 'flows', 'inventory_count_reviews',
     'inventory_counts', 'inventory_openings', 'journal', 'members', 'moves',
     'order_delivery_details', 'order_reference_costs', 'order_sales_teams', 'orders', 'posting_period_locks', 'product_categories', 'product_reference_costs',
@@ -23,7 +23,7 @@ LOCK_TABLES = (
     'stock_custody', 'stock_dispatch_incidents', 'stock_dispatch_movements',
     'stock_dispatches', 'stock_transfer_settings', 'stock_transfers', 'supplier_invoice_receipts', 'supplier_invoices', 'supplier_payments', 'supplier_receipts', 'supplier_refunds', 'supplier_returns', 'suppliers', 'unbilled_supplier_returns', 'workspace_releases',
     'weekly_plans','plan_items','visits','followup_policies','customer_followups','visit_location_policies','customer_visit_sites','visit_location_checks',
-    'field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies',
+    'field_performance_policies','field_territories','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies',
 )
 
 

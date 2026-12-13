@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
-from madar import postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
+from madar import automation, followups, visit_location, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -76,12 +76,18 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups','/notifications'))):
+        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups','/notifications','/field-performance','/delivery-performance','/delivery-performance/orders','/reports','/business-intelligence'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
             if path == '/api/v1/me':
                 return self.me(db, user)
+            if path=='/api/v1/master/automation-companies':
+                core.require_master(user)
+                return pg.rows(db,'''SELECT c.id,c.name,COALESCE(f.enabled,0) AS automatic_followups,COALESCE(v.required,0) AS location_required FROM companies c LEFT JOIN followup_policies f ON f.company=c.id LEFT JOIN visit_location_policies v ON v.company=c.id ORDER BY c.name,c.id''')
+            auto=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/event-automation',path)
+            if auto:
+                return automation.state(db,auto[1],user,postgres=True)
             route = COMPANY_ROUTE.fullmatch(path)
             if route is None:
                 raise core.Problem(404, 'not_found')
@@ -91,6 +97,8 @@ class StagingRuntime:
             rep = actor if role == 'rep' else None
             if action is None:
                 return self.company_workspace(db, company, role, access, rep)
+            if action=='/business-intelligence' and not access['modules'].get('analytics',True):
+                raise core.Problem(403,'module_disabled')
             if postgres_field.read_route(action):
                 return postgres_field.read(db,company,user,role,action,query)
             if postgres_finance.read_route(action):
@@ -403,6 +411,25 @@ class StagingRuntime:
         }
 
     def write(self, token, path, key, data):
+        policy=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(automatic-followups|visit-location)',path)
+        if policy:
+            with self.auth.command_actor(token) as actor:
+                with closing(self.connect()) as db,pg.write(db):
+                    user=pg.one(db,'SELECT id,email,master FROM users WHERE id=%s',actor)
+                    core.require_master(user)
+                    transactions._lock_runtime(db,self.schema)
+                    handler=followups.set_policy if policy[2]=='automatic-followups' else visit_location.set_policy
+                    return handler(db,policy[1],user,data,postgres=True)
+        auto=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/event-automation/(rules|run|rules/([a-f0-9-]+)/disable)',path)
+        if auto:
+            with self.auth.command_actor(token) as actor:
+                with closing(self.connect()) as db,pg.write(db):
+                    user=pg.one(db,'SELECT id,email,master FROM users WHERE id=%s',actor)
+                    core.require_master(user)
+                    transactions._lock_runtime(db,self.schema)
+                    if auto[2]=='rules': return automation.create(db,auto[1],user,data,postgres=True)
+                    if auto[2]=='run': return automation.run(db,auto[1],user,data,postgres=True)
+                    return automation.disable(db,auto[1],user,auto[3],data,postgres=True)
         route = COMPANY_ROUTE.fullmatch(path)
         if route is None:
             raise core.Problem(404, 'not_found')

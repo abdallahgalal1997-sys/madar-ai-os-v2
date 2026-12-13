@@ -13,6 +13,8 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'field_performance_policies': ('company','scope','week','sales','collections','customers','commission_bps','bonus'),
+    'field_territories': ('company','id','name','rep'),
     'notification_reads': ('company','user_id','event_id','read_at'),
     'automation_runs': ('company','followup','result'),
     'stock_dispatch_overdue_alerts': ('company','event_id','transfer','schedule_revision'),
@@ -92,6 +94,8 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'field_performance_policies': ('company','scope','week','sales','collections','customers','commission_bps','bonus'),
+    'field_territories': ('company','id','name','rep'),
     'notification_reads': ('company','user_id','event_id','read_at'),
     'weekly_plans': ('company','id','rep','week','status','review_note'),
     'plan_items': ('company','id','plan','customer','visit_date'),
@@ -159,6 +163,8 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'field_performance_policies': ('sales','collections','customers','commission_bps','bonus'),
+    'field_territories': ('rep',),
     'weekly_plans': ('status','review_note'),
     'customer_followups': ('due_date','completed_at','completed_by','outcome'),
     'field_target_defaults': ('target',),
@@ -187,7 +193,7 @@ UPDATE = {
     'sales_documents': ('receipt_id',),
 }
 ADDED_SCOPE = ('commercial_customers','commercial_policies','commercial_products',
-               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts','weekly_plans','plan_items','visits','customer_followups','customer_visit_sites','visit_location_checks','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies','automation_runs')
+               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts','weekly_plans','plan_items','visits','customer_followups','customer_visit_sites','visit_location_checks','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies','automation_runs','field_performance_policies','field_territories')
 
 FUNCTIONS = """
     CREATE OR REPLACE FUNCTION {schema}.lock_staff_sale(company_id text)
@@ -405,6 +411,7 @@ SALE_EVENTS = {
               AND ((action='followup.created' AND f.actor=audit.actor AND f.completed_at IS NULL)
                 OR (action='followup.complete' AND f.completed_by=audit.actor AND f.completed_at IS NOT NULL)
                 OR (action='followup.reschedule' AND f.completed_at IS NULL))))
+        OR (action IN ('field.performance_policy','field.territory_assignment') AND EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner'))
         OR (action='field.target_configured' AND EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner'))
         OR (action IN ('prospect.created','prospect.followup','prospect.contacted','prospect.qualified','prospect.visited','prospect.negotiating','prospect.ready','prospect.lost','prospect.converted') AND EXISTS (
             SELECT 1 FROM {schema}.field_prospects p JOIN {schema}.members m ON m.company=p.company AND m.user_id=audit.actor
@@ -531,6 +538,8 @@ SALE_EVENTS = {
             OR (a.action IN ('plan.submit','plan.approve','plan.revise') AND a.subject=outbox.payload::jsonb->>'plan')
             OR (a.action='visit.recorded' AND EXISTS (SELECT 1 FROM {schema}.visits v WHERE v.company=a.company AND v.id=a.subject AND v.id=outbox.payload::jsonb->>'visit' AND v.customer=outbox.payload::jsonb->>'customer'))
             OR (a.action IN ('followup.created','followup.complete','followup.reschedule') AND EXISTS (SELECT 1 FROM {schema}.customer_followups f WHERE f.company=a.company AND f.id=a.subject AND f.customer=outbox.payload::jsonb->>'customer'))
+            OR (a.action='field.performance_policy' AND EXISTS (SELECT 1 FROM {schema}.field_performance_policies p WHERE p.company=a.company AND p.week=outbox.payload::jsonb->>'week' AND COALESCE(NULLIF(p.scope,''),p.company)=a.subject))
+            OR (a.action='field.territory_assignment' AND EXISTS (SELECT 1 FROM {schema}.field_territories t WHERE t.company=a.company AND t.id=a.subject AND t.rep IS NOT DISTINCT FROM outbox.payload::jsonb->>'rep'))
             OR (a.action='field.target_configured' AND (
                 EXISTS (SELECT 1 FROM {schema}.field_target_defaults t WHERE t.company=a.company AND a.subject=a.company AND t.week=outbox.payload::jsonb->>'week' AND t.target=(outbox.payload::jsonb->>'target')::integer AND outbox.payload::jsonb->>'rep' IS NULL)
                 OR EXISTS (SELECT 1 FROM {schema}.field_target_overrides t WHERE t.company=a.company AND t.rep=a.subject AND t.rep=outbox.payload::jsonb->>'rep' AND t.week=outbox.payload::jsonb->>'week' AND t.target IS NOT DISTINCT FROM (outbox.payload::jsonb->>'target')::integer)))

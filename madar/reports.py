@@ -2,7 +2,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from urllib.parse import parse_qs
 from zoneinfo import ZoneInfo
 
-from madar import core, treasury
+from madar import core, treasury, procurement_storage as st
 
 CAIRO = ZoneInfo('Africa/Cairo')
 KINDS = ('invoice', 'sale_return', 'receipt', 'customer_refund', 'expense', 'handover', 'cash_shortage', 'cash_surplus', 'supplier_invoice', 'supplier_payment', 'supplier_return', 'supplier_refund', 'visit')
@@ -84,6 +84,18 @@ ACTIVITY = ACTIVITY_ROWS + """, visible AS (
 """
 
 
+def utc_bounds(params,postgres,*keys):
+    """Bind Cairo-derived UTC instants explicitly; independent of database timezone."""
+    if not postgres:return params
+    return {**params,**{key:datetime.fromisoformat(params[key]).replace(tzinfo=timezone.utc) for key in keys}}
+
+
+def activity_sql(sql,postgres=False):
+    if not postgres:return sql
+    return (sql.replace(':rep IS NULL','CAST(:rep AS text) IS NULL')
+               .replace(':kind IS NULL','CAST(:kind AS text) IS NULL'))
+
+
 def date_option(value):
     result = date.fromisoformat(value)
     if result.isoformat() != value:
@@ -121,11 +133,12 @@ def criteria(query):
     return first, last, kind, page, start, end
 
 
-def report(db, company, user, role, query):
+def report(db, company, user, role, query, *, postgres=False):
     first, last, kind, page, start, end = criteria(query)
     rep = user['id'] if role == 'rep' else None
     params = dict(company=company, rep=rep, start=start, end=end, kind=kind,
                   size=PAGE_SIZE, offset=(page-1)*PAGE_SIZE)
+    params=utc_bounds(params,postgres,'start','end')
     # Group operational invoice counts and amounts; journal and item reports remain line-level.
     activity = ACTIVITY + """, report_visible AS (
         SELECT v.seq,v.ref,v.kind,v.amount,v.posted_at,v.customer,v.actor
@@ -136,22 +149,24 @@ def report(db, company, user, role, query):
           WHERE v.kind='invoice' GROUP BY l.document,v.kind,v.customer,v.actor
     )"""
     totals = {key: {'amount':0,'count':0} for key in KINDS if rep is None or key not in ADMIN_KINDS}
-    for row in db.execute(activity + 'SELECT kind,SUM(amount) AS amount,COUNT(*) AS count FROM report_visible GROUP BY kind', params):
+    for row in st.rows(db,activity_sql(activity + 'SELECT kind,SUM(amount) AS amount,COUNT(*) AS count FROM report_visible GROUP BY kind',postgres),params,postgres=postgres):
         totals[row['kind']] = {'amount':row['amount'], 'count':row['count']}
-    operations = [dict(row) for row in db.execute(activity + """
+    operations = st.rows(db,activity_sql(activity + """
         SELECT v.ref,v.kind,v.amount,v.posted_at,v.customer,u.email FROM report_visible v
         JOIN users u ON u.id=v.actor WHERE :kind IS NULL OR v.kind=:kind
-        ORDER BY v.posted_at DESC,v.seq DESC LIMIT :size OFFSET :offset""", params)]
-    receivables = dict(db.execute("""WITH balances AS (
+        ORDER BY v.posted_at DESC,v.seq DESC LIMIT :size OFFSET :offset""",postgres),params,postgres=postgres)
+    balance_sql = """WITH balances AS (
         SELECT c.id,SUM(a.debit-a.credit) AS amount FROM customers c JOIN account_entries a
           ON a.company=c.company AND a.customer=c.id
         WHERE c.company=:company AND (:rep IS NULL OR c.rep=:rep) GROUP BY c.id
     ) SELECT COALESCE(SUM(CASE WHEN amount>0 THEN amount END),0) AS due,
-             COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) AS credit FROM balances""", params).fetchone())
-    custody = sum(row['custody'] for row in treasury.balances(db, company, rep))
+             COALESCE(SUM(CASE WHEN amount<0 THEN -amount END),0) AS credit FROM balances"""
+    if postgres: balance_sql=balance_sql.replace("JOIN account_entries","JOIN sales_account_entries")
+    receivables=st.one(db,activity_sql(balance_sql,postgres),params,postgres=postgres)
+    custody = sum(row['custody'] for row in treasury.balances(db, company, rep,postgres=postgres))
     snapshot = {**receivables, 'custody':custody}
     if rep is None:
-        snapshot['cash'] = treasury.cash_balance(db, company)
+        snapshot['cash'] = treasury.cash_balance(db, company,postgres=postgres)
     count = totals.get(kind, {}).get('count', 0) if kind else sum(v['count'] for v in totals.values())
     return {
         'from':first.isoformat(), 'to':last.isoformat(), 'page':page, 'page_size':PAGE_SIZE,

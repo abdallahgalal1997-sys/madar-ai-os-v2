@@ -448,7 +448,15 @@ async function editAutomationStudio(item){
   workspace.replaceChildren(masterBack(()=>masterCompany(item),'رجوع لإعدادات الشركة'),masterHeading('Automation Studio · '+item.name,'إدارة الأتمتة المدعومة فعليًا في المحرك الحالي.'),el('div',{className:'v2-metrics'},v2Metric('المتابعة التلقائية',current.automatic_followups?'مفعّلة':'متوقفة','bell'),v2Metric('طريقة التشغيل','عند قراءة المتابعات','clock')),el('div',{className:'master-editor-grid workflow-studio-grid'},panel('سياسة الزيارات الفائتة',config,el('p',{className:'empty'},'هذا ليس عامل جدولة في الخلفية ولا يرسل رسائل خارجية. تظهر المتابعة حسب صلاحيات المندوب ونطاق العميل.')),panel('منطق القاعدة',rule)),panel('محرك الأحداث',el('p',{},'قواعد متابعة مرتبطة بالفواتير والتحصيل والزيارات المسجلة.'),el('button',{type:'button',onclick:masterCatch(()=>editEventAutomation(item))},'فتح محرك الأحداث')),panel('قدرات مستقبلية غير مفعّلة',gaps));render();
 }
 
-// Candidate 14: typed events and explicit, bounded SQLite drain.
+// Typed events and explicit, bounded drain on the active runtime.
+async function showStagingAutomationCompanies(){
+  const ticket=++viewVersion,companies=await api('/master/automation-companies');
+  if(ticket!==viewVersion)return;
+  workspace.replaceChildren(masterHeading('إدارة أتمتة الشركات','قبول PostgreSQL معزول · باقي إدارة المنصة غير مفعلة هنا'),panel('الشركات',...companies.map(item=>panel(item.name,
+    form([label('موقع الزيارة',select('required',[['off','اختياري'],['on','إلزامي · 100 متر']],item.location_required?'on':'off'))],'حفظ سياسة الزيارة',async f=>{await api('/master/companies/'+item.id+'/visit-location',{required:f.required==='on'});status('تم حفظ سياسة الموقع.');}),
+    form([label('متابعة الزيارات الفائتة',select('enabled',[['off','متوقفة'],['on','مفعّلة']],item.automatic_followups?'on':'off'))],'حفظ سياسة المتابعة',async f=>{await api('/master/companies/'+item.id+'/automatic-followups',{enabled:f.enabled==='on'});status('تم حفظ سياسة المتابعة.');}),
+    el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
+}
 async function editEventAutomation(item){
   const ticket=++viewVersion,path='/master/companies/'+item.id+'/event-automation';
   const data=await api(path);if(ticket!==viewVersion)return;
@@ -465,7 +473,7 @@ async function editEventAutomation(item){
   const runConfirm=input('confirm_drain','checkbox',{required:false});
   const runner=form([el('label',{className:'workflow-confirm'},runConfirm,'أؤكد معالجة الأحداث المعلقة (20 كحد أقصى)')],'معالجة الأحداث',async()=>{if(!runConfirm.checked){status('أكد المعالجة أولًا.',true);return;}const r=await api(path+'/run',{confirm:true});await refresh('تم إنشاء '+r.created+' متابعة وتجاوز '+r.skipped+' حدث.');});
   const rules=el('div',{className:'workflow-history'},...data.rules.map(r=>el('div',{className:'workflow-history-row'},el('div',{},el('strong',{},eventLabels[r.event]),el('small',{},r.note),el('small',{},'موعد بعد '+r.due_days+' يوم · '+(r.assigned_only?'عملاء معينون':'كل العملاء المسموحين'))),r.enabled?form([el('label',{},input('confirm_disable','checkbox',{required:true}),'تأكيد الإيقاف')],'إيقاف القاعدة',async()=>{await api(path+'/rules/'+r.id+'/disable',{confirm:true});await refresh('تم إيقاف القاعدة.');}):el('span',{className:'control-state'},'متوقفة'))));
-  workspace.replaceChildren(masterBack(()=>editAutomationStudio(item),'رجوع للأتمتة'),masterHeading('Event Engine · '+item.name,'حدث ← شرط ← متابعة. المعالجة من سجل العمليات الملتزمة، بدون إرسال خارجي أو قيود مالية.'),el('div',{className:'v2-metrics'},v2Metric('القواعد النشطة',String(data.rules.filter(x=>x.enabled).length),'settings'),v2Metric('الأحداث المعلقة',String(data.pending),'clock'),v2Metric('السجل المعروض',String(data.runs.length),'check')),el('div',{className:'master-editor-grid workflow-studio-grid'},panel('قاعدة جديدة',editor),panel('تشغيل المحرك',el('p',{},'يعاد التحقق من عضوية منفذ الحدث وصلاحياته ونطاق العميل عند المعالجة. إيقاف القاعدة يلغي معالجة ما تبقى لها؛ لا يحذف المتابعات المنشأة.'),runner,el('p',{className:'empty'},'SQLite فقط · تشغيل مؤكد يدويًا، بدون جدولة مستقلة.'))),panel('القواعد',rules),panel('آخر 100 نتيجة',table(['الحدث','النتيجة','السبب','التاريخ'],data.runs.map(r=>[eventLabels[r.event],r.result==='created'?'متابعة منشأة':'تم التجاوز',details[r.detail]||r.detail,r.created]))));preview();
+  workspace.replaceChildren(masterBack(()=>user.mode==='postgres_staging'?showStagingAutomationCompanies():editAutomationStudio(item),'رجوع للأتمتة'),masterHeading('Event Engine · '+item.name,'حدث ← شرط ← متابعة. المعالجة من سجل العمليات الملتزمة، بدون إرسال خارجي أو قيود مالية.'),el('div',{className:'v2-metrics'},v2Metric('القواعد النشطة',String(data.rules.filter(x=>x.enabled).length),'settings'),v2Metric('الأحداث المعلقة',String(data.pending),'clock'),v2Metric('السجل المعروض',String(data.runs.length),'check')),el('div',{className:'master-editor-grid workflow-studio-grid'},panel('قاعدة جديدة',editor),panel('تشغيل المحرك',el('p',{},'يعاد التحقق من عضوية منفذ الحدث وصلاحياته ونطاق العميل عند المعالجة. إيقاف القاعدة يلغي معالجة ما تبقى لها؛ لا يحذف المتابعات المنشأة.'),runner,el('p',{className:'empty'},(user.mode==='postgres_staging'?'PostgreSQL اختبار معزول · تشغيل يدوي مؤكد، بدون جدولة مستقلة.':'SQLite · تشغيل مؤكد يدويًا، بدون جدولة مستقلة.')))),panel('القواعد',rules),panel('آخر 100 نتيجة',table(['الحدث','النتيجة','السبب','التاريخ'],data.runs.map(r=>[eventLabels[r.event],r.result==='created'?'متابعة منشأة':'تم التجاوز',details[r.detail]||r.detail,r.created]))));preview();
 }
 
 const brandAccents = [['teal','كحلي وتركواز'],['blue','أزرق'],['slate','رمادي داكن']];
@@ -3244,6 +3252,7 @@ function todayPanel(path, shortcuts, refresh, canCollect = true, visitUI=null, c
     const deliveryEditor = el('section',{id:'today-delivery-form',hidden:true,tabIndex:-1});
     let selectedButton;
     function deliveryAction(item) {
+      if(operational.canDeliver===false)return '—';
       const button = el('button',{type:'button',className:'secondary',onclick:() => {
         if (selectedButton !== button) {
           selectedButton?.setAttribute('aria-expanded','false');
@@ -6096,16 +6105,27 @@ function postgresStagingCompany(path, data, refresh, version) {
     if(target==='customer'&&item.customer_id){followPanel.scrollIntoView({block:'center'});return true;}
     return false;
   },()=>{},data.access_config,{push:false,canOpen:item=>!!item.plan_week||!!item.customer_id});
+  const salesPanel=canSales&&data.flow?salesComposer(path,data,locations,refresh,'orders'):null;
+  const collectionPanel=canCollect?salesReceiptPanel(data.customers,refresh).section:null;
+  const orderPanel=panel('أحدث 100 طلب',orders);
+  const cashPanel=treasuryPanel(data.treasury,data.role,refresh,luxeActionAllowed(data.access_config,'finance'));
+  const openPanel=node=>()=>node.scrollIntoView({block:'start'});
+  const legacyReport=reportPanel(path,data.role);
+  const insights=data.access_config.modules.analytics!==false?businessIntelligencePanel(path,data.role,legacyReport,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}):legacyReport;
+  const dayPanel=data.role==='rep'?todayPanel(path,[
+    ['المبيعات',openPanel(salesPanel||orderPanel)],['التحصيل',openPanel(collectionPanel||cashPanel)],
+    ['الزيارات',openPanel(fieldPanel.section)],['المتابعات',openPanel(followPanel)],
+    ['الطلبات',openPanel(orderPanel)],['العهدة',openPanel(cashPanel)],['التقارير',openPanel(insights)]
+  ],refresh,canCollect,null,null,{customers:data.customers,canDeliver:canSales,openSales:openPanel(insights),openCollections:openPanel(collectionPanel||cashPanel),openHandover:openPanel(cashPanel)}):null;
   workspace.replaceChildren(
     el('h1',{},data.branding.public_name),
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
-    ...(canSales && data.flow ? [salesComposer(path,data,locations,refresh,'orders')] : []),
-    panel('أحدث 100 طلب',orders),
+    ...(dayPanel?[dayPanel]:[]),...(salesPanel?[salesPanel]:[]),orderPanel,
     postgresStagingTransfers(path,data,locations,refresh),
     ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
     ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path)] : []),
     ...(data.role !== 'rep' && data.access_config.modules.procurement ? [procurementPanel(path,data,refresh)] : []),
-    treasuryPanel(data.treasury,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
+    cashPanel,
     expensesPanel(data.expenses,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
     ...(data.role !== 'rep' ? [panel('الحسابات والمحافظ المالية',wallets[0]),
       cashCountsPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
@@ -6123,11 +6143,13 @@ function postgresStagingCompany(path, data, refresh, version) {
     returnsPanel(path,data.sales_returns,data.role,locations,refresh,canSales),
     ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
     panel('أحدث 100 عرض سعر',quotes),
-    ...(canCollect ? [salesReceiptPanel(data.customers,refresh).section] : []),
+    ...(collectionPanel?[collectionPanel]:[]),
     ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
     ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),
     ...(data.opening_balances_enabled&&data.role==='owner'&&luxeActionAllowed(data.access_config,'finance')?[postgresOpeningBatchPanel(path,data,refresh)]:[]),
     fieldPanel.section,followPanel,inbox.section,
+    performancePanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,data.role==='owner'&&luxeActionAllowed(data.access_config,'field')),
+    insights,...(data.role!=='rep'?[deliveryOverviewPanel(path),deliveryPerformancePanel(path)]:[]),
     growthPanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,{canWrite:luxeActionAllowed(data.access_config,'field')}),
     postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
@@ -6516,7 +6538,7 @@ async function start() {
   const accountIdentity=el('bdi',{className:'v2-account-email'},user.email);
   session.replaceChildren(luxePreview?el('div',{className:'luxe-account-chip'},el('span',{className:'luxe-account-glyph'},uiIcon('person')),el('div',{className:'luxe-account-copy'},accountIdentity,el('small',{},user.master?'إدارة المنصة':'الحساب الحالي'))):accountIdentity, experienceControl(), ...(user.mode === 'postgres_staging' ? [] : [appearanceControls(user)]), logout);
   if (user.master && user.mode === 'postgres_staging') {
-    workspace.replaceChildren(el('p',{},'إدارة المنصة خارج نطاق قبول PostgreSQL الحالي.'));
+    await showStagingAutomationCompanies();
   } else if (user.master) {
     await showMaster();
   } else if (user.companies.length) {

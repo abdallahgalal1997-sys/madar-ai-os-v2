@@ -1,6 +1,6 @@
 """Read-only operational analytics, using the same journal visibility as reports."""
 from datetime import datetime, timedelta, timezone
-from madar import core, reports
+from madar import core, reports, procurement_storage as st
 
 DIMENSIONS = ('day','actor','team','product','customer','territory')
 KINDS = ('invoice','sale_return','receipt','expense')
@@ -74,23 +74,22 @@ def group(row,dimension,territories=None):
     return None
 
 
-def customer_regions(db,company,rep):
+def customer_regions(db,company,rep,*,postgres=False):
     """Use the field center's exact declared region rule; no address inference."""
     args=dict(company=company,rep=rep)
-    territories={r['name'].strip().casefold():(r['id'],r['name']) for r in db.execute(
-        "SELECT id,name FROM field_territories WHERE company=:company AND (:rep IS NULL OR rep=:rep) ORDER BY name,id",args)}
-    return {r['id']:territories.get((r['region'] or r['address']).strip().casefold(),('unassigned','منطقة غير محددة')) for r in db.execute("""
+    territories={r['name'].strip().casefold():(r['id'],r['name']) for r in st.rows(db,reports.activity_sql("SELECT id,name FROM field_territories WHERE company=:company AND (:rep IS NULL OR rep=:rep) ORDER BY name,id",postgres),args,postgres=postgres)}
+    return {r['id']:territories.get((r['region'] or r['address']).strip().casefold(),('unassigned','منطقة غير محددة')) for r in st.rows(db,reports.activity_sql("""
         SELECT c.id,COALESCE(cc.address,'') AS address,
         (SELECT p.region FROM field_prospects p WHERE p.company=c.company AND p.customer=c.id AND p.status='converted'
          AND (:rep IS NULL OR p.rep=:rep) ORDER BY p.updated DESC,p.id LIMIT 1) AS region
         FROM customers c LEFT JOIN customer_contacts cc ON cc.company=c.company AND cc.customer=c.id
-        WHERE c.company=:company AND (:rep IS NULL OR c.rep=:rep)""",args)}
+        WHERE c.company=:company AND (:rep IS NULL OR c.rep=:rep)""",postgres),args,postgres=postgres)}
 
 
-def opportunities(db,company,rep,end,last):
+def opportunities(db,company,rep,end,last,*,postgres=False):
     """Current customer scope, purchase history through report end; 30 calendar days."""
-    params=dict(company=company,rep=rep,end=end)
-    rows=db.execute("""WITH purchases AS (
+    params=reports.utc_bounds(dict(company=company,rep=rep,end=end),postgres,'end')
+    rows=st.rows(db,reports.activity_sql("""WITH purchases AS (
         SELECT o.customer,MAX(COALESCE(j.posted_at,a.created)) AS last_purchase,
                SUM(j.amount) AS historical_sales
         FROM journal j JOIN orders o ON o.company=j.company AND o.id=j.ref
@@ -100,7 +99,7 @@ def opportunities(db,company,rep,end,last):
         SELECT c.id,c.name,p.last_purchase,p.historical_sales FROM customers c
         LEFT JOIN purchases p ON p.customer=c.id
         WHERE c.company=:company AND (:rep IS NULL OR c.rep=:rep)
-        ORDER BY p.last_purchase,c.name,c.id""",params)
+        ORDER BY p.last_purchase,c.name,c.id""",postgres),params,postgres=postgres)
     dormant=[];never=[];active=0
     for r in rows:
         if not r['last_purchase']:
@@ -113,7 +112,7 @@ def opportunities(db,company,rep,end,last):
     return dict(threshold_days=30,as_of=str(last),active_count=active,dormant_count=len(dormant),never_count=len(never),dormant=dormant[:30],never=never[:30])
 
 
-def workspace(db,company,user,role,query):
+def workspace(db,company,user,role,query,*,postgres=False):
     core.require_role(role,'owner','accountant','rep')
     try:
         fields=reports.query_fields(query,('from','to','dimension','group','kind','page'))
@@ -127,8 +126,8 @@ def workspace(db,company,user,role,query):
     except (ValueError,OverflowError):
         raise core.Problem(400,'invalid_report_filter') from None
     admin=role!='rep';rep=None if admin else user['id']
-    def rows(a,b): return db.execute(SQL,dict(company=company,rep=rep,start=a,end=b))
-    territories=customer_regions(db,company,rep) if dimension=='territory' else None
+    def rows(a,b): return st.rows(db,reports.activity_sql(SQL,postgres),reports.utc_bounds(dict(company=company,rep=rep,start=a,end=b),postgres,'start','end'),postgres=postgres)
+    territories=customer_regions(db,company,rep,postgres=postgres) if dimension=='territory' else None
     current=empty();previous=empty();groups={};previous_groups={};details=[];count=0
     for row in rows(start,end):
         accumulate(current,row,admin)
@@ -158,4 +157,4 @@ def workspace(db,company,user,role,query):
     return dict(from_date=str(first),to_date=str(last),previous_from=str(previous_first),previous_to=str(previous_last),
                 dimension=dimension,group=selected,kind=kind,page=page,page_size=reports.PAGE_SIZE,count=count,
                 current=finish(current,admin),previous=finish(previous,admin),groups=result[:366],group_count=len(result),items=details,
-                opportunities=opportunities(db,company,rep,end,last))
+                opportunities=opportunities(db,company,rep,end,last,postgres=postgres))

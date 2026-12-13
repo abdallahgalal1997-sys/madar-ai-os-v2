@@ -23,16 +23,16 @@ def enabled(db, company, *, postgres=False):
     return bool(row and row['enabled'])
 
 
-def set_policy(db, company, user, data):
-    if not core.one(db, 'SELECT id FROM companies WHERE id=?', company):
+def set_policy(db, company, user, data, *, postgres=False):
+    if not st.one(db, 'SELECT id FROM companies WHERE id=?', (company,),postgres=postgres):
         raise core.Problem(404, 'company_not_found')
     if set(data) != {'enabled'} or type(data['enabled']) is not bool:
         raise core.Problem(400, 'invalid_followup_fields')
     value = data['enabled']
-    if value != enabled(db, company):
-        db.execute("""INSERT INTO followup_policies VALUES (?,?)
-                      ON CONFLICT(company) DO UPDATE SET enabled=excluded.enabled""", (company, value))
-        core.audit(db, company, user['id'], 'followups.policy_changed', company, {'enabled':value})
+    if value != enabled(db, company,postgres=postgres):
+        st.execute(db,"""INSERT INTO followup_policies VALUES (?,?)
+                      ON CONFLICT(company) DO UPDATE SET enabled=excluded.enabled""", (company, int(value)),postgres=postgres)
+        st.audit(db, company, user, 'followups.policy_changed', company, {'enabled':value},postgres=postgres)
     return {'enabled':value}
 
 

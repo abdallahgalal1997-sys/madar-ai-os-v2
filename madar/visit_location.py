@@ -12,17 +12,17 @@ def required(db, company, *, postgres=False):
     return bool(setting and setting['required'])
 
 
-def set_policy(db, company, user, data):
-    if not core.one(db, 'SELECT id FROM companies WHERE id=?', company):
+def set_policy(db, company, user, data, *, postgres=False):
+    if not st.one(db, 'SELECT id FROM companies WHERE id=?', (company,),postgres=postgres):
         raise core.Problem(404, 'company_not_found')
     if set(data) != {'required'} or type(data['required']) is not bool:
         raise core.Problem(400, 'invalid_location_policy')
     enabled = data['required']
-    if enabled != required(db, company):
-        db.execute("""INSERT INTO visit_location_policies VALUES (?,?)
-                      ON CONFLICT(company) DO UPDATE SET required=excluded.required""", (company, enabled))
-        core.audit(db, company, user['id'], 'visit.location_policy_changed', company,
-                   {'required':enabled})
+    if enabled != required(db, company,postgres=postgres):
+        st.execute(db,"""INSERT INTO visit_location_policies VALUES (?,?)
+                      ON CONFLICT(company) DO UPDATE SET required=excluded.required""", (company, int(enabled)),postgres=postgres)
+        st.audit(db, company, user, 'visit.location_policy_changed', company,
+                   {'required':enabled},postgres=postgres)
     return {'required':enabled, 'radius': RADIUS_METERS}
 
 
