@@ -22,6 +22,8 @@ LOCK_TABLES = (
     'sales_document_lines', 'sales_documents', 'sales_returns', 'sales_team_members',
     'stock_custody', 'stock_dispatch_incidents', 'stock_dispatch_movements',
     'stock_dispatches', 'stock_transfer_settings', 'stock_transfers', 'supplier_invoice_receipts', 'supplier_invoices', 'supplier_payments', 'supplier_receipts', 'supplier_refunds', 'supplier_returns', 'suppliers', 'unbilled_supplier_returns', 'workspace_releases',
+    'weekly_plans','plan_items','visits','followup_policies','customer_followups','visit_location_policies','customer_visit_sites','visit_location_checks',
+    'field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies',
 )
 
 

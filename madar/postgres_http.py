@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
-from madar import postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
+from madar import postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -76,7 +76,7 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables'))):
+        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
@@ -91,6 +91,8 @@ class StagingRuntime:
             rep = actor if role == 'rep' else None
             if action is None:
                 return self.company_workspace(db, company, role, access, rep)
+            if postgres_field.read_route(action):
+                return postgres_field.read(db,company,user,role,action,query)
             if postgres_finance.read_route(action):
                 return postgres_finance.read(db,company,role,action,query,user)
             if postgres_procurement.read_route(action):
@@ -409,6 +411,10 @@ class StagingRuntime:
             return self._command(company, action, actor, key, data)
 
     def _command(self, company, action, actor, key, data):
+        if postgres_field.write_route(action):
+            if self.sales_writer is not None:
+                return self.sales_writer.field(company,actor,key,action,data)
+            return postgres_field.write_staged(self.dsn,self.schema,company,actor,key,action,data)
         if postgres_catalog.write_route(action):
             if self.sales_writer is not None:
                 return self.sales_writer.catalog(company,actor,key,action,data)

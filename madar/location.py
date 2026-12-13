@@ -9,7 +9,7 @@ from time import time_ns
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from madar import core, visit_location
+from madar import core, visit_location, procurement_storage as st
 
 CAIRO = ZoneInfo('Africa/Cairo')
 DEFAULTS = {'enabled': False, 'work_days': [0, 1, 2, 3, 5, 6]}
@@ -53,9 +53,8 @@ def coordinates(data):
     return latitude, longitude
 
 
-def policy(db, company):
-    row = core.one(db, 'SELECT version,settings FROM location_policies WHERE company=? ORDER BY version DESC LIMIT 1',
-                   company)
+def policy(db, company, *, postgres=False):
+    row=st.one(db,'SELECT version,settings FROM location_policies WHERE company=? ORDER BY version DESC LIMIT 1',(company,),postgres=postgres)
     if row is None:
         return {'version': 0, **DEFAULTS}
     return {'version': row['version'], **json.loads(row['settings'])}
@@ -290,9 +289,9 @@ def customer_sites(db, company, user, role, customer):
             'history': history[:100], 'truncated': len(history) > 100 or len(active) > 100}
 
 
-def save_site(db, company, user, role, customer, data):
+def save_site(db, company, user, role, customer, data, *, postgres=False):
     core.require_role(role, 'owner')
-    core.permitted_customer(db, company, user, role, customer)
+    core.permitted_customer(db,company,user,role,customer,postgres=postgres)
     if set(data) != {'id', 'version', 'label', 'latitude', 'longitude', 'active', 'reason'}:
         raise core.Problem(400, 'invalid_customer_site')
     site, expected = uuid_field(data, 'id'), data['version']
@@ -300,25 +299,25 @@ def save_site(db, company, user, role, customer, data):
         raise core.Problem(400, 'invalid_customer_site')
     lat, lon = coordinates(data)
     fields = (core.field(data, 'label'), lat, lon, int(data['active']), core.field(data, 'reason', 250))
-    previous = core.one(db, 'SELECT version,label,latitude,longitude,active,reason FROM customer_tracking_sites '
+    previous = st.one(db, 'SELECT version,label,latitude,longitude,active,reason FROM customer_tracking_sites '
                         'WHERE company=? AND customer=? AND id=? ORDER BY version DESC LIMIT 1',
-                        company, customer, site)
+                        (company,customer,site),postgres=postgres)
     version = previous['version'] if previous else 0
     if expected == version:
         version += 1
-        db.execute('INSERT INTO customer_tracking_sites(company,customer,id,version,label,latitude,longitude,'
+        st.execute(db,'INSERT INTO customer_tracking_sites(company,customer,id,version,label,latitude,longitude,'
                    'active,reason,actor,changed_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                   (company, customer, site, version, *fields, user['id'], now_ms()))
-        core.audit(db, company, user['id'], 'location.customer_site_changed', customer, {'site': site, 'version': version})
-    elif not (previous and expected + 1 == version and tuple(previous)[1:] == fields):
+                   (company, customer, site, version, *fields, user['id'],now_ms()),postgres=postgres)
+        st.audit(db,company,user,'location.customer_site_changed',customer,{'site':site,'version':version},postgres=postgres)
+    elif not (previous and expected + 1 == version and tuple(previous[k] for k in ('label','latitude','longitude','active','reason')) == fields):
         raise core.Problem(409, 'customer_site_changed')
     overlaps = []
     if data['active']:
-        radius = policy(db, company)['entry_radius']
+        radius = policy(db,company,postgres=postgres)['entry_radius']
         delta = 2 * radius / 110_000
-        candidates = db.execute(LATEST_SITES + ' AND s.active=1 AND s.latitude BETWEEN ? AND ? '
+        candidates = st.execute(db,LATEST_SITES + ' AND s.active=1 AND s.latitude BETWEEN ? AND ? '
                                 'AND (s.customer<>? OR s.id<>?) ORDER BY s.customer,s.id',
-                                (company, lat-delta, lat+delta, customer, site))
+                                (company,lat-delta,lat+delta,customer,site),postgres=postgres)
         for other in candidates:
             if visit_location.distance_meters(lat, lon, other) <= 2 * radius:
                 overlaps.append({'customer': other['customer'], 'id': other['id']})

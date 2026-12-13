@@ -471,8 +471,9 @@ def deliver_order(db, company, user, role, order, data):
     return result
 
 
-def permitted_customer(db, company, user, role, customer_id):
-    customer = one(db, 'SELECT id,name,rep FROM customers WHERE company=? AND id=?', company, customer_id)
+def permitted_customer(db, company, user, role, customer_id, *, postgres=False):
+    from madar import procurement_storage as st
+    customer = st.one(db,'SELECT id,name,rep FROM customers WHERE company=? AND id=?',(company,customer_id),postgres=postgres)
     if customer is None or (role == 'rep' and customer['rep'] != user['id']):
         raise Problem(404, 'customer_not_found')
     return customer

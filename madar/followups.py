@@ -1,4 +1,4 @@
-from madar import core, fieldwork, reports
+from madar import core, fieldwork, reports, procurement_storage as st
 
 REASONS = ('general', 'collection', 'visit')
 MISSED_NOTE = 'زيارة معتمدة فات موعدها'
@@ -18,8 +18,8 @@ SELECT i.id,i.customer,c.name AS customer_name,date(i.visit_date,'+1 day') AS du
 MISSED = MISSED_CANDIDATES + ' AND i.visit_date<:today'
 
 
-def enabled(db, company):
-    row = core.one(db, 'SELECT enabled FROM followup_policies WHERE company=?', company)
+def enabled(db, company, *, postgres=False):
+    row = st.one(db,'SELECT enabled FROM followup_policies WHERE company=?',(company,),postgres=postgres)
     return bool(row and row['enabled'])
 
 
@@ -36,7 +36,7 @@ def set_policy(db, company, user, data):
     return {'enabled':value}
 
 
-def workspace(db, company, user, role, query, customer=None):
+def workspace(db, company, user, role, query, customer=None, *, postgres=False):
     try:
         fields = reports.query_fields(query, ('status',))
         status = fields.get('status', 'open')
@@ -47,19 +47,26 @@ def workspace(db, company, user, role, query, customer=None):
     rep = user['id'] if role == 'rep' else None
     today = fieldwork.today().isoformat()
     params = dict(company=company, customer=customer, rep=rep, today=today, completed=status == 'completed')
-    items = [dict(row) for row in db.execute("""
+    def rows(sql):
+        return st.rows(db,pg_missed(sql) if postgres else sql,params,postgres=postgres)
+    items = rows("""
         SELECT f.id,f.customer,c.name AS customer_name,f.due_date,f.reason,f.note,
                f.source,f.outcome,f.completed_at
           FROM customer_followups f JOIN customers c ON c.company=f.company AND c.id=f.customer
          WHERE f.company=:company AND (:customer IS NULL OR f.customer=:customer) AND (:rep IS NULL OR c.rep=:rep)
-           AND (f.completed_at IS NOT NULL)=:completed""", params)]
-    active = enabled(db, company)
+           AND (f.completed_at IS NOT NULL)=:completed""")
+    active = enabled(db,company,postgres=postgres)
     if status == 'open' and active:
         items.extend({**dict(row),'source':'missed_visit','reason':'visit',
                       'note':MISSED_NOTE,'outcome':None,'completed_at':None}
-                     for row in db.execute(MISSED, params))
+                     for row in rows(MISSED))
     items.sort(key=lambda item: (item['due_date'],item['customer_name'],item['id']))
     return {'items':items,'today':today,'status':status,'automatic':active}
+
+
+def pg_missed(sql):
+    return (sql.replace("date(i.visit_date,'+1 day')","CASE WHEN i.visit_date<DATE '9999-12-31' THEN i.visit_date+1 END")
+        .replace(':customer IS NULL','CAST(:customer AS text) IS NULL').replace(':rep IS NULL','CAST(:rep AS text) IS NULL'))
 
 
 def due_date(data):
@@ -72,60 +79,58 @@ def due_date(data):
     return value.isoformat()
 
 
-def create(db, company, user, role, data):
+def create(db, company, user, role, data, *, postgres=False):
     if set(data) != {'customer','date','reason','note'}:
         raise core.Problem(400, 'invalid_followup_fields')
     customer = core.field(data, 'customer')
-    core.permitted_customer(db, company, user, role, customer)
+    core.permitted_customer(db,company,user,role,customer,postgres=postgres)
     date = due_date(data)
     reason = core.field(data, 'reason')
     if reason not in REASONS:
         raise core.Problem(400, 'invalid_followup_fields')
     note = core.field(data, 'note', 250)
     followup = core.identifier()
-    db.execute("""INSERT INTO customer_followups(company,id,customer,actor,due_date,reason,note,source)
-                  VALUES (?,?,?,?,?,?,?,'manual')""", (company, followup, customer, user['id'], date, reason, note))
-    core.audit(db, company, user['id'], 'followup.created', followup, {'customer':customer})
+    st.insert(db,'customer_followups',('company','id','customer','actor','due_date','reason','note','source'),
+              (company,followup,customer,user['id'],date,reason,note,'manual'),postgres=postgres)
+    st.audit(db,company,user,'followup.created',followup,{'customer':customer},postgres=postgres)
     return {'id':followup,'due_date':date}
 
 
-def update(db, company, user, role, followup, action, data):
-    row = core.one(db, """SELECT f.customer,f.completed_at,c.rep FROM customer_followups f
+def update(db, company, user, role, followup, action, data, *, postgres=False):
+    row = st.one(db, """SELECT f.customer,f.completed_at,c.rep FROM customer_followups f
                           JOIN customers c ON c.company=f.company AND c.id=f.customer
-                          WHERE f.company=? AND f.id=?""", company, followup)
+                          WHERE f.company=? AND f.id=?""",(company,followup),postgres=postgres)
     if row is None or (role == 'rep' and row['rep'] != user['id']):
         raise core.Problem(404, 'followup_not_found')
     if row['completed_at'] is not None:
         raise core.Problem(409, 'followup_completed')
     if action == 'complete' and set(data) == {'outcome'}:
         outcome = core.field(data, 'outcome', 250)
-        db.execute("""UPDATE customer_followups SET completed_at=CURRENT_TIMESTAMP,completed_by=?,outcome=?
-                      WHERE company=? AND id=?""", (user['id'], outcome, company, followup))
+        st.execute(db,"""UPDATE customer_followups SET completed_at=CURRENT_TIMESTAMP,completed_by=?,outcome=?
+                      WHERE company=? AND id=?""", (user['id'],outcome,company,followup),postgres=postgres)
     elif action == 'reschedule' and set(data) == {'date'}:
-        db.execute('UPDATE customer_followups SET due_date=? WHERE company=? AND id=?',
-                   (due_date(data), company, followup))
+        st.execute(db,'UPDATE customer_followups SET due_date=? WHERE company=? AND id=?',(due_date(data),company,followup),postgres=postgres)
     else:
         raise core.Problem(400, 'invalid_followup_fields')
-    core.audit(db, company, user['id'], 'followup.' + action, followup, {'customer':row['customer']})
+    st.audit(db,company,user,'followup.'+action,followup,{'customer':row['customer']},postgres=postgres)
     return {'id':followup}
 
 
-def complete_missed(db, company, user, role, item, data):
-    if not enabled(db, company):
+def complete_missed(db, company, user, role, item, data, *, postgres=False):
+    if not enabled(db,company,postgres=postgres):
         raise core.Problem(404, 'followup_not_found')
     if set(data) != {'outcome'}:
         raise core.Problem(400, 'invalid_followup_fields')
     outcome = core.field(data, 'outcome', 250)
     params = dict(company=company, customer=None, today=fieldwork.today().isoformat(),
                   rep=user['id'] if role == 'rep' else None, item=item)
-    row = db.execute(MISSED + ' AND i.id=:item', params).fetchone()
+    sql=MISSED+' AND i.id=:item'
+    row=st.one(db,pg_missed(sql) if postgres else sql,params,postgres=postgres)
     if row is None:
         raise core.Problem(404, 'followup_not_found')
     followup = core.identifier()
-    db.execute("""INSERT INTO customer_followups(company,id,customer,actor,due_date,reason,note,source,plan_item,
-                                                completed_at,completed_by,outcome)
-                  VALUES (?,?,?,?,?,'visit',?,'missed_visit',?,CURRENT_TIMESTAMP,?,?)""",
-               (company, followup, row['customer'], user['id'], row['due_date'],
-                MISSED_NOTE, item, user['id'], outcome))
-    core.audit(db, company, user['id'], 'followup.complete', followup, {'customer':row['customer']})
+    stamp=st.scalar(db,'SELECT CURRENT_TIMESTAMP AS now',postgres=postgres)
+    st.insert(db,'customer_followups',('company','id','customer','actor','due_date','reason','note','source','plan_item','completed_at','completed_by','outcome'),
+              (company,followup,row['customer'],user['id'],row['due_date'],'visit',MISSED_NOTE,'missed_visit',item,stamp,user['id'],outcome),postgres=postgres)
+    st.audit(db,company,user,'followup.complete',followup,{'customer':row['customer']},postgres=postgres)
     return {'id':followup}

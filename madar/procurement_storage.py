@@ -53,14 +53,14 @@ def scalar(db,statement,params=(),*,postgres=False):
 
 def insert(db,table,fields,values,*,postgres=False,scoped=False):
     # Relation and fields are internal constants, never user input.
-    if postgres and table in ('supplier_receipts','supplier_invoices','purchase_orders','supplier_payments','supplier_refunds','supplier_returns','unbilled_supplier_returns','cash_counts','cash_handovers','expenses'):
+    if postgres and table in ('supplier_receipts','supplier_invoices','purchase_orders','supplier_payments','supplier_refunds','supplier_returns','unbilled_supplier_returns','cash_counts','cash_handovers','expenses','visits'):
         from madar import postgres_transactions as tx
         seq=tx._sale_sequence(db,values[0],table,scoped)
         if seq is None:
             seq=scalar(db,'SELECT COALESCE(MAX(source_sequence),0)+1 FROM '+table,postgres=True)
         fields=(*fields,'created','source_sequence')
         values=(*values,db.execute("SELECT date_trunc('second',clock_timestamp()) AS created").fetchone()['created'],seq)
-    elif postgres and table in ('purchase_documents','cash_count_reviews'):
+    elif postgres and table in ('purchase_documents','cash_count_reviews','customer_followups'):
         fields=(*fields,'created')
         values=(*values,db.execute("SELECT date_trunc('second',clock_timestamp()) AS created").fetchone()['created'])
     if postgres and table in ('purchase_orders','purchase_documents'):

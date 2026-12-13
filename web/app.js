@@ -2591,7 +2591,7 @@ function growthPanel(path,role,members,refresh,actions={}){
   const section=el('section',{className:'acq-center'},el('div',{className:'acq-header'},el('div',{},el('small',{},'CUSTOMER ACQUISITION CENTER'),el('h2',{},'اكتساب العملاء'),el('p',{},'من الفرصة الأولى إلى أول فاتورة معتمدة.')),writable?el('button',{type:'button',onclick:create},'+ عميل محتمل'):''),el('div',{className:'acq-filters'},label('بحث',filter),label('المرحلة',state),...(role==='rep'?[]:[label('المندوب',rep)]),label('المستحقة فقط',due)),result);
   queueMicrotask(async()=>{try{records=(await api(path+'/field-prospects')).prospects;draw();}catch(e){result.replaceChildren(el('p',{className:'error'},errorMessage(e)));}});return section;
 }
-function fieldworkPanel(path, role, customers, refresh, members=[]) {
+function fieldworkPanel(path, role, customers, refresh, members=[], canWrite=true) {
   const week = fieldWeeks.get(path) || cairoDate.format(new Date());
   const choose = input('week','date',{value:week});
   const result = el('div', {className:'field-results'});
@@ -2613,12 +2613,12 @@ function fieldworkPanel(path, role, customers, refresh, members=[]) {
     const controls = [];
     const endpoint = '/weekly-plans/' + plan.id;
     if (plan.review_note) controls.push(el('p', {}, 'ملاحظة المراجعة: ' + plan.review_note));
-    if (isRep && plan.status === 'draft' && plan.items.length) controls.push(form([], 'إرسال الخطة للاعتماد', () => refresh(endpoint + '/submit',{},'تم إرسال الخطة للاعتماد.',true)));
-    if (!isRep && plan.status === 'submitted') controls.push(el('div', {className:'toolbar'},form([], 'اعتماد الخطة', () => refresh(endpoint + '/approve',{},'تم اعتماد الخطة.',true)),form([label('التعديل المطلوب',input('note','text',{maxLength:250}))], 'إرجاع للتعديل', fields => refresh(endpoint + '/revise',fields,'تم إرجاع الخطة للمندوب.',true))));
+    if (canWrite && isRep && plan.status === 'draft' && plan.items.length) controls.push(form([], 'إرسال الخطة للاعتماد', () => refresh(endpoint + '/submit',{},'تم إرسال الخطة للاعتماد.',true)));
+    if (canWrite && !isRep && plan.status === 'submitted') controls.push(el('div', {className:'toolbar'},form([], 'اعتماد الخطة', () => refresh(endpoint + '/approve',{},'تم اعتماد الخطة.',true)),form([label('التعديل المطلوب',input('note','text',{maxLength:250}))], 'إرجاع للتعديل', fields => refresh(endpoint + '/revise',fields,'تم إرجاع الخطة للمندوب.',true))));
     const items = stockResponsiveTable(['العميل','التاريخ','الزيارة','الإجراء'], plan.items.map(item => {
       let action = '—';
-      if (isRep && plan.status === 'draft') action = form([], 'حذف من المسودة', () => refresh('/weekly-plan-items/' + item.id + '/remove',{},'تم حذف الموعد من المسودة.',true));
-      else if (isRep && plan.status === 'approved' && item.visit_date === data.today && !item.visit_id) action = el('details',{className:'stock-action-box'},el('summary',{},'تسجيل الزيارة المخططة'),form([notesField()], 'تأكيد الزيارة', fields => recordVisit({plan_item:item.id,notes:fields.notes},data.location_required,'تم تسجيل الزيارة على الخطة.')));
+      if (canWrite && isRep && plan.status === 'draft') action = form([], 'حذف من المسودة', () => refresh('/weekly-plan-items/' + item.id + '/remove',{},'تم حذف الموعد من المسودة.',true));
+      else if (canWrite && isRep && plan.status === 'approved' && item.visit_date === data.today && !item.visit_id) action = el('details',{className:'stock-action-box'},el('summary',{},'تسجيل الزيارة المخططة'),form([notesField()], 'تأكيد الزيارة', fields => recordVisit({plan_item:item.id,notes:fields.notes},data.location_required,'تم تسجيل الزيارة على الخطة.')));
       const state=item.visit_id?'تمت':plan.status!=='approved'?'غير معتمدة':item.visit_date<data.today?'فات موعدها':item.visit_date===data.today?'اليوم':'قادمة';
       return [item.customer,item.visit_date,state,action];
     }),'بنود الخطة');
@@ -2631,9 +2631,9 @@ function fieldworkPanel(path, role, customers, refresh, members=[]) {
     const target=isRep?data.target:progress.target;
     const pct=target?Math.round(progress.actual/target*100):null;
     const controls=[]; const plan=data.plans[0];
-    if(isRep&&customers.length&&(!plan||plan.status==='draft')&&data.end>=data.today){const first=data.today>data.week?data.today:data.week;controls.push(el('details',{className:'stock-action-box'},el('summary',{},'إضافة زيارة للخطة'),form([picker('العميل'),label('تاريخ الزيارة',input('date','date',{value:first,min:first,max:data.end}))],'إضافة للخطة',fields=>refresh('/weekly-plan-items',clean(fields),'تمت إضافة الزيارة للخطة.',true))));}
-    if(isRep&&customers.length&&data.today>=data.week&&data.today<=data.end)controls.push(el('details',{className:'stock-action-box'},el('summary',{},'تسجيل زيارة خارج الخطة'),form([picker('العميل'),notesField()],'تسجيل زيارة خارج الخطة',fields=>recordVisit(fields,data.location_required,'تم تسجيل الزيارة.'))));
-    if(role==='owner'&&data.end>=data.today){
+    if(canWrite&&isRep&&customers.length&&(!plan||plan.status==='draft')&&data.end>=data.today){const first=data.today>data.week?data.today:data.week;controls.push(el('details',{className:'stock-action-box'},el('summary',{},'إضافة زيارة للخطة'),form([picker('العميل'),label('تاريخ الزيارة',input('date','date',{value:first,min:first,max:data.end}))],'إضافة للخطة',fields=>refresh('/weekly-plan-items',clean(fields),'تمت إضافة الزيارة للخطة.',true))));}
+    if(canWrite&&isRep&&customers.length&&data.today>=data.week&&data.today<=data.end)controls.push(el('details',{className:'stock-action-box'},el('summary',{},'تسجيل زيارة خارج الخطة'),form([picker('العميل'),notesField()],'تسجيل زيارة خارج الخطة',fields=>recordVisit(fields,data.location_required,'تم تسجيل الزيارة.'))));
+    if(canWrite&&role==='owner'&&data.end>=data.today){
       const targetRep=select('rep',[['','افتراضي الشركة'],...reps.map(r=>[r.id,r.email])],selectedRep);
       const number=input('target','number',{min:0,max:10000,step:1,value:data.default_target,required:true});
       const inherit=el('input',{type:'checkbox',name:'inherit'});
@@ -2654,7 +2654,7 @@ function fieldworkPanel(path, role, customers, refresh, members=[]) {
   return {section:panel('مركز الزيارات',el('div',{className:'field-filter'},filterForm,...(!isRep?[label('المندوب',repFilter)]:[])),result),async openPlan(id,week){choose.value=week;selectedRep='';repFilter.value='';await load(week);fieldWeeks.set(path,week);return focusNoticeRow(result,id);},async openWeek(week){choose.value=week;await load(week);fieldWeeks.set(path,week);},async openToday(){const day=cairoDate.format(new Date());choose.value=day;await load(day);fieldWeeks.set(path,day);},async openCustomer(customerId){await this.openToday();const box=Array.from(result.querySelectorAll('details')).find(d=>d.querySelector('summary')?.textContent==='تسجيل زيارة خارج الخطة');const picker=box?.querySelector('select[name=customer]');if(!picker||!Array.from(picker.options).some(o=>o.value===customerId))throw new Error('planned_visit_unavailable');box.open=true;picker.value=customerId;picker.dispatchEvent(new Event('change'));box.scrollIntoView({block:'center'});picker.focus({preventScroll:true});}};
 }
 
-function followupsPanel(path, customers, refresh, customerContext=null) {
+function followupsPanel(path, customers, refresh, customerContext=null,canWrite=true) {
   const today = cairoDate.format(new Date());
   const reasons = {general:'متابعة عامة',collection:'تحصيل',visit:'زيارة'};
   const types = [['open','مفتوحة'],['completed','مكتملة']];
@@ -2666,7 +2666,7 @@ function followupsPanel(path, customers, refresh, customerContext=null) {
     const due = item.completed_at ? 'مكتملة' :
       item.due_date < data.today ? 'فات موعدها' : item.due_date === data.today ? 'مستحقة اليوم' : 'قادمة';
     let actions = '—';
-    if (!item.completed_at) {
+    if (canWrite && !item.completed_at) {
       const source = item.source === 'missed_visit' ? '/missed-visit-followups/' : '/followups/';
       const endpoint = source + item.id;
       const forms = [form([label('نتيجة المتابعة',input('outcome','text',{maxLength:250}))], 'إغلاق المتابعة',
@@ -2689,7 +2689,7 @@ function followupsPanel(path, customers, refresh, customerContext=null) {
     else result.replaceChildren(stockResponsiveTable(['العميل','الموعد','السبب','البيان','المصدر','الحالة','النتيجة','الإجراء'],data.items.map(item => row(item,data))));
   }
 
-  const controls = customers.length ? [form([
+  const controls = canWrite && customers.length ? [form([
     label('عميل للمتابعة',select('customer',customers.map(customer => [customer.id,customer.name]))),
     label('موعد المتابعة',input('date','date',{min:today,value:today})),
     label('السبب',select('reason',Object.entries(reasons))),
@@ -6119,6 +6119,9 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
     ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),
     ...(data.opening_balances_enabled&&data.role==='owner'&&luxeActionAllowed(data.access_config,'finance')?[postgresOpeningBatchPanel(path,data,refresh)]:[]),
+    fieldworkPanel(path,data.role,data.customers,refresh,data.return_locations.map(r=>({...r,role:'rep'})),luxeActionAllowed(data.access_config,'field')).section,
+    followupsPanel(path,data.customers,refresh,null,luxeActionAllowed(data.access_config,'field')),
+    growthPanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,{canWrite:luxeActionAllowed(data.access_config,'field')}),
     postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
   );

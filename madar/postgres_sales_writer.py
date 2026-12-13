@@ -13,6 +13,19 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'weekly_plans': ('company','id','rep','week','status','review_note'),
+    'plan_items': ('company','id','plan','customer','visit_date'),
+    'visits': ('company','id','rep','customer','plan_item','notes','visit_date','created','source_sequence'),
+    'followup_policies': ('company','enabled'),
+    'customer_followups': ('company','id','customer','actor','due_date','reason','note','source','plan_item','created','completed_at','completed_by','outcome'),
+    'visit_location_policies': ('company','required'),
+    'customer_visit_sites': ('company','customer','first_visit','latitude','longitude'),
+    'visit_location_checks': ('company','visit','distance','accuracy'),
+    'field_target_defaults': ('company','week','target'),
+    'field_target_overrides': ('company','rep','week','target'),
+    'field_prospects': ('company','id','rep','name','region','phone','note','status','customer','created','updated','phase','next_followup','followup_note','loss_reason','latitude','longitude','accuracy','location_at','proposal'),
+    'customer_tracking_sites': ('company','customer','id','version','label','latitude','longitude','active','reason','actor','changed_at'),
+    'location_policies': ('company','version','settings'),
     'workspace_releases': ('company','version','config'),
     'customer_contacts': ('company','customer','phone','address','revision'),
     'product_categories': ('company','id','name'),
@@ -76,6 +89,16 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'weekly_plans': ('company','id','rep','week','status','review_note'),
+    'plan_items': ('company','id','plan','customer','visit_date'),
+    'visits': ('company','id','rep','customer','plan_item','notes','visit_date','created','source_sequence'),
+    'customer_followups': ('company','id','customer','actor','due_date','reason','note','source','plan_item','created','completed_at','completed_by','outcome'),
+    'customer_visit_sites': ('company','customer','first_visit','latitude','longitude'),
+    'visit_location_checks': ('company','visit','distance','accuracy'),
+    'field_target_defaults': ('company','week','target'),
+    'field_target_overrides': ('company','rep','week','target'),
+    'field_prospects': ('company','id','rep','name','region','phone','note','status','customer','phase','next_followup','followup_note','loss_reason','latitude','longitude','accuracy','location_at','proposal'),
+    'customer_tracking_sites': ('company','customer','id','version','label','latitude','longitude','active','reason','actor','changed_at'),
     'customers': ('company','id','name','rep'),
     'customer_contacts': ('company','customer','phone','address','revision'),
     'products': ('company','id','name','price','stock','reserved'),
@@ -132,6 +155,11 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'weekly_plans': ('status','review_note'),
+    'customer_followups': ('due_date','completed_at','completed_by','outcome'),
+    'field_target_defaults': ('target',),
+    'field_target_overrides': ('target',),
+    'field_prospects': ('status','phase','customer','next_followup','followup_note','loss_reason','updated','proposal','latitude','longitude','accuracy','location_at'),
     'customer_contacts': ('phone','address','revision'),
     'product_settings': ('category','active','revision'),
     'commercial_products': ('pack_size','wholesale_price','retail_price','revision'),
@@ -155,7 +183,7 @@ UPDATE = {
     'sales_documents': ('receipt_id',),
 }
 ADDED_SCOPE = ('commercial_customers','commercial_policies','commercial_products',
-               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts')
+               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts','weekly_plans','plan_items','visits','customer_followups','customer_visit_sites','visit_location_checks','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies')
 
 FUNCTIONS = """
     CREATE OR REPLACE FUNCTION {schema}.lock_staff_sale(company_id text)
@@ -239,9 +267,21 @@ FUNCTIONS = """
           WHEN 'unbilled_supplier_returns' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.unbilled_supplier_returns);
           WHEN 'cash_handovers' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.cash_handovers);
           WHEN 'expenses' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.expenses);
+          WHEN 'visits' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.visits);
           WHEN 'cash_counts' THEN RETURN (SELECT COALESCE(MAX(source_sequence),0)+1 FROM {schema}.cash_counts);
           ELSE RAISE EXCEPTION 'unknown sales sequence' USING ERRCODE='22023';
         END CASE;
+    END;
+    $body$;
+    CREATE OR REPLACE FUNCTION {schema}.staff_remove_plan_item(company_id text, actor_id text, item_id text)
+    RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO pg_catalog AS $body$
+    BEGIN
+        PERFORM {schema}.lock_staff_sale(company_id);
+        DELETE FROM {schema}.plan_items i USING {schema}.weekly_plans p,{schema}.members m
+        WHERE i.company=company_id AND i.id=item_id AND p.company=i.company AND p.id=i.plan
+          AND p.status='draft' AND p.rep=actor_id AND m.company=p.company AND m.user_id=actor_id AND m.role='rep';
+        IF NOT FOUND THEN RAISE EXCEPTION 'draft plan item not found' USING ERRCODE='42501'; END IF;
+        INSERT INTO {schema}.audit(company,actor,action,subject) VALUES(company_id,actor_id,'plan.item_removed',item_id);
     END;
     $body$;
     CREATE OR REPLACE FUNCTION {schema}.staff_inventory_revision(company_id text, product_id text, rep_id text)
@@ -344,6 +384,30 @@ SALE_EVENTS = {
                 OR (action='stock_dispatch.incident_'||i.status AND i.status<>'pending' AND i.reviewer=audit.actor))))
         OR (action='stock_transfer.settings_changed' AND subject=audit.company AND EXISTS (
             SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner'))
+        OR (action='plan.item_added' AND EXISTS (
+            SELECT 1 FROM {schema}.plan_items i JOIN {schema}.weekly_plans p ON p.company=i.company AND p.id=i.plan
+             WHERE i.company=audit.company AND i.id=audit.subject AND p.rep=audit.actor AND p.status='draft'))
+        OR (action IN ('plan.submit','plan.approve','plan.revise') AND EXISTS (
+            SELECT 1 FROM {schema}.weekly_plans p JOIN {schema}.members m ON m.company=p.company
+            WHERE p.company=audit.company AND p.id=audit.subject AND m.user_id=audit.actor AND
+            ((action='plan.submit' AND m.role='rep' AND p.rep=m.user_id AND p.status='submitted')
+             OR (action='plan.approve' AND m.role IN ('owner','accountant') AND p.status='approved')
+             OR (action='plan.revise' AND m.role IN ('owner','accountant') AND p.status='draft'))))
+        OR (action='visit.recorded' AND EXISTS (SELECT 1 FROM {schema}.visits v WHERE v.company=audit.company AND v.id=audit.subject AND v.rep=audit.actor))
+        OR (action IN ('followup.created','followup.complete','followup.reschedule') AND EXISTS (
+            SELECT 1 FROM {schema}.customer_followups f JOIN {schema}.customers c ON c.company=f.company AND c.id=f.customer
+            JOIN {schema}.members m ON m.company=f.company AND m.user_id=audit.actor
+            WHERE f.company=audit.company AND f.id=audit.subject AND (m.role<>'rep' OR c.rep=m.user_id)
+              AND ((action='followup.created' AND f.actor=audit.actor AND f.completed_at IS NULL)
+                OR (action='followup.complete' AND f.completed_by=audit.actor AND f.completed_at IS NOT NULL)
+                OR (action='followup.reschedule' AND f.completed_at IS NULL))))
+        OR (action='field.target_configured' AND EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor AND m.role='owner'))
+        OR (action IN ('prospect.created','prospect.followup','prospect.contacted','prospect.qualified','prospect.visited','prospect.negotiating','prospect.ready','prospect.lost','prospect.converted') AND EXISTS (
+            SELECT 1 FROM {schema}.field_prospects p JOIN {schema}.members m ON m.company=p.company AND m.user_id=audit.actor
+            WHERE p.company=audit.company AND p.id=audit.subject AND (m.role='owner' OR (m.role='rep' AND p.rep=m.user_id AND action<>'prospect.converted'))))
+        OR (action='location.customer_site_changed' AND EXISTS (
+            SELECT 1 FROM {schema}.customer_tracking_sites s JOIN {schema}.members m ON m.company=s.company AND m.user_id=s.actor
+            WHERE s.company=audit.company AND s.customer=audit.subject AND s.actor=audit.actor AND m.role='owner'))
         OR (action IN ('customer.created','customer.contact_changed','customer.batch_imported','commercial.customer',
             'product.created','product_category.created','product.settings_changed','commercial.product','commercial.policy')
             AND EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=audit.company AND m.user_id=audit.actor
@@ -460,6 +524,14 @@ SALE_EVENTS = {
                   AND r.customer=outbox.payload::jsonb->>'customer' AND r.amount=(outbox.payload::jsonb->>'amount')::bigint))
             OR (a.action='cash_count.reviewed' AND EXISTS (SELECT 1 FROM {schema}.cash_count_reviews r
                 WHERE r.company=a.company AND r.count_id=a.subject AND r.decision=outbox.payload::jsonb->>'decision'))
+            OR (a.action IN ('plan.submit','plan.approve','plan.revise') AND a.subject=outbox.payload::jsonb->>'plan')
+            OR (a.action='visit.recorded' AND EXISTS (SELECT 1 FROM {schema}.visits v WHERE v.company=a.company AND v.id=a.subject AND v.id=outbox.payload::jsonb->>'visit' AND v.customer=outbox.payload::jsonb->>'customer'))
+            OR (a.action IN ('followup.created','followup.complete','followup.reschedule') AND EXISTS (SELECT 1 FROM {schema}.customer_followups f WHERE f.company=a.company AND f.id=a.subject AND f.customer=outbox.payload::jsonb->>'customer'))
+            OR (a.action='field.target_configured' AND (
+                EXISTS (SELECT 1 FROM {schema}.field_target_defaults t WHERE t.company=a.company AND a.subject=a.company AND t.week=outbox.payload::jsonb->>'week' AND t.target=(outbox.payload::jsonb->>'target')::integer AND outbox.payload::jsonb->>'rep' IS NULL)
+                OR EXISTS (SELECT 1 FROM {schema}.field_target_overrides t WHERE t.company=a.company AND t.rep=a.subject AND t.rep=outbox.payload::jsonb->>'rep' AND t.week=outbox.payload::jsonb->>'week' AND t.target IS NOT DISTINCT FROM (outbox.payload::jsonb->>'target')::integer)))
+            OR (a.action LIKE 'prospect.%' AND EXISTS (SELECT 1 FROM {schema}.field_prospects p WHERE p.company=a.company AND p.id=a.subject))
+            OR (a.action='location.customer_site_changed' AND EXISTS (SELECT 1 FROM {schema}.customer_tracking_sites s WHERE s.company=a.company AND s.customer=a.subject AND s.id=outbox.payload::jsonb->>'site' AND s.version=(outbox.payload::jsonb->>'version')::bigint))
             OR (a.action='customer.batch_imported' AND a.subject=a.company
                 AND jsonb_typeof(outbox.payload::jsonb->'customers')='array'
                 AND jsonb_array_length(outbox.payload::jsonb->'customers') BETWEEN 1 AND 100
@@ -520,6 +592,25 @@ RETURN_CHECKS = {
     'customer_refunds': """EXISTS (
         SELECT 1 FROM {schema}.members m WHERE m.company=customer_refunds.company
           AND m.user_id=customer_refunds.actor AND m.role IN ('owner','accountant'))""",
+}
+
+FIELD_CHECKS = {
+    'weekly_plans': "status='draft' AND EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=weekly_plans.company AND m.user_id=weekly_plans.rep AND m.role='rep')",
+    'plan_items': """EXISTS (SELECT 1 FROM {schema}.weekly_plans p JOIN {schema}.customers c ON c.company=p.company AND c.rep=p.rep
+        WHERE p.company=plan_items.company AND p.id=plan_items.plan AND p.status='draft' AND c.id=plan_items.customer
+          AND plan_items.visit_date BETWEEN p.week AND p.week+6)""",
+    'visits': """EXISTS (SELECT 1 FROM {schema}.customers c JOIN {schema}.members m ON m.company=c.company AND m.user_id=c.rep
+        WHERE c.company=visits.company AND c.id=visits.customer AND c.rep=visits.rep AND m.role='rep')
+        AND (plan_item IS NULL OR EXISTS (SELECT 1 FROM {schema}.plan_items i JOIN {schema}.weekly_plans p ON p.company=i.company AND p.id=i.plan
+           WHERE i.company=visits.company AND i.id=visits.plan_item AND i.customer=visits.customer AND p.rep=visits.rep AND p.status='approved' AND i.visit_date=visits.visit_date))""",
+    'customer_visit_sites': """EXISTS (SELECT 1 FROM {schema}.visits v WHERE v.company=customer_visit_sites.company AND v.id=customer_visit_sites.first_visit AND v.customer=customer_visit_sites.customer)""",
+    'field_prospects': "status='new' AND customer IS NULL AND EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=field_prospects.company AND m.user_id=field_prospects.rep AND m.role='rep')",
+    'customer_tracking_sites': "EXISTS (SELECT 1 FROM {schema}.members m WHERE m.company=customer_tracking_sites.company AND m.user_id=customer_tracking_sites.actor AND m.role='owner')",
+    'customer_followups': """EXISTS (SELECT 1 FROM {schema}.customers c JOIN {schema}.members m ON m.company=c.company
+        WHERE c.company=customer_followups.company AND c.id=customer_followups.customer AND m.user_id=customer_followups.actor
+          AND (m.role<>'rep' OR c.rep=m.user_id))
+        AND (source='manual' OR EXISTS (SELECT 1 FROM {schema}.plan_items i JOIN {schema}.weekly_plans p ON p.company=i.company AND p.id=i.plan
+          WHERE i.company=customer_followups.company AND i.id=customer_followups.plan_item AND i.customer=customer_followups.customer AND p.status='approved'))""",
 }
 
 CATALOG_CHECKS = {
@@ -631,7 +722,7 @@ def _extend(db, schema, login, oid):
             company=sql.SQL('company_id'),product=sql.SQL('product_id'),rep=sql.SQL('rep_id')),locks=sql.SQL(', ').join(
         sql.Identifier(schema,table) for table in transactions.runtime_lock_tables(36 if opening else 35))),prepare=False)
     for name, signature in (('lock_staff_sale','text'),('staff_sale_sequence','text,text'),
-                            ('staff_sale_stock','text,text'),('staff_period_state','text'),('staff_inventory_revision','text,text,text'),('staff_return_custody_matches','text,text'),
+                            ('staff_sale_stock','text,text'),('staff_remove_plan_item','text,text,text'),('staff_period_state','text'),('staff_inventory_revision','text,text,text'),('staff_return_custody_matches','text,text'),
                             ('staff_dispatch_can_report','text,text,text,bigint'),
                             ('staff_reschedule_dispatch','text,text,text,bigint,date')):
         qualified = sql.Identifier(schema,name)
@@ -690,7 +781,7 @@ def _extend(db, schema, login, oid):
                   AND m.user_id=orders.stock_rep AND m.role='rep')))
     """).format(sql.Identifier('staff_order_insert_'+str(oid)),sql.Identifier(schema,'orders'),
                 login,schema=namespace))
-    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS|PROCUREMENT_CHECKS|FINANCE_CHECKS|CATALOG_CHECKS).items():
+    for relation, rule in (RETURN_CHECKS|TRANSFER_CHECKS|PROCUREMENT_CHECKS|FINANCE_CHECKS|CATALOG_CHECKS|FIELD_CHECKS).items():
         db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK ({})').format(
             sql.Identifier('staff_return_insert_'+str(oid)),sql.Identifier(schema,relation),login,
             sql.SQL(rule).format(schema=namespace)))
@@ -815,6 +906,11 @@ class SalesWriter:
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def field(self,company,actor,key,route,data):
+        from madar import postgres_field
+        with self.locked_company(company) as db:
+            return postgres_field.command(db,company,actor,key,route,data,scoped=True)
 
     def catalog(self,company,actor,key,route,data):
         from madar import postgres_catalog
