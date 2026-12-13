@@ -198,6 +198,8 @@ const errors = {
   invalid_account_name:'راجع اسم الحساب. الحد الأقصى ٨٠ حرف.',
   ledger_account_changed:'اسم الحساب اتغيّر من جلسة تانية. حدّث الصفحة قبل الحفظ.',
   ledger_account_not_found:'الحساب غير متاح في الدليل.',
+  company_activation_pending:'الشركة بانتظار ربط قاعدة البيانات.',
+  invalid_company_fields:'راجع حقول تأسيس الشركة.',
   invalid_appearance:'راجع اختيارات مظهر الواجهة.',
   appearance_changed:'تفضيلات المظهر اتغيّرت من جلسة تانية. أعد تحميل الصفحة.',
   branding_changed:'هوية الشركة اتعدّلت. افتح الإعدادات من جديد قبل الحفظ.',
@@ -452,7 +454,14 @@ async function editAutomationStudio(item){
 async function showStagingAutomationCompanies(){
   const ticket=++viewVersion,companies=await api('/master/automation-companies');
   if(ticket!==viewVersion)return;
-  workspace.replaceChildren(masterHeading('إدارة الشركات','قبول PostgreSQL معزول · إعدادات التشغيل المدعومة فقط'),panel('الشركات',...companies.map(item=>panel(item.name,
+  const creation=form([label('اسم الشركة',input('name')),...workflowFields(),label('بريد المالك',input('email','email',{dir:'ltr'})),label('كلمة مرور المالك',password())],'تأسيس شركة',async fields=>{
+    await api('/master/companies',{...fields,...workflowSettings(fields)});
+    await showStagingAutomationCompanies();
+    status('تم تأسيس الشركة. تنتظر ربط مستخدم PostgreSQL المخصص وإعادة تشغيل بيئة الاختبار.');
+  });
+  const activationText={PENDING_WRITER:'بانتظار ربط قاعدة البيانات',WRITER_CONFIGURED:'ربط كاتب قاعدة البيانات محمّل في الاختبار',LEGACY_STAGING:'شركة اختبار مرحّلة'};
+  workspace.replaceChildren(masterHeading('إدارة الشركات','قبول PostgreSQL معزول · إعدادات التشغيل المدعومة فقط'),panel('تأسيس شركة جديدة',el('p',{},'التأسيس لا يفعّل عمليات الشركة قبل ربط مستخدم قاعدة البيانات المخصص لها.'),creation),panel('الشركات',...companies.map(item=>panel(item.name,
+    el('p',{className:'stock-hint'},activationText[item.activation_state]||'حالة الربط غير متاحة'),
     form([label('موقع الزيارة',select('required',[['off','اختياري'],['on','إلزامي · 100 متر']],item.location_required?'on':'off'))],'حفظ سياسة الزيارة',async f=>{await api('/master/companies/'+item.id+'/visit-location',{required:f.required==='on'});status('تم حفظ سياسة الموقع.');}),
     form([label('متابعة الزيارات الفائتة',select('enabled',[['off','متوقفة'],['on','مفعّلة']],item.automatic_followups?'on':'off'))],'حفظ سياسة المتابعة',async f=>{await api('/master/companies/'+item.id+'/automatic-followups',{enabled:f.enabled==='on'});status('تم حفظ سياسة المتابعة.');}),
     trackingPolicyPanel(item),el('button',{type:'button',className:'secondary',onclick:masterCatch(()=>editWorkflow(item))},'دورة البيع'),el('button',{type:'button',className:'secondary',onclick:masterCatch(()=>editBranding(item))},'هوية الشركة'),el('button',{type:'button',className:'secondary',onclick:masterCatch(()=>editWorkspaceConfig(item))},'حقول العملاء والمطبوعات'),el('button',{type:'button',className:'secondary',onclick:()=>editAccessConfig(item)},'الوحدات والأدوار'),el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
@@ -6185,7 +6194,15 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
   if (company !== id) workspace.replaceChildren(el('p',{},'جارٍ تحميل مساحة الشركة…'));
   company = id;
   const path = '/companies/' + id;
-  const data = await api(path);
+  let data;
+  try { data=await api(path); }
+  catch(error) {
+    if(version!==viewVersion)return;
+    if(error.message!=='company_activation_pending')throw error;
+    setIdentity(null);
+    workspace.replaceChildren(panel('الشركة بانتظار التفعيل',el('p',{},'تم إنشاء حساب الشركة. العمليات غير متاحة حتى اعتماد ربط قاعدة البيانات في بيئة الاختبار.'),el('button',{type:'button',onclick:()=>showCompany(id).catch(e=>status(errorMessage(e),true))},'إعادة التحقق')));
+    return;
+  }
   if (version !== viewVersion) return;
   setIdentity(data.branding);
   const liveScope = (onChange) => window.MadarLive?.setScope({company:id,account:user.email,role:data.role,access:data.access_config,baseline:data.live_revisions,onChange,

@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, branding, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
-from madar import postgres_sales_documents, postgres_live_http, master_access, restricted_views, automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
+from madar import postgres_activation, postgres_tenant, postgres_sales_documents, postgres_live_http, master_access, restricted_views, automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -81,7 +81,15 @@ class StagingRuntime:
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
             if path=='/api/v1/connectivity':return postgres_live_http.connection()
-            if path=='/api/v1/mobile/status':return postgres_live_http.mobile_status(db,user)
+            if path=='/api/v1/mobile/status':
+                result=postgres_live_http.mobile_status(db,user)
+                for company in result['companies']:
+                    if postgres_activation.requested(db,company['id']):
+                        company['activation_state']=postgres_activation.state(db,company['id'],self.sales_writer)
+                        if company['activation_state']=='PENDING_WRITER':
+                            company['field_allowed']=False
+                            company['notifications_unread']=None
+                return result
             if path == '/api/v1/me':
                 return self.me(db, user)
             master_config=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(workflow|workspace|branding)',path)
@@ -95,9 +103,11 @@ class StagingRuntime:
             if access_path:return master_access.state(db,access_path[1],user,postgres=True)
             gps_policy=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/location-policy',path)
             if gps_policy:return location.master_policy(db,gps_policy[1],user,postgres=True)
-            if path=='/api/v1/master/automation-companies':
+            if path in ('/api/v1/master/automation-companies','/api/v1/master/companies'):
                 core.require_master(user)
-                return pg.rows(db,'''SELECT c.id,c.name,COALESCE(f.enabled,0) AS automatic_followups,COALESCE(v.required,0) AS location_required FROM companies c LEFT JOIN followup_policies f ON f.company=c.id LEFT JOIN visit_location_policies v ON v.company=c.id ORDER BY c.name,c.id''')
+                records=pg.rows(db,'''SELECT c.id,c.name,COALESCE(f.enabled,0) AS automatic_followups,COALESCE(v.required,0) AS location_required FROM companies c LEFT JOIN followup_policies f ON f.company=c.id LEFT JOIN visit_location_policies v ON v.company=c.id ORDER BY c.name,c.id''')
+                for record in records: record['activation_state']=postgres_activation.state(db,record['id'],self.sales_writer)
+                return records
             auto=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/event-automation',path)
             if auto:
                 return automation.state(db,auto[1],user,postgres=True)
@@ -107,6 +117,7 @@ class StagingRuntime:
             company, action = route.groups()
             actor = user['id']
             role, access = postgres_live_http.access(db, company, user)
+            postgres_activation.require_ready(db,company,self.sales_writer)
             if action=='/live-state': return postgres_live_http.live_state(db,company,user,token)
             if action=='/mobile/field-access':return postgres_live_http.mobile_field_access(db,company,user)
             if action=='/outbox-revisions':
@@ -200,10 +211,10 @@ class StagingRuntime:
                 return rows[0]
             raise core.Problem(404, 'not_found')
 
-    @staticmethod
-    def company_access(db, company, user):
+    def company_access(self, db, company, user):
         actor = user['id']
         role = postgres_write._require_member(db, company, actor, 'owner', 'accountant', 'rep')
+        postgres_activation.require_ready(db,company,self.sales_writer)
         access = transactions.effective_access(db, company, actor, role)
         if access['read'] is not None:
             raise core.Problem(403, 'profile_read_denied')
@@ -219,7 +230,9 @@ class StagingRuntime:
     def logo(self, token, company):
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
-            if not user['master']:postgres_live_http.access(db, company, user)
+            if not user['master']:
+                postgres_live_http.access(db, company, user)
+                postgres_activation.require_ready(db,company,self.sales_writer)
             image, mime = postgres_branding.asset(db, company)
             if image is None:
                 raise core.Problem(404, 'logo_not_found')
@@ -227,6 +240,20 @@ class StagingRuntime:
 
     @contextmanager
     def account_read(self, db, company, actor, role):
+        reader_configured=self.account_reader is not None and company in self.account_reader.dsns
+        if not reader_configured and postgres_activation.requested(db,company):
+            # Newly activated companies never use the privileged account-read fallback.
+            try:
+                dsn=self.sales_writer.dsns.get(company) if self.sales_writer else None
+                if dsn is None:raise PermissionError()
+                with closing(pg.connect(dsn,self.schema)) as data_db,postgres_tenant.tenant_transaction(data_db,self.schema,company):
+                    self.sales_writer.require_role(data_db)
+                    if postgres_write._require_member(data_db,company,actor,'owner','accountant','rep')!=role:
+                        raise core.Problem(403,'forbidden')
+                    yield data_db
+            except PermissionError:
+                raise core.Problem(503,'postgres_staging_unavailable') from None
+            return
         if self.account_reader is None:
             yield db
             return
@@ -444,13 +471,12 @@ class StagingRuntime:
                                                 if role in transactions.ORDER_ACTION_ROLES[action]])
         return records
 
-    @staticmethod
-    def me(db, user):
+    def me(self, db, user):
         settings = pg.one(db, '''
             SELECT mode,light_theme,dark_theme,font_size,revision
             FROM appearance_preferences WHERE user_id=%s
         ''', user['id'])
-        return {
+        result = {
             'email': user['email'],
             'mode': 'postgres_staging',
             'appearance': settings if settings is not None else appearance.DEFAULT.copy(),
@@ -460,8 +486,17 @@ class StagingRuntime:
                 WHERE m.user_id=%s ORDER BY c.name
             ''', user['id']),
         }
+        for company in result['companies']:
+            if postgres_activation.requested(db,company['id']):
+                company['activation_state']=postgres_activation.state(db,company['id'],self.sales_writer)
+        return result
 
     def write(self, token, path, key, data, credential=None):
+        if path=='/api/v1/master/companies':
+            with self.auth.command_actor(token) as actor:
+                with closing(self.connect()) as db,pg.write(db):
+                    user=pg.one(db,'SELECT id,email,master FROM users WHERE id=%s',actor)
+                    return postgres_activation.prepare(db,self.schema,user,data)
         if path=='/api/v1/me/appearance':
             with self.auth.command_actor(token) as actor:
                 with closing(self.connect()) as db,pg.write(db):
@@ -509,6 +544,9 @@ class StagingRuntime:
             raise core.Problem(404, 'not_found')
         company, action = route.groups()
         with self.auth.command_actor(token) as actor:
+            with closing(self.connect()) as db,pg.read(db):
+                postgres_write._require_member(db,company,actor,'owner','accountant','rep')
+                postgres_activation.require_ready(db,company,self.sales_writer)
             if postgres_tracking.write_route(action):
                 if self.sales_writer is not None:return self.sales_writer.tracking(company,actor,action,data,credential)
                 return postgres_tracking.write_staged(self.dsn,self.schema,company,actor,action,data,credential)
@@ -607,8 +645,12 @@ class StagingRuntime:
             return transactions.refund_customer(self.dsn,self.schema,company,actor,refund[1],key,data)
         customer = CUSTOMER_ROUTE.fullmatch(action or '')
         if customer and customer[2] == 'receipts':
-            if self.receipt_writer is not None:
+            if self.receipt_writer is not None and company in self.receipt_writer.dsns:
                 return self.receipt_writer.receive(company, actor, customer[1], key, data)
+            if self.sales_writer is not None:
+                return self.sales_writer.receive(company,actor,customer[1],key,data)
+            if self.receipt_writer is not None:
+                raise core.Problem(503,'postgres_staging_unavailable')
             return transactions.receive_for_customer(
                 self.dsn, self.schema, company, actor, customer[1], key, data)
         raise core.Problem(404, 'not_found')

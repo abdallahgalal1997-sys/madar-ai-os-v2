@@ -962,6 +962,13 @@ class SalesWriter:
         except PermissionError:
             raise core.Problem(503, 'postgres_staging_unavailable') from None
 
+    def receive(self, company, actor, customer, key, data):
+        core.receipt_amount(data)
+        with self.locked_company(company) as db:
+            sequences=pg.one(db,'SELECT * FROM receipt_write_sequences(%s)',company)
+            return transactions.authorized_command(db,company,actor,key,f'/customers/{customer}/receipts',data,
+                partial(transactions.receipt_operation,sequences=sequences),customer_lookup=lambda conn,c:customer)
+
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)

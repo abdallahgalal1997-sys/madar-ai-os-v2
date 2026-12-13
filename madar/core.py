@@ -139,15 +139,17 @@ def current_flow(db, company, *, postgres=False):
     return dict(flow)
 
 
-def provision(db, user, data):
+def provision(db, user, data, *, postgres=False):
+    from madar import procurement_storage as st
     require_master(user)
     company = identifier()
-    db.execute('INSERT INTO companies VALUES (?,?)', (company, field(data, 'name')))
-    db.execute('INSERT INTO flows(company,version,approval,actor,fulfillment) VALUES (?,1,?,?,?)',
-               (company, setting(data, 'approval'), user['id'], setting(data, 'fulfillment', False)))
-    owner = new_user(db, data)
-    db.execute('INSERT INTO members VALUES (?,?,?)', (company, owner, 'owner'))
-    audit(db, company, user['id'], 'company.created', company)
+    st.execute(db,'INSERT INTO companies(id,name) VALUES (?,?)', (company, field(data, 'name')),postgres=postgres)
+    flow_sql = ('INSERT INTO flows(company,version,approval,actor,fulfillment,created) VALUES (?,1,?,?,?,CURRENT_TIMESTAMP)'
+                if postgres else 'INSERT INTO flows(company,version,approval,actor,fulfillment) VALUES (?,1,?,?,?)')
+    st.execute(db,flow_sql,(company, setting(data, 'approval'), user['id'], setting(data, 'fulfillment', False)),postgres=postgres)
+    owner = new_user(db, data,postgres=postgres)
+    st.execute(db,'INSERT INTO members(company,user_id,role) VALUES (?,?,?)', (company, owner, 'owner'),postgres=postgres)
+    st.audit(db, company, user, 'company.created', company,postgres=postgres)
     return {'id':company, 'version':1}
 
 

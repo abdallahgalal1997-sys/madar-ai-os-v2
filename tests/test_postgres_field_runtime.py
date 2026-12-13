@@ -570,3 +570,114 @@ class FieldRuntimeTests(unittest.TestCase):
             self.assertEqual(next_mode,c.request('/me',self.owner)[0]['appearance']['mode'])
             self.assertEqual('accountant',c.request('/me',c.login('browser-accountant'))[0]['companies'][0]['role'])
             browser.close()
+
+    def test_staging_company_activation_and_bound_financial_cycle(self):
+        import json
+        from pathlib import Path
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+        from playwright.sync_api import sync_playwright,expect
+        from test_postgres_http_staging import PASSWORD
+        from madar import postgres_activation,postgres_tenant
+        c=self.case; master=c.login('master')
+        body={'name':'Synthetic activation company','email':'activation-owner@example.test','password':PASSWORD,'approval':False,'fulfillment':False}
+        c.request('/master/companies',self.owner,data=body,status=403)
+        c.request('/master/companies',master,data={**body,'master':True},status=400)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('master@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            create=page.locator('section').filter(has=page.get_by_role('heading',name='تأسيس شركة جديدة',exact=True)).last
+            create.locator('input[name=name]').fill(body['name'])
+            create.locator('input[name=email]').fill(body['email'])
+            create.locator('input[name=password]').fill(PASSWORD)
+            create.get_by_role('button',name='تأسيس شركة',exact=True).click()
+            expect(page.get_by_role('heading',name=body['name'],exact=True)).to_be_visible()
+            browser.close()
+        created=next(x for x in c.request('/master/companies',master)[0] if x['name']==body['name'])
+        cid=created['id'];path='/companies/'+cid
+        self.assertEqual('PENDING_WRITER',created['activation_state'])
+        c.request('/master/companies',master,data=body,status=409)
+        owner=c.login('activation-owner')
+        self.assertEqual('PENDING_WRITER',c.request('/me',owner)[0]['companies'][0]['activation_state'])
+        self.assertFalse(c.request('/mobile/status',owner)[0]['companies'][0]['field_allowed'])
+        for route in ('','/customers','/products','/live-state','/mobile/field-access'):
+            c.request(path+route,owner,status=503)
+        c.request(path+'/customers',owner,data={'name':'Pending'},key=uuid4(),status=503)
+        c.request(path,self.owner,status=404)
+        c.request(self.path,owner,status=404)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill(body['email'])
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            expect(page.get_by_role('heading',name='الشركة بانتظار التفعيل',exact=True)).to_be_visible()
+            browser.close()
+        config=c.database.parent/'company-sales.json'
+        before=json.loads(config.read_text())
+        credentials={'user':'madar_activation_'+uuid4().hex,'password':uuid4().hex}
+        ident=sql.Identifier(credentials['user'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(ident,sql.Literal(credentials['password'])))
+        def cleanup():
+            with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+                db.execute(sql.SQL('DROP OWNED BY {} CASCADE').format(ident))
+                db.execute(sql.SQL('DROP ROLE {}').format(ident))
+        c.addCleanup(cleanup)
+        secret=c.database.parent/'activation-private.json'
+        secret.touch(mode=0o600);secret.write_text(json.dumps(credentials))
+        secret.chmod(0o644)
+        with self.assertRaises(ValueError):
+            postgres_activation.bind_configured_writer(c.dsn,c.schema,cid,secret,config)
+        secret.chmod(0o600)
+        self.assertEqual(before,json.loads(config.read_text()))
+        wrong=c.database.parent/'wrong-activation-private.json'
+        wrong.touch(mode=0o600)
+        wrong.write_text(json.dumps(before[self.company]))
+        with self.assertRaises(ValueError):
+            postgres_activation.bind_configured_writer(c.dsn,c.schema,cid,wrong,config)
+        result=postgres_activation.bind_configured_writer(c.dsn,c.schema,cid,secret,config)
+        self.assertEqual('WRITER_CONFIGURED_RESTART_REQUIRED',result['state'])
+        self.assertEqual(result,postgres_activation.bind_configured_writer(c.dsn,c.schema,cid,secret,config))
+        after=json.loads(config.read_text())
+        self.assertEqual(before,{k:v for k,v in after.items() if k!=cid})
+        self.assertEqual(credentials,after[cid])
+        # HTTP runtime has not yet loaded the new verified binding.
+        c.request(path,owner,status=503)
+        c.stop();c.start(sales_write_config=config)
+        self.assertEqual('WRITER_CONFIGURED',c.request('/me',owner)[0]['companies'][0]['activation_state'])
+        self.assertEqual([],c.request(path+'/customers',owner)[0])
+        self.assertEqual([],c.request(path+'/products',owner)[0]['products'])
+        def post(route,body,key=None,actor=owner,status=200):
+            return c.request(path+route,actor,data=body,key=key or uuid4(),status=status)[0]
+        customer=post('/customers',{'name':'Activation customer','phone':'01012345678','address':'Synthetic'})['id']
+        product=post('/products',{'name':'Activation item','price':1200,'stock':5})['id']
+        order=post('/sales-documents/orders',{'customer':customer,'lines':[{'product':product,'qty':2,'expected_unit_price':1200}]})
+        self.assertEqual(2400,order['total'])
+        key=uuid4()
+        receipt=post('/customers/'+customer+'/receipts',{'amount':500},key=key)
+        self.assertEqual(receipt,post('/customers/'+customer+'/receipts',{'amount':500},key=key))
+        self.assertEqual(1900,receipt['balance'])
+        self.assertEqual(1900,c.request(path+'/customers/'+customer+'/statement',owner)[0]['balance'])
+        self.assertEqual(3,c.request(path+'/products',owner)[0]['products'][0]['stock'])
+        c.request(path+'/customers/'+c.rep_customer+'/receipts',owner,data={'amount':100},key=uuid4(),status=404)
+        c.request(path+'/customers/'+customer+'/statement',self.owner,status=404)
+        with closing(c.pg.connect(make_conninfo(c.dsn,**credentials),c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,cid):
+            self.assertEqual([customer],[x['id'] for x in c.pg.rows(db,'SELECT id FROM customers')])
+            self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM customers WHERE company<>%s',cid)['n'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('REVOKE INSERT (amount) ON {} FROM {}').format(sql.Identifier(c.schema,'receipts'),ident))
+        post('/customers/'+customer+'/receipts',{'amount':100},status=503)
+        self.assertEqual(1900,c.request(path+'/customers/'+customer+'/statement',owner)[0]['balance'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('GRANT INSERT (amount) ON {} TO {}').format(sql.Identifier(c.schema,'receipts'),ident))
+        c.stop();c.start()
+        c.request(path,owner,status=503)
+        post('/customers/'+customer+'/receipts',{'amount':100},status=503)
+        c.stop();c.start(sales_write_config=config)
+        self.assertEqual(1900,c.request(path+'/customers/'+customer+'/statement',owner)[0]['balance'])
