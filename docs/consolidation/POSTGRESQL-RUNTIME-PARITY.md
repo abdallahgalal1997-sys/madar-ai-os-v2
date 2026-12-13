@@ -150,3 +150,7 @@ GET /connectivity, /mobile/status, /mobile/field-access, /live-state and /live-s
 ### Master settings
 
 Master-only /workflow, /workspace and /branding read and serialized write routes share SQLite services with PostgreSQL adapters. Old orders retain their workflow version; contact policy and branded print titles/identity read published settings. Staging browser exposes these supported editors; navigation customization is not applied by the flat staging workspace. Company activation, member administration, full Studio and production runtime gates remain open.
+
+### Account creation and basic appearance
+
+GET/POST /members for owner only, only on already bound companies, in isolated staging administrative transaction with runtime membership locks and shared password hashing. No arbitrary role promotion, existing email linking, account deletion or new company activation. POST /me/appearance uses authenticated user and row lock for revision-safe basic palette/font preferences. Four experience and company/role preferences are separate gaps. Production administrative least privilege remains to be accepted.

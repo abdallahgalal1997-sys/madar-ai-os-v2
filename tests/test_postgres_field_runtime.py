@@ -508,3 +508,65 @@ class FieldRuntimeTests(unittest.TestCase):
             expect(page.locator('input[name=invoice_title]')).to_have_value('Synthetic invoice')
             expect(page.get_by_text('تخصيص التنقل',exact=True)).to_have_count(0)
             browser.close()
+
+    def test_member_creation_and_personal_appearance(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from test_postgres_http_staging import PASSWORD
+        from madar import appearance
+        c=self.case
+        body={'email':'new-rep@example.test','password':PASSWORD,'role':'rep'}
+        c.request(self.path+'/members',self.rep,data=body,status=403)
+        c.request(c.company_a+'/members',self.owner,data=body,status=404)
+        self.post('/members',{**body,'role':'owner'},status=403)
+        self.post('/members',{**body,'master':True},status=400)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures=[pool.submit(c.request,self.path+'/members',self.owner,data=body,status=(200,409)) for _ in range(2)]
+        replies=[x.result()[0] for x in futures]
+        self.assertEqual(1,sum('id' in x for x in replies))
+        self.assertEqual(1,sum(x.get('error')=='email_exists' for x in replies))
+        uid=next(x['id'] for x in replies if 'id' in x)
+        members=self.get('/members')
+        self.assertIn({'id':uid,'email':body['email'],'role':'rep'},members)
+        self.get('/members',self.rep,status=403)
+        new=c.login('new-rep')
+        me=c.request('/me',new)[0]
+        self.assertFalse(me['master'])
+        self.assertEqual([self.company],[x['id'] for x in me['companies']])
+        self.assertEqual([],self.get('/customers',new))
+        c.request(c.company_a,new,status=404)
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            hashed=c.pg.one(db,'SELECT password FROM users WHERE id=%s',uid)['password']
+            self.assertNotEqual(PASSWORD,hashed)
+            self.assertNotIn(PASSWORD,hashed)
+            self.assertEqual(1,c.pg.one(db,"SELECT count(*) AS n FROM audit WHERE company=%s AND action='member.created' AND subject=%s",self.company,uid)['n'])
+        pref=me['appearance']
+        chosen={**pref,'mode':'dark','dark_theme':'graphite','font_size':'large'}
+        updated=c.request('/me/appearance',new,data=chosen)[0]
+        self.assertEqual(pref['revision']+1,updated['revision'])
+        self.assertEqual(updated,c.request('/me',c.login('new-rep'))[0]['appearance'])
+        self.assertEqual(pref,c.request('/me',self.rep)[0]['appearance'])
+        c.request('/me/appearance',new,data={**chosen,'mode':'light'},status=409)
+        c.request('/me/appearance',new,data={**updated,'user_id':c.rep_id},status=400)
+        c.request('/me/appearance',data=chosen,status=401)
+        from playwright.sync_api import sync_playwright,expect
+        owner_pref=c.request('/me',self.owner)[0]['appearance']
+        next_mode='dark' if owner_pref['mode']=='light' else 'light'
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('section').filter(has=page.get_by_role('heading',name='حسابات الموظفين',exact=True)).last
+            panel.locator('input[name=email]').fill('browser-accountant@example.test')
+            panel.locator('input[name=password]').fill(PASSWORD)
+            panel.locator('select[name=role]').select_option('accountant')
+            panel.get_by_role('button',name='إضافة مستخدم',exact=True).click()
+            expect(panel.get_by_text('browser-accountant@example.test',exact=True)).to_be_visible()
+            toggle=page.get_by_role('button',name='الوضع الداكن' if next_mode=='dark' else 'الوضع الفاتح',exact=True)
+            toggle.click()
+            expect(page.locator('html')).to_have_attribute('data-theme',owner_pref[next_mode+'_theme'])
+            self.assertEqual(next_mode,c.request('/me',self.owner)[0]['appearance']['mode'])
+            self.assertEqual('accountant',c.request('/me',c.login('browser-accountant'))[0]['companies'][0]['role'])
+            browser.close()

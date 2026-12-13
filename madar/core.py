@@ -64,17 +64,18 @@ def password_digest(password, salt):
     return hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1).hex()
 
 
-def new_user(db, data, master=False):
+def new_user(db, data, master=False, *, postgres=False):
+    from madar import procurement_storage as st
     email = email_address(data)
     password = data.get('password')
     if not isinstance(password, str) or not 12 <= len(password) <= 256:
         raise Problem(400, 'password_length')
-    if one(db, 'SELECT id FROM users WHERE email=?', email):
+    if st.one(db, 'SELECT id FROM users WHERE email=?', (email,),postgres=postgres):
         raise Problem(409, 'email_exists')
     salt = secrets.token_bytes(16)
     uid = identifier()
-    db.execute('INSERT INTO users VALUES (?,?,?,?)',
-               (uid, email, salt.hex() + ':' + password_digest(password, salt), int(master)))
+    st.execute(db, 'INSERT INTO users(id,email,password,master) VALUES (?,?,?,?)',
+               (uid, email, salt.hex() + ':' + password_digest(password, salt), int(master)),postgres=postgres)
     return uid
 
 
@@ -213,12 +214,13 @@ def publish(db, company, user, data, *, postgres=False):
     return active
 
 
-def add_member(db, company, user, data):
+def add_member(db, company, user, data, *, postgres=False):
+    from madar import procurement_storage as st
     role = field(data, 'role')
     require_role(role, 'accountant', 'rep')
-    member = new_user(db, data)
-    db.execute('INSERT INTO members VALUES (?,?,?)', (company, member, role))
-    audit(db, company, user['id'], 'member.created', member)
+    member = new_user(db, data,postgres=postgres)
+    st.execute(db,'INSERT INTO members(company,user_id,role) VALUES (?,?,?)', (company, member, role),postgres=postgres)
+    st.audit(db, company, user, 'member.created', member,postgres=postgres)
     return {'id':member}
 
 

@@ -125,6 +125,9 @@ class StagingRuntime:
                 return result
             module=master_access.module_for(action)
             if module and not access['modules'][module]:raise core.Problem(403,'module_disabled')
+            if action=='/members':
+                core.require_role(role,'owner')
+                return master_access.members(db,company,postgres=True)
             if action=='/live-summary':
                 records=self.order_documents(db,company,rep,role,access)[:10]
                 inventory=[]
@@ -365,6 +368,7 @@ class StagingRuntime:
             'treasury':treasury.workspace(db,company,{'id':rep},role,postgres=True),
             'expenses':expenses.workspace(db,company,{'id':rep},role,postgres=True),
             'customers': self.customers(db, company, rep), 'products': products,
+            'members':master_access.members(db,company,postgres=True) if role=='owner' else [],
             'required_contact':master_workspace.settings(db,company,postgres=True)['required_contact'],
             'product_categories': categories, 'commercial_policy': policy,
             'stock_custody': {'positions': stock},
@@ -458,6 +462,11 @@ class StagingRuntime:
         }
 
     def write(self, token, path, key, data, credential=None):
+        if path=='/api/v1/me/appearance':
+            with self.auth.command_actor(token) as actor:
+                with closing(self.connect()) as db,pg.write(db):
+                    user=pg.one(db,'SELECT id FROM users WHERE id=%s FOR UPDATE',actor)
+                    return appearance.update(db,user,data,postgres=True)
         master_config=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(workflow/(draft|publish)|workspace/(draft|publish)|branding)',path)
         if master_config:
             with self.auth.command_actor(token) as actor:
@@ -506,6 +515,16 @@ class StagingRuntime:
             return self._command(company, action, actor, key, data)
 
     def _command(self, company, action, actor, key, data):
+        if action=='/members':
+            with closing(self.connect()) as db,pg.write(db):
+                transactions._lock_runtime(db,self.schema)
+                role=postgres_write._require_member(db,company,actor,'owner')
+                master_access.require_command(transactions.effective_access(db,company,actor,role),action,data)
+                if set(data)!={'email','password','role'}:raise core.Problem(400,'invalid_member_fields')
+                # Do not create a new account on a company with no verified scoped writer.
+                if self.sales_writer is None or company not in self.sales_writer.dsns:
+                    raise core.Problem(503,'postgres_staging_unavailable')
+                return core.add_member(db,company,{'id':actor},data,postgres=True)
         if postgres_field.write_route(action):
             if self.sales_writer is not None:
                 return self.sales_writer.field(company,actor,key,action,data)

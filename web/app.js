@@ -6160,6 +6160,9 @@ function postgresStagingCompany(path, data, refresh, version) {
     panel('أحدث 100 عرض سعر',quotes),
     ...(collectionPanel?[collectionPanel]:[]),
     ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
+    ...(data.role==='owner'?[panel('حسابات الموظفين',table(['البريد','الدور'],data.members.map(m=>[m.email,roles[m.role]||m.role])),form([
+      label('البريد',input('email','email',{dir:'ltr'})),label('كلمة المرور',password()),label('الدور',select('role',[['rep','مندوب'],['accountant','محاسب']]))
+    ],'إضافة مستخدم',fields=>refresh('/members',fields,'تم إنشاء حساب المستخدم.')))]:[]),
     ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),
     ...(data.opening_balances_enabled&&data.role==='owner'&&luxeActionAllowed(data.access_config,'finance')?[postgresOpeningBatchPanel(path,data,refresh)]:[]),
     fieldPanel.section,followPanel,inbox.section,
@@ -6555,7 +6558,7 @@ async function start() {
   }}, 'خروج');
   applyAppearance(user.appearance);
   const accountIdentity=el('bdi',{className:'v2-account-email'},user.email);
-  session.replaceChildren(luxePreview?el('div',{className:'luxe-account-chip'},el('span',{className:'luxe-account-glyph'},uiIcon('person')),el('div',{className:'luxe-account-copy'},accountIdentity,el('small',{},user.master?'إدارة المنصة':'الحساب الحالي'))):accountIdentity, experienceControl(), ...(user.mode === 'postgres_staging' ? [] : [appearanceControls(user)]), logout);
+  session.replaceChildren(luxePreview?el('div',{className:'luxe-account-chip'},el('span',{className:'luxe-account-glyph'},uiIcon('person')),el('div',{className:'luxe-account-copy'},accountIdentity,el('small',{},user.master?'إدارة المنصة':'الحساب الحالي'))):accountIdentity, experienceControl(), appearanceControls(user), logout);
   if (user.master && user.mode === 'postgres_staging') {
     await showStagingAutomationCompanies();
   } else if (user.master) {
