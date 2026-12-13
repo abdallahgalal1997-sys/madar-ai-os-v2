@@ -88,3 +88,43 @@ class AffiliateFinanceTests(unittest.TestCase):
         self.assertEqual(0,report['count'],report)
         c.stop();self.start()
         self.assertEqual(120,dash()['financial_position']['recoverable'])
+        # Recover the actual post-payout ledger on the independent disposable cluster.
+        import hashlib,tempfile
+        from pathlib import Path
+        from psycopg import sql
+        from madar import postgres_recovery,postgres_affiliate_finance as finance,reconciliation
+        c.stop()
+        target=os.environ['MADAR_TEST_POSTGRES_RESTORE_DSN']
+        def cleanup_target():
+            with closing(c.pg.connect(target,c.schema)) as db,c.pg.write(db):
+                db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(c.schema)))
+        self.addCleanup(cleanup_target)
+        def state(db):
+            tables=c.pg.rows(db,"SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE' ORDER BY table_name")
+            result={}
+            for row in tables:
+                name=row['table_name']
+                if name in ('sessions','tenant_bindings'):continue
+                digest=hashlib.sha256();count=0
+                for value in db.execute(sql.SQL('SELECT to_jsonb(t)::text AS value FROM {} t ORDER BY to_jsonb(t)::text COLLATE "C"').format(sql.Identifier(name))):
+                    digest.update(value['value'].encode()+b'\n');count+=1
+                result[name]=(count,digest.hexdigest())
+            return result
+        with tempfile.TemporaryDirectory() as directory:
+            archive=Path(directory)/'affiliate038.dump'
+            with closing(c.pg.connect(c.dsn,c.schema)) as db:
+                before=state(db);expected=finance.position(db,self.company,partner)
+                cash=treasury.cash_balance(db,self.company,postgres=True)
+                postgres_recovery._native(db,'pg_dump','--format=custom','--no-owner','--no-privileges',
+                    '--schema='+c.schema,'--exclude-table-data='+c.schema+'.sessions',
+                    '--exclude-table-data='+c.schema+'.tenant_bindings','--file='+str(archive))
+            with closing(c.pg.connect(target,c.schema)) as db:
+                postgres_recovery._native(db,'pg_restore','--exit-on-error','--single-transaction','--no-owner','--no-privileges',str(archive))
+                self.assertEqual(before,state(db))
+                self.assertEqual(expected,finance.position(db,self.company,partner))
+                self.assertEqual(cash,treasury.cash_balance(db,self.company,postgres=True))
+                self.assertEqual(0,reconciliation.report(db,self.company,'owner','',postgres=True)['count'])
+                self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
+                self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM tenant_bindings')['n'])
+                self.assertEqual(38,c.pg.one(db,'SELECT max(version) AS n FROM storage_migrations')['n'])
+        self.start()
