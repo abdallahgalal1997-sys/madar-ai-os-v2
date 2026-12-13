@@ -267,3 +267,83 @@ class FieldRuntimeTests(unittest.TestCase):
             page.get_by_role('button',name=company,exact=True).click()
             page.get_by_text('Synthetic automatic task',exact=True).wait_for()
             browser.close()
+
+    def test_tracking_device_session_events_scope_and_recovery(self):
+        from madar import location
+        from unittest.mock import patch
+        c=self.case;master=c.login('master');policy='/master'+self.path+'/location-policy'
+        active={'enabled':True,'work_days':list(range(7)),'work_start_minute':0,'work_end_minute':1440}
+        c.request(policy,self.owner,status=403)
+        c.request(policy,master,data=active)
+        self.post('/location/devices',{},self.owner,status=403)
+        d=self.post('/location/devices',{},self.rep)
+        self.assertEqual(43,len(d['credential']))
+        self.post('/customers/'+c.rep_customer+'/tracking-sites',{'id':str(uuid4()),'version':0,'label':'Synthetic site','latitude':30.0,'longitude':31.0,'active':True,'reason':'Test'})
+        session=str(uuid4())
+        route='/location/sessions'
+        req=lambda suffix,data,actor=self.rep,device=d['credential'],status=200:c.request(self.path+route+suffix,actor,data=data,device=device,status=status)[0]
+        data={'device':d['id'],'session':session}
+        req('',data,device='invalid',status=403)
+        now=location.now_ms()
+        with patch('madar.location.now_ms',return_value=now):
+            started=req('',data)
+            self.assertEqual(started,req('',data))
+            req('',{**data,'session':str(uuid4())},status=409)
+        point={'kind':'point','id':str(uuid4()),'captured_at':now+1000,'elapsed_ms':1000,'latitude':30.0,'longitude':31.0,'accuracy':12,'mock':False}
+        event_route='/'+session+'/events';batch={'device':d['id'],'events':[point]}
+        with patch('madar.location.now_ms',return_value=now+2000):
+            self.assertEqual('accepted',req(event_route,batch)['events'][0]['status'])
+            self.assertEqual('duplicate',req(event_route,batch)['events'][0]['status'])
+            req(event_route,{**batch,'events':[{**point,'latitude':31.0}]},status=409)
+            req(event_route,{**batch,'events':[{**point,'id':str(uuid4()),'captured_at':now-1}]},status=400)
+            req(event_route,batch,actor=self.owner,status=403)
+            self.assertEqual(1,self.get(route+'/'+session+'/analysis',self.rep)['event_count'])
+            self.get(route+'/'+session+'/route',self.rep,status=403)
+            self.assertEqual(1,self.get(route+'/'+session+'/route',self.owner)['source_points'])
+            self.assertEqual(session,self.get(route,self.owner)['items'][0]['id'])
+            self.get(route,self.rep,status=403)
+            self.assertEqual(1,len(self.get('/customers/'+c.rep_customer+'/tracking-sites',self.rep)['sites']))
+            self.assertEqual(0,len(self.get('/customers/'+c.rep_customer+'/tracking-sites',self.rep)['history']))
+            self.get('/customers/'+c.office_customer+'/tracking-sites',self.rep,status=404)
+        with patch('madar.location.now_ms',return_value=now+3000):
+            self.assertEqual(now+3000,req('/'+session+'/stop',{'device':d['id']})['ended_at'])
+        late={**point,'id':str(uuid4()),'captured_at':now+2500,'elapsed_ms':2500}
+        with patch('madar.location.now_ms',return_value=now+4000):
+            self.assertEqual('accepted',req(event_route,{'device':d['id'],'events':[late]})['events'][0]['status'])
+            req(event_route,{'device':d['id'],'events':[{**late,'id':str(uuid4()),'captured_at':now+3500}]},status=400)
+        self.post('/location/devices/'+d['id']+'/revoke',{},self.rep)
+        req(event_route,batch,status=403)
+        other=c.login('direct')
+        c.request(c.company_a+route+'/'+session+'/analysis',other,status=404)
+        d2=self.post('/location/devices',{},self.rep)
+        c.request(policy,master,data={'work_days':[(location.datetime.fromtimestamp(now/1000,location.CAIRO).weekday()+1)%7]})
+        req('',{'device':d2['id'],'session':str(uuid4())},device=d2['credential'],status=403)
+        c.request(policy,master,data=active)
+        s2=str(uuid4())
+        req('',{'device':d2['id'],'session':s2},device=d2['credential'])
+        c.request(policy,master,data={'enabled':False})
+        self.assertFalse(self.get(route+'/'+s2+'/analysis',self.rep)['active'])
+        self.post('/location/devices',{},self.rep,status=403)
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            self.assertEqual(2,c.pg.one(db,'SELECT COUNT(*) AS n FROM location_events WHERE company=%s AND session=%s',self.company,session)['n'])
+        from playwright.sync_api import sync_playwright
+        from test_postgres_http_staging import PASSWORD
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('approval@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            box=page.locator('details').filter(has=page.get_by_text('متابعة الجلسات الميدانية',exact=True)).last
+            box.locator('summary').click()
+            # Two sessions, most recent is empty; the earlier actual two-point route is second.
+            box.get_by_role('button',name='عرض التحليل',exact=True).last.wait_for()
+            with page.expect_response(lambda r:r.url.endswith('/'+session+'/analysis')) as response:
+                box.get_by_role('button',name='عرض التحليل',exact=True).last.click()
+            self.assertTrue(response.value.ok)
+            with page.expect_response(lambda r:r.url.endswith('/'+session+'/route')) as response:
+                page.get_by_text('عرض المسار المسجل',exact=True).click()
+            self.assertTrue(response.value.ok)
+            self.assertEqual(2,response.value.json()['source_points'])
+            browser.close()

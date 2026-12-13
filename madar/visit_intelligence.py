@@ -225,9 +225,9 @@ class VisitDetection:
         return result
 
 
-def site_history(db, company, rep, start, end):
+def site_history(db, company, rep, start, end, *, postgres=False):
     # Retain the last as-of-start revision and every version change inside the session.
-    return core.rows(db, '''
+    return location._rows(db, '''
         SELECT s.customer,s.id,s.version,s.label,s.latitude,s.longitude,s.active,s.changed_at
         FROM customer_tracking_sites s JOIN customers c ON c.company=s.company AND c.id=s.customer
         WHERE s.company=? AND c.rep=? AND s.changed_at<=?
@@ -236,36 +236,36 @@ def site_history(db, company, rep, start, end):
             WHERE newer.company=s.company AND newer.customer=s.customer AND newer.id=s.id
               AND newer.version>s.version AND newer.changed_at<=?))
         ORDER BY s.changed_at,s.customer,s.id,s.version LIMIT ?
-    ''', company, rep, end, start, start, MAX_SITE_REVISIONS + 1)
+    ''', company, rep, end, start, start, MAX_SITE_REVISIONS + 1,postgres=postgres)
 
 
-def readable_session(db, company, user, role, session_id):
+def readable_session(db, company, user, role, session_id, *, postgres=False):
     core.require_role(role, 'owner', 'rep')
-    row = core.one(db, 'SELECT id,rep,policy_version,started_at,expires_at,ended_at FROM tracking_sessions '
-                   'WHERE company=? AND id=?', company, session_id)
+    row = location._one(db, 'SELECT id,rep,policy_version,started_at,expires_at,ended_at FROM tracking_sessions '
+                   'WHERE company=? AND id=?', company, session_id,postgres=postgres)
     if row is None or (role == 'rep' and row['rep'] != user['id']):
         raise core.Problem(404, 'tracking_session_not_found')
     return row
 
 
-def event_window(db, company, session_id, start, end):
-    points = core.rows(db, 'SELECT id,captured_at,kind,elapsed_ms,latitude,longitude,accuracy,mock '
+def event_window(db, company, session_id, start, end, *, postgres=False):
+    points = location._rows(db, 'SELECT id,captured_at,kind,elapsed_ms,latitude,longitude,accuracy,mock '
                        'FROM location_events WHERE company=? AND session=? AND captured_at>=? AND captured_at<? '
-                       'ORDER BY captured_at,id LIMIT ?', company, session_id, start, end, MAX_EVENTS + 1)
+                       'ORDER BY captured_at,id LIMIT ?', company, session_id, start, end, MAX_EVENTS + 1,postgres=postgres)
     if len(points) > MAX_EVENTS:
         raise core.Problem(422, 'tracking_analysis_limit')
     return points
 
 
-def summary(db, company, user, role, session_id):
-    row = readable_session(db, company, user, role, session_id)
-    settings = location.session_policy(db, company, row)
+def summary(db, company, user, role, session_id, *, postgres=False):
+    row = readable_session(db, company, user, role, session_id,postgres=postgres)
+    settings = location.session_policy(db, company, row,postgres=postgres)
     now = location.now_ms()
     start = row['started_at']
     cutoff = row['expires_at'] if row['ended_at'] is None else row['ended_at']
     end = max(start, min(cutoff, now))
-    revisions = site_history(db, company, row['rep'], start, end)
-    points = event_window(db, company, session_id, start, end)
+    revisions = site_history(db, company, row['rep'], start, end,postgres=postgres)
+    points = event_window(db, company, session_id, start, end,postgres=postgres)
     if len(revisions) > MAX_SITE_REVISIONS:
         raise core.Problem(422, 'tracking_analysis_limit')
     detection = VisitDetection(settings, revisions)
@@ -284,22 +284,22 @@ def summary(db, company, user, role, session_id):
     }
 
 
-def current_customer_evidence(db, company, user, role, customer):
+def current_customer_evidence(db, company, user, role, customer, *, postgres=False):
     """Minimal own-session evidence; never creates an operational visit or exposes GPS points."""
     core.require_role(role, 'rep')
-    core.permitted_customer(db, company, user, role, customer)
+    core.permitted_customer(db, company, user, role, customer,postgres=postgres)
     now = location.now_ms()
     result = {'state': 'no_session', 'as_of': now, 'observed_duration_ms': None,
               'observed_until_at': None, 'accuracy': None}
-    row = core.one(db, 'SELECT id,policy_version,started_at,expires_at,ended_at FROM tracking_sessions '
+    row = location._one(db, 'SELECT id,policy_version,started_at,expires_at,ended_at FROM tracking_sessions '
                    'WHERE company=? AND rep=? AND ended_at IS NULL AND expires_at>? AND started_at<=? '
-                   'ORDER BY started_at DESC LIMIT 1', company, user['id'], now, now)
+                   'ORDER BY started_at DESC LIMIT 1', company, user['id'], now, now,postgres=postgres)
     if row is None:
         return result
-    settings = location.session_policy(db, company, row)
-    latest = core.one(db, 'SELECT id,captured_at,kind,accuracy,mock FROM location_events '
+    settings = location.session_policy(db, company, row,postgres=postgres)
+    latest = location._one(db, 'SELECT id,captured_at,kind,accuracy,mock FROM location_events '
                       'WHERE company=? AND session=? AND captured_at>=? AND captured_at<? '
-                      'ORDER BY captured_at DESC,id DESC LIMIT 1', company, row['id'], row['started_at'], now)
+                      'ORDER BY captured_at DESC,id DESC LIMIT 1', company, row['id'], row['started_at'], now,postgres=postgres)
     if latest is None:
         return {**result, 'state': 'waiting'}
     result['observed_until_at'] = latest['captured_at']
@@ -308,7 +308,7 @@ def current_customer_evidence(db, company, user, role, customer):
     if invalid_reason(latest, settings):
         return {**result, 'state': 'uncertain'}
     result['accuracy'] = latest['accuracy']
-    analysis = summary(db, company, user, role, row['id'])
+    analysis = summary(db, company, user, role, row['id'],postgres=postgres)
     # If the most recent reading is outside the site, the engine can still have an
     # unresolved departure. Do not claim presence unless that reading supports it.
     visit = next((v for v in reversed(analysis['visits']) if v['customer'] == customer

@@ -46,7 +46,7 @@ def fix_state(row, now):
     return 'recent'
 
 
-def sessions(db, company, role, query):
+def sessions(db, company, role, query, *, postgres=False):
     core.require_role(role, 'owner')
     now = location.now_ms()
     first, last, rep, state, page, start, end = criteria(query, now)
@@ -59,7 +59,7 @@ def sessions(db, company, role, query):
         filters.append('(s.ended_at IS NOT NULL OR s.expires_at<=:now)')
     params = dict(company=company, start=start, end=end, now=now, rep=rep, limit=PAGE_SIZE+1,
                   offset=(page-1)*PAGE_SIZE)
-    rows = db.execute('''
+    sql = '''
         WITH page AS (
             SELECT s.id,s.company,s.rep,s.started_at,s.expires_at,s.ended_at,s.policy_version
             FROM tracking_sessions s
@@ -78,7 +78,9 @@ def sessions(db, company, role, query):
               AND last.captured_at<COALESCE(p.ended_at,p.expires_at)
             ORDER BY last.captured_at DESC,last.id DESC LIMIT 1)
         ORDER BY p.started_at DESC,p.id DESC
-    ''', params).fetchall()
+    '''
+    from madar import procurement_storage as st
+    rows=st.rows(db,sql,params,postgres=postgres)
     items = [{
         'id': row['id'], 'rep_email': row['rep_email'], 'started_at': row['started_at'],
         'ended_at': None if row['active'] else (

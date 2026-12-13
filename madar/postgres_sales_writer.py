@@ -13,6 +13,9 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'location_devices': ('company','id','rep','credential_hash','revoked_at'),
+    'tracking_sessions': ('company','id','rep','device','policy_version','started_at','expires_at','ended_at'),
+    'location_events': ('company','id','session','captured_at','received_at','elapsed_ms','kind','latitude','longitude','accuracy','mock'),
     'field_performance_policies': ('company','scope','week','sales','collections','customers','commission_bps','bonus'),
     'field_territories': ('company','id','name','rep'),
     'notification_reads': ('company','user_id','event_id','read_at'),
@@ -94,6 +97,9 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'location_devices': ('company','id','rep','credential_hash'),
+    'tracking_sessions': ('company','id','rep','device','policy_version','started_at','expires_at','ended_at'),
+    'location_events': ('company','id','session','captured_at','received_at','elapsed_ms','kind','latitude','longitude','accuracy','mock'),
     'field_performance_policies': ('company','scope','week','sales','collections','customers','commission_bps','bonus'),
     'field_territories': ('company','id','name','rep'),
     'notification_reads': ('company','user_id','event_id','read_at'),
@@ -163,6 +169,8 @@ INSERT = {
     'moves': ('company','order_id','qty','source_sequence'),
 }
 UPDATE = {
+    'location_devices': ('revoked_at',),
+    'tracking_sessions': ('ended_at',),
     'field_performance_policies': ('sales','collections','customers','commission_bps','bonus'),
     'field_territories': ('rep',),
     'weekly_plans': ('status','review_note'),
@@ -193,7 +201,7 @@ UPDATE = {
     'sales_documents': ('receipt_id',),
 }
 ADDED_SCOPE = ('commercial_customers','commercial_policies','commercial_products',
-               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts','weekly_plans','plan_items','visits','customer_followups','customer_visit_sites','visit_location_checks','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies','automation_runs','field_performance_policies','field_territories')
+               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts','weekly_plans','plan_items','visits','customer_followups','customer_visit_sites','visit_location_checks','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies','automation_runs','field_performance_policies','field_territories','location_devices','tracking_sessions','location_events')
 
 FUNCTIONS = """
     CREATE OR REPLACE FUNCTION {schema}.lock_staff_sale(company_id text)
@@ -416,6 +424,14 @@ SALE_EVENTS = {
         OR (action IN ('prospect.created','prospect.followup','prospect.contacted','prospect.qualified','prospect.visited','prospect.negotiating','prospect.ready','prospect.lost','prospect.converted') AND EXISTS (
             SELECT 1 FROM {schema}.field_prospects p JOIN {schema}.members m ON m.company=p.company AND m.user_id=audit.actor
             WHERE p.company=audit.company AND p.id=audit.subject AND (m.role='owner' OR (m.role='rep' AND p.rep=m.user_id AND action<>'prospect.converted'))))
+        OR (action IN ('location.device_enrolled','location.device_revoked') AND EXISTS (
+            SELECT 1 FROM {schema}.location_devices d JOIN {schema}.members m ON m.company=d.company AND m.user_id=audit.actor
+            WHERE d.company=audit.company AND d.id=audit.subject AND
+            ((action='location.device_enrolled' AND d.rep=audit.actor AND m.role='rep' AND d.revoked_at IS NULL)
+            OR (action='location.device_revoked' AND d.revoked_at IS NOT NULL AND (m.role='owner' OR d.rep=audit.actor)))))
+        OR (action IN ('location.session_started','location.session_ended') AND EXISTS (
+            SELECT 1 FROM {schema}.tracking_sessions t WHERE t.company=audit.company AND t.id=audit.subject AND t.rep=audit.actor
+              AND ((action='location.session_started' AND t.ended_at IS NULL) OR (action='location.session_ended' AND t.ended_at IS NOT NULL))))
         OR (action='location.customer_site_changed' AND EXISTS (
             SELECT 1 FROM {schema}.customer_tracking_sites s JOIN {schema}.members m ON m.company=s.company AND m.user_id=s.actor
             WHERE s.company=audit.company AND s.customer=audit.subject AND s.actor=audit.actor AND m.role='owner'))
@@ -755,6 +771,32 @@ def _extend(db, schema, login, oid):
         CREATE POLICY {} ON {} FOR INSERT TO {}
         WITH CHECK (({}) AND user_id=pg_catalog.current_setting('madar.notification_user',true))
     """).format(sql.Identifier('staff_notice_mark_'+str(oid)),sql.Identifier(schema,'notification_reads'),login,scope))
+    # Restrict sensitive GPS records to the authenticated actor within the company-bound
+    # service login. Company-bound role alone must not expose arbitrary rep locations.
+    for relation in ('location_devices','tracking_sessions'):
+        scoped_actor=sql.SQL("""(rep=pg_catalog.current_setting('madar.tracking_actor',true)
+            OR EXISTS(SELECT 1 FROM {schema}.members m WHERE m.company={table}.company
+                      AND m.user_id=pg_catalog.current_setting('madar.tracking_actor',true) AND m.role='owner'))""").format(
+                          schema=namespace,table=sql.Identifier(relation))
+        db.execute(sql.SQL("CREATE POLICY {} ON {} AS RESTRICTIVE FOR SELECT TO {} USING ({})").format(
+            sql.Identifier('staff_tracking_read_'+str(oid)),sql.Identifier(schema,relation),login,scoped_actor))
+        db.execute(sql.SQL("CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK (rep=pg_catalog.current_setting('madar.tracking_actor',true) AND EXISTS(SELECT 1 FROM {schema}.members m WHERE m.company={table}.company AND m.user_id={table}.rep AND m.role='rep'))").format(
+            sql.Identifier('staff_tracking_insert_'+str(oid)),sql.Identifier(schema,relation),login,schema=namespace,table=sql.Identifier(relation)))
+        state=sql.Identifier('revoked_at' if relation=='location_devices' else 'ended_at')
+        db.execute(sql.SQL("CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {} USING (({}) AND {} IS NULL) WITH CHECK (({}) AND {} IS NOT NULL)").format(
+            sql.Identifier('staff_tracking_update_'+str(oid)),sql.Identifier(schema,relation),login,scoped_actor,state,scoped_actor,state))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR SELECT TO {} USING (
+            EXISTS (SELECT 1 FROM {schema}.tracking_sessions t WHERE t.company=location_events.company AND t.id=location_events.session))
+    """).format(sql.Identifier('staff_tracking_event_read_'+str(oid)),sql.Identifier(schema,'location_events'),login,schema=namespace))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} AS RESTRICTIVE FOR INSERT TO {} WITH CHECK (
+            EXISTS (SELECT 1 FROM {schema}.tracking_sessions t JOIN {schema}.location_devices d
+              ON d.company=t.company AND d.id=t.device AND d.rep=t.rep
+              WHERE t.company=location_events.company AND t.id=location_events.session
+                AND t.rep=pg_catalog.current_setting('madar.tracking_actor',true)
+                AND d.revoked_at IS NULL AND captured_at>=t.started_at AND captured_at<COALESCE(t.ended_at,t.expires_at)))
+    """).format(sql.Identifier('staff_tracking_event_'+str(oid)),sql.Identifier(schema,'location_events'),login,schema=namespace))
     # Migration 026 already provides scoped SELECT for quotations. Preserve that policy and
     # restrict mutations to issued lines and conversion to their matching order line.
     quote = sql.Identifier(schema,'quotations')
@@ -923,6 +965,11 @@ class SalesWriter:
     def run(self, company, actor, key, route, data, operation, **scope):
         with self.locked_company(company) as db:
             return transactions.authorized_command(db,company,actor,key,route,data,operation,**scope)
+
+    def tracking(self,company,actor,route,data,credential):
+        from madar import postgres_tracking
+        with self.locked_company(company) as db:
+            return postgres_tracking.command(db,company,actor,route,data,credential)
 
     def field(self,company,actor,key,route,data):
         from madar import postgres_field

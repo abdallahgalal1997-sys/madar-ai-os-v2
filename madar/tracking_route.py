@@ -55,14 +55,14 @@ def limits(segments):
     return result
 
 
-def read(db, company, user, role, session_id):
+def read(db, company, user, role, session_id, *, postgres=False):
     core.require_role(role, 'owner')
-    session = visit_intelligence.readable_session(db, company, user, role, session_id)
-    settings = location.session_policy(db, company, session)
+    session = visit_intelligence.readable_session(db, company, user, role, session_id,postgres=postgres)
+    settings = location.session_policy(db, company, session,postgres=postgres)
     now = location.now_ms()
     cutoff = session['expires_at'] if session['ended_at'] is None else session['ended_at']
     start, end = session['started_at'], min(cutoff, now)
-    events = visit_intelligence.event_window(db, company, session_id, start, max(start, end))
+    events = visit_intelligence.event_window(db, company, session_id, start, max(start, end),postgres=postgres)
     segments, incidents = route_segments(events, settings)
     sampled = limits(segments)
     displayed = [[{'latitude': round(point['latitude'], 5), 'longitude': round(point['longitude'], 5),

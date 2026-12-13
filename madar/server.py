@@ -265,7 +265,7 @@ class Handler(BaseHTTPRequestHandler):
                 runtime.logout(self.session())
                 self.json(200, {'ok':True}, self.session_cookie('', 0))
             else:
-                self.json(200, runtime.write(self.session(), path, self.headers.get('Idempotency-Key'), data))
+                self.json(200, runtime.write(self.session(), path, self.headers.get('Idempotency-Key'), data,self.headers.get('X-Madar-Device')))
         except core.Problem as exc:
             self.json(exc.status, {'error':exc.code})
         except (BrokenPipeError, ConnectionResetError):

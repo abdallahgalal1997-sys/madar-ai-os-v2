@@ -162,8 +162,9 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.sqlite_open.assert_not_called()
         self.sqlite_worker.assert_not_called()
 
-    def request(self, path, session='', *, data=None, key=None, status=200, api=True):
+    def request(self, path, session='', *, data=None, key=None, status=200, api=True, device=None):
         headers = {'Cookie':session}
+        if device is not None:headers['X-Madar-Device']=device
         if data is not None:
             headers['Content-Type'] = 'application/json'
         if key:

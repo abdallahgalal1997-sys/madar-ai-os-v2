@@ -60,15 +60,26 @@ def policy(db, company, *, postgres=False):
     return {'version': row['version'], **json.loads(row['settings'])}
 
 
-def master_policy(db, company, user):
+def _one(db,sql,*params,postgres=False):
+    return st.one(db,sql,params,postgres=postgres)
+
+def _rows(db,sql,*params,postgres=False):
+    return st.rows(db,sql,params,postgres=postgres)
+
+def _execute(db,sql,params,*,postgres=False):
+    if postgres:sql=sql.replace('MIN(expires_at,MAX(started_at,?))','LEAST(expires_at,GREATEST(started_at,?))')
+    return st.execute(db,sql,params,postgres=postgres)
+
+
+def master_policy(db, company, user, *, postgres=False):
     core.require_master(user)
-    if not core.one(db, 'SELECT 1 FROM companies WHERE id=?', company):
+    if not _one(db, 'SELECT 1 FROM companies WHERE id=?', company,postgres=postgres):
         raise core.Problem(404, 'company_not_found')
-    return policy(db, company)
+    return policy(db, company,postgres=postgres)
 
 
-def set_policy(db, company, user, data):
-    previous = master_policy(db, company, user)
+def set_policy(db, company, user, data, *, postgres=False):
+    previous = master_policy(db, company, user,postgres=postgres)
     if not (data.keys() & DEFAULTS.keys()) or set(data) - (DEFAULTS.keys() | {'version'}):
         raise core.Problem(400, 'invalid_tracking_policy')
     settings = {key: data.get(key, previous[key]) for key in DEFAULTS}
@@ -94,74 +105,74 @@ def set_policy(db, company, user, data):
     if expected != previous['version']:
         raise core.Problem(409, 'tracking_policy_changed')
     version = previous['version'] + 1
-    db.execute('INSERT INTO location_policies VALUES (?,?,?)', (company, version, json.dumps(settings, sort_keys=True)))
+    _execute(db,'INSERT INTO location_policies VALUES (?,?,?)', (company, version, json.dumps(settings, sort_keys=True)),postgres=postgres)
     if changes & {'enabled', 'work_days', 'work_start_minute', 'work_end_minute'}:
-        db.execute('UPDATE tracking_sessions SET ended_at=MIN(expires_at,MAX(started_at,?)) '
-                   'WHERE company=? AND ended_at IS NULL', (now_ms(), company))
-    core.audit(db, company, user['id'], 'location.policy_changed', company, {'version': version})
+        _execute(db,'UPDATE tracking_sessions SET ended_at=MIN(expires_at,MAX(started_at,?)) '
+                   'WHERE company=? AND ended_at IS NULL', (now_ms(), company),postgres=postgres)
+    st.audit(db, company, user, 'location.policy_changed', company, {'version': version},postgres=postgres)
     return {'version': version, **settings}
 
 
-def enroll(db, company, user, role, data):
+def enroll(db, company, user, role, data, *, postgres=False):
     core.require_role(role, 'rep')
     if data:
         raise core.Problem(400, 'invalid_device_fields')
-    if not policy(db, company)['enabled']:
+    if not policy(db, company,postgres=postgres)['enabled']:
         raise core.Problem(403, 'tracking_disabled')
     device, credential = core.identifier(), secrets.token_urlsafe(32)
-    db.execute('INSERT INTO location_devices(company,id,rep,credential_hash) VALUES (?,?,?,?)',
-               (company, device, user['id'], core.digest(credential)))
-    core.audit(db, company, user['id'], 'location.device_enrolled', device)
+    _execute(db,'INSERT INTO location_devices(company,id,rep,credential_hash) VALUES (?,?,?,?)',
+               (company, device, user['id'], core.digest(credential)),postgres=postgres)
+    st.audit(db, company, user, 'location.device_enrolled', device,postgres=postgres)
     return {'id': device, 'credential': credential}
 
 
-def revoke(db, company, user, role, device, data):
+def revoke(db, company, user, role, device, data, *, postgres=False):
     core.require_role(role, 'owner', 'rep')
     if data:
         raise core.Problem(400, 'invalid_device_fields')
-    row = core.one(db, 'SELECT rep,revoked_at FROM location_devices WHERE company=? AND id=?', company, device)
+    row = _one(db, 'SELECT rep,revoked_at FROM location_devices WHERE company=? AND id=?', company, device,postgres=postgres)
     if row is None or (role == 'rep' and row['rep'] != user['id']):
         raise core.Problem(404, 'location_device_not_found')
     if row['revoked_at'] is None:
         now = now_ms()
-        db.execute('UPDATE location_devices SET revoked_at=? WHERE company=? AND id=?', (now, company, device))
-        db.execute('UPDATE tracking_sessions SET ended_at=MIN(expires_at,MAX(started_at,?)) '
-                   'WHERE company=? AND device=? AND ended_at IS NULL', (now, company, device))
-        core.audit(db, company, user['id'], 'location.device_revoked', device)
+        _execute(db,'UPDATE location_devices SET revoked_at=? WHERE company=? AND id=?', (now, company, device),postgres=postgres)
+        _execute(db,'UPDATE tracking_sessions SET ended_at=MIN(expires_at,MAX(started_at,?)) '
+                   'WHERE company=? AND device=? AND ended_at IS NULL', (now, company, device),postgres=postgres)
+        st.audit(db, company, user, 'location.device_revoked', device,postgres=postgres)
     return {'id': device, 'revoked': True}
 
 
-def session_row(db, company, user, role, session, device, credential):
+def session_row(db, company, user, role, session, device, credential, *, postgres=False):
     core.require_role(role, 'rep')
-    known = core.one(db, 'SELECT credential_hash FROM location_devices '
-                     'WHERE company=? AND id=? AND rep=? AND revoked_at IS NULL', company, device, user['id'])
+    known = _one(db, 'SELECT credential_hash FROM location_devices '
+                     'WHERE company=? AND id=? AND rep=? AND revoked_at IS NULL', company, device, user['id'],postgres=postgres)
     if (known is None or not isinstance(credential, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', credential)
             or not hmac.compare_digest(known['credential_hash'], core.digest(credential))):
         raise core.Problem(403, 'invalid_location_device')
-    return core.one(db, 'SELECT id,policy_version,started_at,expires_at,ended_at FROM tracking_sessions '
-                    'WHERE company=? AND id=? AND rep=? AND device=?', company, session, user['id'], device)
+    return _one(db, 'SELECT id,policy_version,started_at,expires_at,ended_at FROM tracking_sessions '
+                    'WHERE company=? AND id=? AND rep=? AND device=?', company, session, user['id'], device,postgres=postgres)
 
 
-def session_policy(db, company, row):
-    saved = core.one(db, 'SELECT settings FROM location_policies WHERE company=? AND version=?',
-                     company, row['policy_version'])
+def session_policy(db, company, row, *, postgres=False):
+    saved = _one(db, 'SELECT settings FROM location_policies WHERE company=? AND version=?',
+                     company, row['policy_version'],postgres=postgres)
     return json.loads(saved['settings'])
 
 
-def session_state(db, company, row, now):
+def session_state(db, company, row, now, *, postgres=False):
     return {**dict(row), 'active': row['ended_at'] is None and now < row['expires_at'],
-            'server_time': now, 'policy': session_policy(db, company, row)}
+            'server_time': now, 'policy': session_policy(db, company, row,postgres=postgres)}
 
 
-def start(db, company, user, role, data, credential):
+def start(db, company, user, role, data, credential, *, postgres=False):
     if set(data) != {'device', 'session'}:
         raise core.Problem(400, 'invalid_tracking_session')
     device, session = (uuid_field(data, key) for key in ('device', 'session'))
-    existing = session_row(db, company, user, role, session, device, credential)
+    existing = session_row(db, company, user, role, session, device, credential,postgres=postgres)
     now = now_ms()
     if existing is not None:
-        return session_state(db, company, existing, now)
-    current = policy(db, company)
+        return session_state(db, company, existing, now,postgres=postgres)
+    current = policy(db, company,postgres=postgres)
     if not current['enabled']:
         raise core.Problem(403, 'tracking_disabled')
     local = datetime.fromtimestamp(now / 1000, CAIRO)
@@ -172,30 +183,30 @@ def start(db, company, user, role, data, credential):
     expires = int((midnight + timedelta(minutes=current['work_end_minute'])).timestamp() * 1000)
     if expires <= now:
         raise core.Problem(403, 'outside_tracking_work_hours')
-    db.execute('UPDATE tracking_sessions SET ended_at=expires_at WHERE company=? AND rep=? '
-               'AND ended_at IS NULL AND expires_at<=?', (company, user['id'], now))
-    if core.one(db, 'SELECT 1 FROM tracking_sessions WHERE company=? AND '
-                '(id=? OR (rep=? AND ended_at IS NULL))', company, session, user['id']):
+    _execute(db,'UPDATE tracking_sessions SET ended_at=expires_at WHERE company=? AND rep=? '
+               'AND ended_at IS NULL AND expires_at<=?', (company, user['id'], now),postgres=postgres)
+    if _one(db, 'SELECT 1 FROM tracking_sessions WHERE company=? AND '
+                '(id=? OR (rep=? AND ended_at IS NULL))', company, session, user['id'],postgres=postgres):
         raise core.Problem(409, 'tracking_session_conflict')
-    db.execute('INSERT INTO tracking_sessions VALUES (?,?,?,?,?,?,?,NULL)',
-               (company, session, user['id'], device, current['version'], now, expires))
-    core.audit(db, company, user['id'], 'location.session_started', session)
+    _execute(db,'INSERT INTO tracking_sessions VALUES (?,?,?,?,?,?,?,NULL)',
+               (company, session, user['id'], device, current['version'], now, expires),postgres=postgres)
+    st.audit(db, company, user, 'location.session_started', session,postgres=postgres)
     row = {'id': session, 'started_at': now, 'expires_at': expires, 'ended_at': None,
            'policy_version': current['version']}
-    return session_state(db, company, row, now)
+    return session_state(db, company, row, now,postgres=postgres)
 
 
-def scoped_session(db, company, user, role, session, data, credential):
-    row = session_row(db, company, user, role, session, uuid_field(data, 'device'), credential)
+def scoped_session(db, company, user, role, session, data, credential, *, postgres=False):
+    row = session_row(db, company, user, role, session, uuid_field(data, 'device'), credential,postgres=postgres)
     if row is None:
         raise core.Problem(404, 'tracking_session_not_found')
     return row
 
 
-def stop(db, company, user, role, session, data, credential):
+def stop(db, company, user, role, session, data, credential, *, postgres=False):
     if set(data) - {'device', 'stopped_at'}:
         raise core.Problem(400, 'invalid_tracking_session')
-    row = scoped_session(db, company, user, role, session, data, credential)
+    row = scoped_session(db, company, user, role, session, data, credential,postgres=postgres)
     now = now_ms()
     stopped = data.get('stopped_at', now)
     if type(stopped) is not int or not row['started_at'] <= stopped <= now:
@@ -203,11 +214,11 @@ def stop(db, company, user, role, session, data, credential):
     ended = row['ended_at']
     if ended is None:
         ended = min(stopped, row['expires_at'])
-        if core.one(db, 'SELECT 1 FROM location_events WHERE company=? AND session=? AND captured_at>=? LIMIT 1',
-                    company, session, ended):
+        if _one(db, 'SELECT 1 FROM location_events WHERE company=? AND session=? AND captured_at>=? LIMIT 1',
+                    company, session, ended,postgres=postgres):
             raise core.Problem(409, 'tracking_stop_precedes_uploaded_events')
-        db.execute('UPDATE tracking_sessions SET ended_at=? WHERE company=? AND id=?', (ended, company, session))
-        core.audit(db, company, user['id'], 'location.session_ended', session)
+        _execute(db,'UPDATE tracking_sessions SET ended_at=? WHERE company=? AND id=?', (ended, company, session),postgres=postgres)
+        st.audit(db, company, user, 'location.session_ended', session,postgres=postgres)
     return {'id': session, 'ended_at': ended, 'active': False}
 
 
@@ -234,32 +245,32 @@ def event_values(event):
     return event_id, (captured, elapsed, kind, latitude, longitude, accuracy, int(mock))
 
 
-def ingest(db, company, user, role, session, data, credential):
+def ingest(db, company, user, role, session, data, credential, *, postgres=False):
     events = data.get('events')
     if set(data) != {'device', 'events'} or not isinstance(events, list) or not 1 <= len(events) <= 50:
         raise core.Problem(400, 'invalid_location_batch')
-    row = scoped_session(db, company, user, role, session, data, credential)
+    row = scoped_session(db, company, user, role, session, data, credential,postgres=postgres)
     now = now_ms()
     end = row['ended_at'] if row['ended_at'] is not None else row['expires_at']
-    offline_ms = session_policy(db, company, row)['offline_hours'] * 3_600_000
+    offline_ms = session_policy(db, company, row,postgres=postgres)['offline_hours'] * 3_600_000
     accepted = []
     for event in events:
         event_id, values = event_values(event)
         captured = values[0]
         if not row['started_at'] <= captured < end or captured >= now:
             raise core.Problem(400, 'location_outside_session')
-        existing = core.one(db, 'SELECT session,captured_at,elapsed_ms,kind,latitude,longitude,accuracy,mock '
-                            'FROM location_events WHERE company=? AND id=?', company, event_id)
+        existing = _one(db, 'SELECT session,captured_at,elapsed_ms,kind,latitude,longitude,accuracy,mock '
+                            'FROM location_events WHERE company=? AND id=?', company, event_id,postgres=postgres)
         if existing is not None:
-            if tuple(existing) != (session, *values):
+            if tuple(existing[k] for k in ('session','captured_at','elapsed_ms','kind','latitude','longitude','accuracy','mock')) != (session, *values):
                 raise core.Problem(409, 'location_event_conflict')
             accepted.append({'id': event_id, 'status': 'duplicate'})
             continue
         if now - captured > offline_ms:
             raise core.Problem(409, 'location_offline_window_expired')
-        db.execute('INSERT INTO location_events(company,id,session,received_at,captured_at,elapsed_ms,'
+        _execute(db,'INSERT INTO location_events(company,id,session,received_at,captured_at,elapsed_ms,'
                    'kind,latitude,longitude,accuracy,mock) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
-                   (company, event_id, session, now, *values))
+                   (company, event_id, session, now, *values),postgres=postgres)
         accepted.append({'id': event_id, 'status': 'accepted'})
     return {'events': accepted}
 
@@ -272,19 +283,19 @@ LATEST_SITES = """
 """
 
 
-def customer_sites(db, company, user, role, customer):
+def customer_sites(db, company, user, role, customer, *, postgres=False):
     core.require_role(role, 'owner', 'rep')
-    core.permitted_customer(db, company, user, role, customer)
+    core.permitted_customer(db, company, user, role, customer,postgres=postgres)
     scope = 'WHERE company=? AND customer=?'
-    reference = core.one(db, 'SELECT latitude,longitude FROM customer_visit_sites ' + scope, company, customer)
+    reference = _one(db, 'SELECT latitude,longitude FROM customer_visit_sites ' + scope, company, customer,postgres=postgres)
     fields = 'id,version,label,latitude,longitude,active'
     access = ' AND active=1' if role == 'rep' else ''
-    active = core.rows(db, 'SELECT ' + fields + ' FROM (' + LATEST_SITES
-                       + ') WHERE customer=?' + access + ' ORDER BY id LIMIT 101', company, customer)
+    active = _rows(db, 'SELECT ' + fields + ' FROM (' + LATEST_SITES
+                       + ') WHERE customer=?' + access + ' ORDER BY id LIMIT 101', company, customer,postgres=postgres)
     history = []
     if role == 'owner':
-        history = core.rows(db, 'SELECT ' + fields + ',reason,actor,changed_at FROM customer_tracking_sites '
-                            + scope + ' ORDER BY changed_at DESC,id,version DESC LIMIT 101', company, customer)
+        history = _rows(db, 'SELECT ' + fields + ',reason,actor,changed_at FROM customer_tracking_sites '
+                            + scope + ' ORDER BY changed_at DESC,id,version DESC LIMIT 101', company, customer,postgres=postgres)
     return {'manual_visit_reference': dict(reference) if reference else None, 'sites': active[:100],
             'history': history[:100], 'truncated': len(history) > 100 or len(active) > 100}
 

@@ -455,7 +455,7 @@ async function showStagingAutomationCompanies(){
   workspace.replaceChildren(masterHeading('إدارة أتمتة الشركات','قبول PostgreSQL معزول · باقي إدارة المنصة غير مفعلة هنا'),panel('الشركات',...companies.map(item=>panel(item.name,
     form([label('موقع الزيارة',select('required',[['off','اختياري'],['on','إلزامي · 100 متر']],item.location_required?'on':'off'))],'حفظ سياسة الزيارة',async f=>{await api('/master/companies/'+item.id+'/visit-location',{required:f.required==='on'});status('تم حفظ سياسة الموقع.');}),
     form([label('متابعة الزيارات الفائتة',select('enabled',[['off','متوقفة'],['on','مفعّلة']],item.automatic_followups?'on':'off'))],'حفظ سياسة المتابعة',async f=>{await api('/master/companies/'+item.id+'/automatic-followups',{enabled:f.enabled==='on'});status('تم حفظ سياسة المتابعة.');}),
-    el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
+    trackingPolicyPanel(item),el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
 }
 async function editEventAutomation(item){
   const ticket=++viewVersion,path='/master/companies/'+item.id+'/event-automation';
@@ -6150,6 +6150,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     fieldPanel.section,followPanel,inbox.section,
     performancePanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,data.role==='owner'&&luxeActionAllowed(data.access_config,'field')),
     insights,...(data.role!=='rep'?[deliveryOverviewPanel(path),deliveryPerformancePanel(path)]:[]),
+    ...(data.role==='owner'?[trackingDashboard(path,data.return_locations.map(r=>({...r,role:'rep'})),data.customers)]:[]),
     growthPanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,{canWrite:luxeActionAllowed(data.access_config,'field')}),
     postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
