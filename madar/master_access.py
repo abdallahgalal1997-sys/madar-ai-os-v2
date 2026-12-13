@@ -1,7 +1,7 @@
 """Restrictive access overlays. Never elevate the legacy role or widen tenant scope."""
 import json
 import re
-from madar import core
+from madar import core, procurement_storage as st
 
 MODULES=('procurement','analytics')
 GROUPS=('sales','collections','field','inventory','finance','procurement','customers','notifications')
@@ -11,15 +11,15 @@ READ_VIEWS=('customers','catalog','orders','receivables')
 def defaults():
     return {'modules':{k:True for k in MODULES},'profiles':{},'assignments':{}}
 
-def members(db,company):
-    return core.rows(db,"SELECT u.id,u.email,m.role FROM members m JOIN users u ON u.id=m.user_id WHERE m.company=? AND m.role IN ('rep','accountant') ORDER BY u.email",company)
+def members(db,company,*,postgres=False):
+    return st.rows(db,"SELECT u.id,u.email,m.role FROM members m JOIN users u ON u.id=m.user_id WHERE m.company=? AND m.role IN ('rep','accountant') ORDER BY u.email",(company,),postgres=postgres)
 
-def active(db,company):
-    if not core.one(db,'SELECT id FROM companies WHERE id=?',company): raise core.Problem(404,'company_not_found')
-    row=core.one(db,'SELECT version,config FROM access_releases WHERE company=? ORDER BY version DESC LIMIT 1',company)
+def active(db,company,*,postgres=False):
+    if not st.one(db,'SELECT id FROM companies WHERE id=?',(company,),postgres=postgres): raise core.Problem(404,'company_not_found')
+    row=st.one(db,'SELECT version,config FROM access_releases WHERE company=? ORDER BY version DESC LIMIT 1',(company,),postgres=postgres)
     return {'version':row['version'],'config':json.loads(row['config'])} if row else {'version':0,'config':defaults()}
 
-def validate(db,company,c):
+def validate(db,company,c,*,postgres=False):
     def invalid(): raise core.Problem(400,'invalid_access_config')
     if not isinstance(c,dict) or set(c)!={'modules','profiles','assignments'}: invalid()
     m,p,a=(c[k] for k in ('modules','profiles','assignments'))
@@ -33,32 +33,32 @@ def validate(db,company,c):
         # Opt-in restricted workspace is strictly read-only; old profiles retain legacy reads.
         read=v.get('read')
         if read is not None and (not isinstance(read,list) or not all(isinstance(x,str) and x in READ_VIEWS for x in read) or len(set(read))!=len(read) or w): invalid()
-    known={r['id']:r['role'] for r in members(db,company)}
+    known={r['id']:r['role'] for r in members(db,company,postgres=postgres)}
     for uid,k in a.items():
         if not isinstance(k,str) or k not in p or known.get(uid)!=p[k]['base']: invalid()
     return c
 
-def state(db,company,user):
+def state(db,company,user,*,postgres=False):
     core.require_master(user)
-    cur=active(db,company)
-    row=core.one(db,'SELECT id,base_version,config FROM access_drafts WHERE company=?',company)
-    return {'active':cur,'draft':{'id':row['id'],'base_version':row['base_version'],'config':json.loads(row['config'])} if row else None,'members':members(db,company),'history':core.rows(db,'SELECT version,created FROM access_releases WHERE company=? ORDER BY version DESC',company)}
+    cur=active(db,company,postgres=postgres)
+    row=st.one(db,'SELECT id,base_version,config FROM access_drafts WHERE company=?',(company,),postgres=postgres)
+    return {'active':cur,'draft':{'id':row['id'],'base_version':row['base_version'],'config':json.loads(row['config'])} if row else None,'members':members(db,company,postgres=postgres),'history':st.rows(db,'SELECT version,created FROM access_releases WHERE company=? ORDER BY version DESC',(company,),postgres=postgres)}
 
-def save(db,company,user,data):
-    s=state(db,company,user); v=s['active']['version']; draft=s['draft']
+def save(db,company,user,data,*,postgres=False):
+    s=state(db,company,user,postgres=postgres); v=s['active']['version']; draft=s['draft']
     if type(data.get('expected_version')) is not int or data['expected_version']!=v or 'expected_draft' not in data or data['expected_draft']!=(draft['id'] if draft else None): raise core.Problem(409,'access_changed')
-    c=validate(db,company,data.get('config')); ident=core.identifier()
-    db.execute('INSERT INTO access_drafts(company,id,base_version,config,actor) VALUES (?,?,?,?,?) ON CONFLICT(company) DO UPDATE SET id=excluded.id,base_version=excluded.base_version,config=excluded.config,actor=excluded.actor',(company,ident,v,json.dumps(c),user['id']))
-    core.audit(db,company,user['id'],'access.draft_saved',ident)
-    return state(db,company,user)
+    c=validate(db,company,data.get('config'),postgres=postgres); ident=core.identifier()
+    st.execute(db,'INSERT INTO access_drafts(company,id,base_version,config,actor) VALUES (?,?,?,?,?) ON CONFLICT(company) DO UPDATE SET id=excluded.id,base_version=excluded.base_version,config=excluded.config,actor=excluded.actor',(company,ident,v,json.dumps(c),user['id']),postgres=postgres)
+    st.audit(db,company,user,'access.draft_saved',ident,postgres=postgres)
+    return state(db,company,user,postgres=postgres)
 
-def publish(db,company,user,data):
-    s=state(db,company,user); d=s['draft']; v=s['active']['version']
+def publish(db,company,user,data,*,postgres=False):
+    s=state(db,company,user,postgres=postgres); d=s['draft']; v=s['active']['version']
     if not d or data.get('draft_id')!=d['id'] or d['base_version']!=v: raise core.Problem(409,'access_changed')
-    c=validate(db,company,d['config'])
-    db.execute('INSERT INTO access_releases(company,version,config,actor) VALUES (?,?,?,?)',(company,v+1,json.dumps(c),user['id']))
-    db.execute('DELETE FROM access_drafts WHERE company=?',(company,));core.audit(db,company,user['id'],'access.published',str(v+1))
-    return state(db,company,user)
+    c=validate(db,company,d['config'],postgres=postgres)
+    st.execute(db,'INSERT INTO access_releases(company,version,config,actor) VALUES (?,?,?,?)',(company,v+1,json.dumps(c),user['id']),postgres=postgres)
+    st.execute(db,'DELETE FROM access_drafts WHERE company=?',(company,),postgres=postgres);st.audit(db,company,user,'access.published',str(v+1),postgres=postgres)
+    return state(db,company,user,postgres=postgres)
 
 def effective(db,company,user,role):
     return effective_release(active(db,company),user['id'],role)

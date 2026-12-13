@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
-from madar import automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
+from madar import postgres_sales_documents, postgres_live_http, master_access, restricted_views, automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
 from madar.postgres_auth import Authentication
 from madar.postgres_receipt_writer import ReceiptWriter
@@ -76,12 +76,16 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups','/notifications','/field-performance','/delivery-performance','/delivery-performance/orders','/reports','/business-intelligence','/location/sessions'))):
+        if query and not (re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/restricted-view/[a-z]+',path) or path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups','/notifications','/field-performance','/delivery-performance','/delivery-performance/orders','/reports','/business-intelligence','/location/sessions'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
+            if path=='/api/v1/connectivity':return postgres_live_http.connection()
+            if path=='/api/v1/mobile/status':return postgres_live_http.mobile_status(db,user)
             if path == '/api/v1/me':
                 return self.me(db, user)
+            access_path=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/access',path)
+            if access_path:return master_access.state(db,access_path[1],user,postgres=True)
             gps_policy=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/location-policy',path)
             if gps_policy:return location.master_policy(db,gps_policy[1],user,postgres=True)
             if path=='/api/v1/master/automation-companies':
@@ -95,10 +99,39 @@ class StagingRuntime:
                 raise core.Problem(404, 'not_found')
             company, action = route.groups()
             actor = user['id']
-            role, access = self.company_access(db, company, user)
+            role, access = postgres_live_http.access(db, company, user)
+            if action=='/live-state': return postgres_live_http.live_state(db,company,user,token)
+            if action=='/mobile/field-access':return postgres_live_http.mobile_field_access(db,company,user)
+            if action=='/outbox-revisions':
+                if role!='owner' or access['read'] is not None or not all(access['modules'].values()):
+                    raise core.Problem(403,'event_scope_unavailable')
+                return postgres_live_http.outbox_revisions(db,company,token)
+            if access['read'] is not None:
+                if action is None:return restricted_views.workspace(db,company,role,access,postgres=True)
+                match=re.fullmatch(r'/restricted-view/([a-z]+)',action)
+                if match:return restricted_views.read(db,company,user,role,match[1],query,access,postgres=True)
+                raise core.Problem(403,'profile_read_denied')
             rep = actor if role == 'rep' else None
             if action is None:
-                return self.company_workspace(db, company, role, access, rep)
+                result=self.company_workspace(db, company, role, access, rep)
+                result['live_revisions']=postgres_live_http.live_state(db,company,user,token).get('revisions')
+                return result
+            module=master_access.module_for(action)
+            if module and not access['modules'][module]:raise core.Problem(403,'module_disabled')
+            if action=='/live-summary':
+                records=self.order_documents(db,company,rep,role,access)[:10]
+                inventory=[]
+                if access['write'] is None or {'sales','inventory','procurement'}.intersection(access['write']):
+                    if rep is None:
+                        inventory=pg.rows(db,'''SELECT p.name,COALESCE(s.stock,0)::bigint AS stock,COALESCE(s.reserved,0)::bigint AS reserved
+                        FROM sales_main_stock_check s JOIN products p ON p.company=s.company AND p.id=s.id
+                        WHERE s.company=%s ORDER BY p.name,p.id LIMIT 10''',company)
+                    else:
+                        inventory=pg.rows(db,'''SELECT p.name,s.stock,s.reserved FROM stock_custody s JOIN products p ON p.company=s.company AND p.id=s.product
+                        WHERE s.company=%s AND s.rep=%s ORDER BY p.name,p.id LIMIT 10''',company,rep)
+                from madar import notifications
+                return {'orders':[{k:o[k] for k in ('id','number','customer_name','total','state')} for o in records],
+                        'inventory':inventory,'notifications_unread':notifications.unread_count(db,company,user,role,postgres=True)}
             if action=='/business-intelligence' and not access['modules'].get('analytics',True):
                 raise core.Problem(403,'module_disabled')
             if postgres_tracking.read_route(action):return postgres_tracking.read(db,company,user,role,action,query)
@@ -176,7 +209,7 @@ class StagingRuntime:
     def logo(self, token, company):
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
-            self.company_access(db, company, user)
+            if not user['master']:postgres_live_http.access(db, company, user)
             image, mime = postgres_branding.asset(db, company)
             if image is None:
                 raise core.Problem(404, 'logo_not_found')
@@ -247,6 +280,10 @@ class StagingRuntime:
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
             role, _ = self.company_access(db, company, user)
+            kind=pg.one(db,'SELECT kind FROM sales_documents WHERE company=%s AND id=%s',company,document)
+            if kind and kind['kind']=='orders':
+                title,content=postgres_sales_documents.read_order(db,company,document,user['id'] if role=='rep' else None)
+                return self.branded_print(db,company,title,content)
             quote = postgres_quotations.read_document(db, company, document, user['id'] if role == 'rep' else None)
             content = sales_documents.document_content(quote, quote['lines'][0]['valid_until'])
             return self.branded_print(db, company, 'عرض سعر موحد M-'+str(quote['number']), content)
@@ -414,6 +451,15 @@ class StagingRuntime:
         }
 
     def write(self, token, path, key, data, credential=None):
+        access_path=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish)',path)
+        if access_path:
+            with self.auth.command_actor(token) as actor:
+                with closing(self.connect()) as db,pg.write(db):
+                    user=pg.one(db,'SELECT id,email,master FROM users WHERE id=%s',actor)
+                    core.require_master(user)
+                    transactions._lock_runtime(db,self.schema)
+                    handler=master_access.save if access_path[2]=='draft' else master_access.publish
+                    return handler(db,access_path[1],user,data,postgres=True)
         policy=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(automatic-followups|visit-location|location-policy)',path)
         if policy:
             with self.auth.command_actor(token) as actor:

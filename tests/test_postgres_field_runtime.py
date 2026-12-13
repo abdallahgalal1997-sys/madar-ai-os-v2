@@ -347,3 +347,107 @@ class FieldRuntimeTests(unittest.TestCase):
             self.assertTrue(response.value.ok)
             self.assertEqual(2,response.value.json()['source_points'])
             browser.close()
+
+    def test_unified_invoice_print_scope_and_ledger(self):
+        c=self.case
+        body={'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':2,'expected_unit_price':4750}]}
+        doc=self.post('/sales-documents/orders',body,self.rep)
+        path=self.path+'/sales-documents/'+doc['id']+'/print'
+        c.request(path,self.rep,api=False,status=404)
+        line='/orders/'+doc['lines'][0]['id']
+        for action in ('approve','ready','ship'):self.post(line+'/'+action,{})
+        self.post(line+'/deliver',{'recipient':'Synthetic recipient'},self.rep)
+        html=c.request(path,self.rep,api=False)[0]
+        self.assertIn('فاتورة بيع موحدة',html)
+        self.assertIn('95.00',html)
+        self.assertIn('الحساب السابق',html)
+        self.assertIn('الرصيد بعد الإصدار والتحصيل المصاحب',html)
+        c.request(path,api=False,status=401)
+        c.request(c.company_a+'/sales-documents/'+doc['id']+'/print',c.login('direct'),api=False,status=404)
+        other=self.post('/sales-documents/orders',{'customer':c.office_customer,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750}]})
+        c.request(self.path+'/sales-documents/'+other['id']+'/print',self.rep,api=False,status=404)
+
+    def test_live_reconciliation_and_published_access(self):
+        from madar import master_access
+        c=self.case; master=c.login('master')
+        self.assertEqual('postgresql_test',c.request('/connectivity',self.rep)[0]['database_runtime'])
+        mobile=c.request('/mobile/status',self.rep)[0]
+        self.assertEqual([self.company],[x['id'] for x in mobile['companies']])
+        self.assertTrue(mobile['companies'][0]['field_allowed'])
+        r0=self.get('/live-state',self.rep);o0=self.get('/live-state')
+        self.assertEqual('staff_snapshot',r0['scope']);self.assertNotIn('counts',r0)
+        self.assertEqual('owner_snapshot',o0['scope'])
+        self.assertEqual(r0['revisions'],self.get('',self.rep)['live_revisions'])
+        self.assertEqual(r0['revisions'],self.get('/live-state',self.rep)['revisions'])
+        self.assertNotEqual(r0['revisions'],self.get('/live-state',c.login('rep'))['revisions'])
+        self.get('/outbox-revisions',self.rep,status=403);self.get('/outbox-revisions',self.owner)
+        c.request(c.company_a+'/live-state',self.rep,status=404)
+        self.post('/customers/'+c.office_customer+'/receipts',{'amount':500},self.owner)
+        self.assertNotEqual(o0['revisions']['all'],self.get('/live-state')['revisions']['all'])
+        self.assertEqual(r0['revisions'],self.get('/live-state',self.rep)['revisions'])
+        owner_current=self.get('/live-state')
+        other=c.login('direct')
+        c.request(c.company_a+'/customers/'+c.customer+'/receipts',other,data={'amount':500},key=uuid4())
+        self.assertEqual(owner_current['revisions'],self.get('/live-state')['revisions'])
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':700},self.rep)
+        r1=self.get('/live-state',self.rep)
+        self.assertNotEqual(r0['revisions']['finance'],r1['revisions']['finance'])
+        order=self.post('/sales-documents/orders',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750}]},self.rep)
+        self.assertIn(order['id'],[x['id'] for x in self.get('/live-summary',self.rep)['orders']])
+        self.assertNotEqual(r1['revisions']['orders'],self.get('/live-state',self.rep)['revisions']['orders'])
+        config=master_access.defaults()
+        config['profiles']['read_customers']={'name':'Customers only','base':'rep','write':[],'read':['customers']}
+        config['assignments'][c.rep_id]='read_customers';config['modules']['analytics']=False;config['modules']['procurement']=False
+        ep='/master'+self.path+'/access';c.request(ep,self.owner,status=403)
+        original=c.request(ep,master)[0]
+        payload={'expected_version':original['active']['version'],'expected_draft':None,'config':config}
+        draft=c.request(ep+'/draft',master,data=payload)[0]['draft']
+        c.request(ep+'/draft',master,data=payload,status=409)
+        self.assertEqual('staff_snapshot',self.get('/live-state',self.rep)['scope'])
+        updated=c.request(ep+'/publish',master,data={'draft_id':draft['id']})[0]
+        self.assertEqual(original['active']['version']+1,updated['active']['version'])
+        c.request(ep+'/publish',master,data={'draft_id':draft['id']},status=409)
+        restricted=self.get('/live-state',self.rep)
+        self.assertEqual('access_only',restricted['scope']);self.assertNotIn('revisions',restricted)
+        self.assertFalse(self.get('/mobile/field-access',self.rep)['field_allowed'])
+        self.assertTrue(self.get('',self.rep)['restricted'])
+        view=self.get('/restricted-view/customers?page=1',self.rep)
+        self.assertEqual(1,len(view['items']));self.assertEqual({'name','phone','address'},set(view['items'][0]))
+        self.get('/restricted-view/orders',self.rep,status=403);self.get('/live-summary',self.rep,status=403)
+        self.get('/customers',self.rep,status=403)
+        self.post('/customers/'+c.rep_customer+'/receipts',{'amount':300},self.rep,status=403)
+        self.get('/business-intelligence',self.owner,status=403);self.get('/procurement',self.owner,status=403)
+        restored=c.request(ep+'/draft',master,data={'expected_version':updated['active']['version'],'expected_draft':None,'config':master_access.defaults()})[0]
+        c.request(ep+'/publish',master,data={'draft_id':restored['draft']['id']})
+        self.assertTrue(self.get('/mobile/field-access',self.rep)['field_allowed'])
+
+    def test_live_browser_reconnect_preserves_unsaved_form_and_access(self):
+        from playwright.sync_api import sync_playwright,expect
+        from test_postgres_http_staging import PASSWORD
+        from madar import master_access
+        c=self.case;master=c.login('master')
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            ctx=browser.new_context();page=ctx.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('rep@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            panel=page.locator('[data-live-summary=true]')
+            panel.get_by_text('آخر قراءة ناجحة:',exact=False).wait_for()
+            expect(page.locator('#madar-connectivity')).to_have_attribute('data-connection','ONLINE',timeout=20000)
+            field=page.locator('input[name=amount]:visible').first
+            field.fill('17.25');field.evaluate("(node)=>node.dataset.unsavedProof='kept'")
+            ctx.set_offline(True)
+            expect(page.locator('#madar-connectivity')).to_have_attribute('data-connection','OFFLINE')
+            order=self.post('/sales-documents/orders',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750}]},self.owner)
+            ctx.set_offline(False)
+            expect(panel.locator('[data-live-order="'+order['id']+'"]')).to_be_visible(timeout=25000)
+            expect(page.locator('[data-unsaved-proof=kept]')).to_have_value('17.25')
+            ep='/master'+self.path+'/access';state=c.request(ep,master)[0]
+            cfg=master_access.defaults();cfg['profiles']['readonly']={'name':'Only customers','base':'rep','read':['customers'],'write':[]};cfg['assignments'][c.rep_id]='readonly'
+            draft=c.request(ep+'/draft',master,data={'expected_version':state['active']['version'],'expected_draft':None,'config':cfg})[0]['draft']
+            c.request(ep+'/publish',master,data={'draft_id':draft['id']})
+            expect(panel).to_have_count(0,timeout=25000)
+            expect(page.locator('[data-unsaved-proof=kept]')).to_have_count(0)
+            browser.close()

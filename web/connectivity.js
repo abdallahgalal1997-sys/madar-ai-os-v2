@@ -8,9 +8,9 @@
   function same(a,b) { return JSON.stringify(canonical(a))===JSON.stringify(canonical(b)); }
   function reconcile(scope, prior, next) {
     if (!next || next.account!==scope.account || next.role!==scope.role || !same(next.access,scope.access)) return {invalid:true};
-    if(next.scope!=='owner_snapshot') return {invalid:false,changed:false,revisions:null,counts:null};
-    if (!next.revisions || !next.counts || typeof next.revisions.all!=='string') throw Error('invalid_live_state');
-    return {invalid:false,changed:!!prior && !same(prior,next.revisions),revisions:next.revisions,counts:next.counts};
+    if(!['owner_snapshot','staff_snapshot'].includes(next.scope)) return {invalid:false,changed:false,revisions:null,counts:null};
+    if (!next.revisions || (next.scope==='owner_snapshot'&&!next.counts) || typeof next.revisions.all!=='string') throw Error('invalid_live_state');
+    return {invalid:false,changed:!!prior && !same(prior,next.revisions),revisions:next.revisions,counts:next.counts||null};
   }
   if (typeof module==='object' && module.exports) { module.exports={reconcile}; return; }
   const indicator=document.getElementById('madar-connectivity');
@@ -26,9 +26,9 @@
     indicator.textContent=[state,device,time,snapshot,detail].filter(Boolean).join(' · ');
   }
   function summary(counts){
-    if(!counts){clearSummary();return;}
+    if(!counts&&!stale){clearSummary();return;}
     const key=JSON.stringify([counts,stale]);if(stripKey===key)return;stripKey=key;
-    const label=document.createElement('span');label.textContent=`قراءة حية · العملاء: ${counts.customers} · بنود الطلبات: ${counts.order_lines} · الأصناف: ${counts.products}`;
+    const label=document.createElement('span');label.textContent=counts?`قراءة حية · العملاء: ${counts.customers} · بنود الطلبات: ${counts.order_lines} · الأصناف: ${counts.products}`:'تغيرت بيانات نطاق عملك.';
     const nodes=[label];
     if(stale){const msg=document.createElement('span');msg.textContent='تغيرت بيانات الشركة. حدّث مساحة العمل بعد إنهاء أي إدخال مفتوح.';nodes.push(msg);
       const btn=document.createElement('button');btn.type='button';btn.className='secondary';btn.textContent='تحديث مساحة العمل';btn.onclick=()=>scope?.refresh();nodes.push(btn);}
@@ -62,7 +62,7 @@
       stale=stale||update.changed;
       summary(update.counts);
       if(update.changed)active.onChange?.();
-      render('ONLINE',update.counts?'قراءة حية للمالك؛ العمليات المحلية غير متتبعة':'تم التحقق من صلاحية الحساب؛ لا تتوفر قراءة أحداث لهذا الدور');
+      render('ONLINE',update.revisions?'تمت قراءة الحالة المصرح بها؛ مزامنة الكتابة غير معتمدة':'تم التحقق من صلاحية الحساب؛ لا تتوفر قراءة أحداث لهذا الدور');
     }catch(e){
       if(stamp!==generation)return;
       clearSummary();failures++;

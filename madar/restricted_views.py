@@ -1,18 +1,21 @@
 """Explicit read-only projections. No legacy workspace data or mixed read endpoints."""
 from urllib.parse import parse_qs
-from madar import core, branding, master_access
+from madar import core, branding, master_access, procurement_storage as st
 
 PAGE_SIZE = 50
 
 
-def workspace(db, company, role, access):
-    identity = branding.settings(db, company)
+def workspace(db, company, role, access, *, postgres=False):
+    if postgres:
+        from madar import postgres_branding
+        identity=postgres_branding.settings(db,company)
+    else: identity = branding.settings(db, company)
     return {'restricted': True, 'role': role,
             'branding': {k:identity[k] for k in ('public_name','accent','logo_url')},
             'access_config': access}
 
 
-def read(db, company, user, role, scope, query, access):
+def read(db, company, user, role, scope, query, access, *, postgres=False):
     if scope not in master_access.READ_VIEWS or access['read'] is None or scope not in access['read']:
         raise core.Problem(403, 'profile_read_denied')
     q = parse_qs(query, keep_blank_values=True)
@@ -50,5 +53,7 @@ def read(db, company, user, role, scope, query, access):
             FROM customers c LEFT JOIN account_entries a ON a.company=c.company AND a.customer=c.id
             WHERE c.company=:company AND (:rep IS NULL OR c.rep=:rep) AND instr(lower(c.name),lower(:search))>0
             GROUP BY c.id,c.name ORDER BY c.name,c.id"""
-    rows=[dict(row) for row in db.execute(sql+' LIMIT :limit OFFSET :offset',params)]
+    if postgres:
+        sql=sql.replace(':rep IS NULL','CAST(:rep AS text) IS NULL').replace('instr(','strpos(').replace('account_entries a','sales_account_entries a')
+    rows=st.rows(db,sql+' LIMIT :limit OFFSET :offset',params,postgres=postgres)
     return {'items':rows[:PAGE_SIZE],'page':page,'has_more':len(rows)>PAGE_SIZE}

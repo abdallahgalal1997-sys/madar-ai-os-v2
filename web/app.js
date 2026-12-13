@@ -455,7 +455,7 @@ async function showStagingAutomationCompanies(){
   workspace.replaceChildren(masterHeading('إدارة أتمتة الشركات','قبول PostgreSQL معزول · باقي إدارة المنصة غير مفعلة هنا'),panel('الشركات',...companies.map(item=>panel(item.name,
     form([label('موقع الزيارة',select('required',[['off','اختياري'],['on','إلزامي · 100 متر']],item.location_required?'on':'off'))],'حفظ سياسة الزيارة',async f=>{await api('/master/companies/'+item.id+'/visit-location',{required:f.required==='on'});status('تم حفظ سياسة الموقع.');}),
     form([label('متابعة الزيارات الفائتة',select('enabled',[['off','متوقفة'],['on','مفعّلة']],item.automatic_followups?'on':'off'))],'حفظ سياسة المتابعة',async f=>{await api('/master/companies/'+item.id+'/automatic-followups',{enabled:f.enabled==='on'});status('تم حفظ سياسة المتابعة.');}),
-    trackingPolicyPanel(item),el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
+    trackingPolicyPanel(item),el('button',{type:'button',className:'secondary',onclick:()=>editAccessConfig(item)},'الوحدات والأدوار'),el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
 }
 async function editEventAutomation(item){
   const ticket=++viewVersion,path='/master/companies/'+item.id+'/event-automation';
@@ -668,7 +668,7 @@ async function editAccessConfig(item){
   }
   const save=form([],'حفظ مسودة الصلاحيات',async()=>{await api(path+'/draft',{expected_version:info.active.version,expected_draft:info.draft?.id??null,config});await editAccessConfig(item);status('تم حفظ المسودة دون تفعيل.');});
   const release=info.draft?form(luxePreview?[label('أؤكد نشر الصلاحيات للشركة',input('confirm_access','checkbox'))]:[],'نشر المسودة المحفوظة',async fields=>{if(luxePreview&&(!fields.confirm_access||JSON.stringify(config)!==initialConfig)){status('احفظ التعديلات الحالية وأكد النشر أولًا.',true);return;}await api(path+'/publish',{draft_id:info.draft.id});await editAccessConfig(item);status('تم نشر إعدادات الوصول.');}):el('p',{},'لا توجد مسودة للنشر.');
-  workspace.replaceChildren(masterBack(()=>masterCompany(item)),masterHeading((luxePreview?'Control Studio | ':'')+'الوحدات والأدوار · '+item.name,'قوالب تقييد الكتابة أو مساحات قراءة مقيدة دون توسيع نطاق الدور الأساسي.'),el('div',{className:'v2-metrics'},v2Metric('الإصدار المنشور',String(info.active.version),'settings')),el('div',{className:'master-editor-grid control-studio-grid'},stage,panel('معاينة الصلاحيات المقترحة',preview)),panel('اعتماد الإعدادات',save,release),panel('سجل النشر',table(['الإصدار','التاريخ'],info.history.map(x=>[String(x.version),x.created]))));render();
+  workspace.replaceChildren(masterBack(()=>user.mode==='postgres_staging'?showStagingAutomationCompanies():masterCompany(item)),masterHeading((luxePreview?'Control Studio | ':'')+'الوحدات والأدوار · '+item.name,'قوالب تقييد الكتابة أو مساحات قراءة مقيدة دون توسيع نطاق الدور الأساسي.'),el('div',{className:'v2-metrics'},v2Metric('الإصدار المنشور',String(info.active.version),'settings')),el('div',{className:'master-editor-grid control-studio-grid'},stage,panel('معاينة الصلاحيات المقترحة',preview)),panel('اعتماد الإعدادات',save,release),panel('سجل النشر',table(['الإصدار','التاريخ'],info.history.map(x=>[String(x.version),x.created]))));render();
 }
 
 async function masterCompany(item){
@@ -6057,7 +6057,7 @@ function postgresStagingCompany(path, data, refresh, version) {
   };
   const orders = table(['رقم الطلب','العميل','الإجمالي','الحالة','الإجراءات'], data.order_documents.map(order => [
     String(order.number), order.customer_name, money.format(order.total/100), labels[order.state] || order.state,
-    el('div',{className:'toolbar'},...order.actions.map(action => {
+    el('div',{className:'toolbar'},...(order.state==='invoiced'?[el('a',{href:path+'/sales-documents/'+order.id+'/print',target:'_blank',rel:'noopener'},'طباعة الفاتورة')]:[]),...order.actions.map(action => {
       if (action === 'deliver') return deliveryForm(order.first_line, refresh, canCollect);
       const [label, message] = actions[action];
       return form([], label, () => refresh('/orders/'+order.first_line+'/'+action, {}, message, true));
@@ -6117,10 +6117,25 @@ function postgresStagingCompany(path, data, refresh, version) {
     ['الزيارات',openPanel(fieldPanel.section)],['المتابعات',openPanel(followPanel)],
     ['الطلبات',openPanel(orderPanel)],['العهدة',openPanel(cashPanel)],['التقارير',openPanel(insights)]
   ],refresh,canCollect,null,null,{customers:data.customers,canDeliver:canSales,openSales:openPanel(insights),openCollections:openPanel(collectionPanel||cashPanel),openHandover:openPanel(cashPanel)}):null;
+  const livePanelBody=el('div',{},el('p',{},'جارٍ قراءة بيانات نطاق العمل…'));
+  const livePanel=panel('التحديثات التشغيلية',el('p',{className:'stock-hint'},'قراءة تلقائية للطلبات والمخزون والتنبيهات المصرح بها. لا تستبدل النماذج المفتوحة.'),livePanelBody);
+  livePanel.dataset.liveSummary='true';let liveTicket=0;
+  async function updateLivePanel(){
+    const ticket=++liveTicket;
+    try{
+      const state=await api(path+'/live-summary');
+      if(ticket!==liveTicket||version!==viewVersion||!livePanelBody.isConnected)return;
+      const liveOrders=table(['الطلب','العميل','المبلغ','الحالة'],state.orders.map(o=>[String(o.number),o.customer_name,money.format(o.total/100),labels[o.state]||o.state]));
+      liveOrders.querySelectorAll('tbody tr').forEach((row,i)=>{if(state.orders[i])row.dataset.liveOrder=state.orders[i].id;});
+      livePanelBody.replaceChildren(el('small',{},'آخر قراءة ناجحة: '+new Date().toLocaleTimeString('ar-EG')),
+        stockMetric('إشعارات غير مقروءة',state.notifications_unread),panel('أحدث الطلبات',liveOrders),
+        panel(data.role==='rep'?'عهدتي من الأصناف':'المخزون الرئيسي',table(['الصنف','الكمية','المحجوز'],state.inventory.map(r=>[r.name,String(r.stock),String(r.reserved)]))));
+    }catch(e){if(ticket===liveTicket&&livePanelBody.isConnected)livePanelBody.replaceChildren(el('p',{className:'error'},'تعذر تحديث القراءة: '+errorMessage(e)));}
+  }
   workspace.replaceChildren(
     el('h1',{},data.branding.public_name),
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
-    ...(dayPanel?[dayPanel]:[]),...(salesPanel?[salesPanel]:[]),orderPanel,
+    livePanel,...(dayPanel?[dayPanel]:[]),...(salesPanel?[salesPanel]:[]),orderPanel,
     postgresStagingTransfers(path,data,locations,refresh),
     ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
     ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path)] : []),
@@ -6156,6 +6171,8 @@ function postgresStagingCompany(path, data, refresh, version) {
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
   );
   if(wallets)wallets[1]();
+  updateLivePanel();
+  return ()=>{updateLivePanel();inbox.poll();};
 }
 
 async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
@@ -6186,7 +6203,8 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
     if (pendingKey) sessionStorage.removeItem(pendingKey);
   };
   if (postgresStaging) {
-    postgresStagingCompany(path,data,refresh,version);
+    const update=postgresStagingCompany(path,data,refresh,version);
+    liveScope(update);
     return;
   }
   const blocks = [];

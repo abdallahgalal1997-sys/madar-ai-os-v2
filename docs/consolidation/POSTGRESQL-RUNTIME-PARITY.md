@@ -142,3 +142,7 @@ GET /today (representative), /delivery-overview, /delivery-performance and /deli
 
 ### Tracking lifecycle
 Existing /location/devices, /location/devices/{id}/revoke, /location/sessions and /location/sessions/{id}/{stop|events}, /customers/{id}/tracking-sites and tracking-evidence, owner session listings/route and scoped analysis are implemented in PostgreSQL isolated staging; master /location-policy. Staff writer company binding plus tracking actor restrictions; no direct front-end DB access. Synthetic native HTTP and Chromium verify lifecycle, scoped route and recovered offline GPS events, not Android hardware/native FCM or live cross-platform acceptance. No production activation.
+
+### Scoped connectivity, access and invoice print
+
+GET /connectivity, /mobile/status, /mobile/field-access, /live-state and /live-summary use authenticated staging PostgreSQL and scoped projections. Owner-only /outbox-revisions; restricted profiles receive access-only state and allowlisted restricted views. Master-only /access draft/publish uses shared validation and serialized PostgreSQL transactions. Unified /sales-documents/{id}/print verifies posted ledger and tenant/representative scope. Controlled browser polling refreshes scoped summaries; it is not full event replay, Android synchronization, or production acceptance. Evidence must match the source revision; M280 remains blocked.

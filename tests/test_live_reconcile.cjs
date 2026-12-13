@@ -14,3 +14,9 @@ test('access only and reordered keys are safe',()=>{
  const out=reconcile(scope,response.revisions,{...response,access:{modules:{procurement:true,analytics:true},version:1},scope:'access_only'});
  assert.equal(out.invalid,false);assert.equal(out.counts,null);assert.equal(out.revisions,null);
 });
+test('staff revisions reconcile without exposing company counts',()=>{
+ const rep={...scope,role:'rep'},first={...rep,scope:'staff_snapshot',revisions:{all:'x',orders:'a'}};
+ assert.equal(reconcile(rep,null,first).counts,null);
+ assert.equal(reconcile(rep,first.revisions,{...first,revisions:{all:'y',orders:'b'}}).changed,true);
+ assert.equal(reconcile(rep,first.revisions,{...first,access:{...rep.access,version:2}}).invalid,true);
+});
