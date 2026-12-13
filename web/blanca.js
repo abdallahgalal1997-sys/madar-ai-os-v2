@@ -38,7 +38,8 @@
  function renderFinance(data){
    const root=el('section',undefined,'panel');root.id='affiliate-finance';root.append(el('h2','العمولات المالية · اختبار'),el('p','قيود محاسبية وتسجيل صرف خزينة يدوي؛ لا يوجد تحويل أموال خارجي. المراجعة شرط قبل الصرف.'));
    const policy=el('form'),enabled=field(policy,'تفعيل المحاسبة التجريبية','enabled',data.policy.enabled,'checkbox'),days=field(policy,'فترة المراجعة بالأيام','days',data.policy.review_days,'number');days.min='0';days.max='365';days.required=true;
-   submit(policy,'حفظ سياسة العمولة',()=>({path:'/management/finance/policy',data:{enabled:enabled.checked,review_days:Number(days.value),expected_revision:data.policy.revision}}));root.append(policy);
+   const auto=Object.hasOwn(data.policy,'automatic_reconciliation')?field(policy,'التسوية التلقائية التجريبية (تتطلب عامل تشغيل)','auto',data.policy.automatic_reconciliation,'checkbox'):null;
+   submit(policy,'حفظ سياسة العمولة',()=>({path:'/management/finance/policy',data:{enabled:enabled.checked,review_days:Number(days.value),expected_revision:data.policy.revision,...(auto?{automatic_reconciliation:enabled.checked&&auto.checked}:{})}}));root.append(policy);
    for(const partner of data.partners){
      const item=el('section',undefined,'panel');item.append(el('h3',partner.name),el('p','مثبت '+money(partner.booked)+' · مصروف '+money(partner.paid)+' · مستحق '+money(partner.payable)+' · مسترد من الشريك '+money(partner.recoverable)),el('p',partner.refund_hold?'معلق لحين تخصيص رد العميل':partner.reconciliation_required?'تحتاج العمولة إلى مراجعة ومطابقة':'الحالة المحاسبية مطابقة'));
      const f=el('form'),confirmation=field(f,'أؤكد مراجعة العمولة','confirm',false,'checkbox');confirmation.required=true;

@@ -6,7 +6,11 @@ from madar import core, postgres_storage as pg, postgres_write, postgres_affilia
 
 
 def policy(db,company):
-    return pg.one(db,'SELECT enabled,review_days,revision FROM affiliate_finance_policies WHERE company=%s',company) or {'enabled':False,'review_days':0,'revision':0}
+    auto=pg.affiliate_automation_available(db)
+    fields='enabled,review_days,revision'+(',automatic_reconciliation' if auto else '')
+    defaults={'enabled':False,'review_days':0,'revision':0}
+    if auto:defaults['automatic_reconciliation']=False
+    return pg.one(db,'SELECT '+fields+' FROM affiliate_finance_policies WHERE company=%s',company) or defaults
 
 
 def _require(db,company):
@@ -25,17 +29,25 @@ def _run(writer,company,actor,key,route,data,op):
 
 
 def configure(dsn,schema,company,actor,key,data,*,writer=None):
-    if (not isinstance(data,dict) or set(data)!={'enabled','review_days','expected_revision'} or type(data['enabled']) is not bool
-        or type(data['review_days']) is not int or not 0<=data['review_days']<=365 or type(data['expected_revision']) is not int):
+    if (not isinstance(data,dict) or set(data) not in ({'enabled','review_days','expected_revision'},{'enabled','review_days','expected_revision','automatic_reconciliation'}) or type(data['enabled']) is not bool
+        or type(data['review_days']) is not int or not 0<=data['review_days']<=365 or type(data['expected_revision']) is not int or ('automatic_reconciliation' in data and (type(data['automatic_reconciliation']) is not bool or (data['automatic_reconciliation'] and not data['enabled'])))):
         raise core.Problem(400,'invalid_affiliate_finance_policy')
     def op(db):
         if not pg.affiliate_finance_available(db):raise core.Problem(503,'affiliate_finance_unavailable')
         prior=policy(db,company)
         if prior['revision']!=data['expected_revision']:raise core.Problem(409,'affiliate_finance_policy_changed')
-        db.execute('''INSERT INTO affiliate_finance_policies(company,enabled,review_days,revision,actor)
-          VALUES (%s,%s,%s,%s,%s) ON CONFLICT(company) DO UPDATE SET enabled=EXCLUDED.enabled,
-          review_days=EXCLUDED.review_days,revision=EXCLUDED.revision,actor=EXCLUDED.actor''',
-          (company,data['enabled'],data['review_days'],prior['revision']+1,actor))
+        if pg.affiliate_automation_available(db):
+            db.execute("""INSERT INTO affiliate_finance_policies(company,enabled,review_days,revision,actor,automatic_reconciliation)
+              VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT(company) DO UPDATE SET enabled=EXCLUDED.enabled,
+              review_days=EXCLUDED.review_days,revision=EXCLUDED.revision,actor=EXCLUDED.actor,
+              automatic_reconciliation=EXCLUDED.automatic_reconciliation""",
+              (company,data['enabled'],data['review_days'],prior['revision']+1,actor,data.get('automatic_reconciliation',False)))
+        else:
+            if 'automatic_reconciliation' in data:raise core.Problem(409,'affiliate_automation_unavailable')
+            db.execute("""INSERT INTO affiliate_finance_policies(company,enabled,review_days,revision,actor)
+              VALUES (%s,%s,%s,%s,%s) ON CONFLICT(company) DO UPDATE SET enabled=EXCLUDED.enabled,
+              review_days=EXCLUDED.review_days,revision=EXCLUDED.revision,actor=EXCLUDED.actor""",
+              (company,data['enabled'],data['review_days'],prior['revision']+1,actor))
         core.audit(db,company,actor,'affiliate.finance.policy',company,backend=pg)
         return policy(db,company)
     return _run(writer,company,actor,key,'/affiliate/finance/policy',data,op)
@@ -79,35 +91,72 @@ def position(db,company,partner):
             'documents':documents}
 
 
-def _entry(db,company,actor,partner,kind,amount,debit,credit,document=None,request=None):
+def _entry(db,company,actor,partner,kind,amount,debit,credit,document=None,request=None,*,automatic=False):
     if not amount:return
     ident=core.identifier()
     db.execute('''INSERT INTO affiliate_financial_entries(company,id,partner,document,request,kind,amount,debit,credit,actor)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',(company,ident,partner,document,request,kind,amount,debit,credit,actor))
     from madar.postgres_transactions import _sale_sequence
     postgres_write._post_journal(db,company,kind,ident,debit,credit,amount,sequence=_sale_sequence(db,company,"journal",True))
-    core.audit(db,company,actor,kind,ident,{'partner':partner,'document':document,'request':request},backend=pg)
+    core.audit(db,company,actor,kind,ident,{'partner':partner,'document':document,'request':request,'automatic':automatic},backend=pg)
 
 
 def reconcile(dsn,schema,company,actor,partner,key,data,*,writer=None):
     if data!={'confirm':True} or data.get('confirm') is not True:raise core.Problem(400,'affiliate_confirmation_required')
     def op(db):
-        _require(db,company);pos=position(db,company,partner)
-        if pos['refund_hold']:raise core.Problem(409,'affiliate_refund_allocation_required')
-        net=pos['booked']-pos['paid']
-        for row in pos['documents']:
-            delta=row['target']-row['booked'];d=row['document']
-            if delta>0:
-                offset=min(delta,max(-net,0))
-                _entry(db,company,actor,partner,'affiliate_accrual',offset,'AFFILIATE_EXPENSE','AFFILIATE_RECOVERABLE',d)
-                _entry(db,company,actor,partner,'affiliate_accrual',delta-offset,'AFFILIATE_EXPENSE','AFFILIATE_PAYABLE',d)
-            elif delta<0:
-                reverse=min(-delta,max(net,0))
-                _entry(db,company,actor,partner,'affiliate_reversal',reverse,'AFFILIATE_PAYABLE','AFFILIATE_EXPENSE',d)
-                _entry(db,company,actor,partner,'affiliate_reversal',-delta-reverse,'AFFILIATE_RECOVERABLE','AFFILIATE_EXPENSE',d)
-            net+=delta
-        return position(db,company,partner)
+        return _reconcile(db,company,actor,partner)
     return _run(writer,company,actor,key,f'/affiliate/finance/{partner}/reconcile',data,op)
+
+
+
+def _reconcile(db,company,actor,partner,*,automatic=False):
+    _require(db,company);pos=position(db,company,partner)
+    if pos['refund_hold']:raise core.Problem(409,'affiliate_refund_allocation_required')
+    net=pos['booked']-pos['paid']
+    for row in pos['documents']:
+        delta=row['target']-row['booked'];d=row['document']
+        if delta>0:
+            offset=min(delta,max(-net,0))
+            _entry(db,company,actor,partner,'affiliate_accrual',offset,'AFFILIATE_EXPENSE','AFFILIATE_RECOVERABLE',d,automatic=automatic)
+            _entry(db,company,actor,partner,'affiliate_accrual',delta-offset,'AFFILIATE_EXPENSE','AFFILIATE_PAYABLE',d,automatic=automatic)
+        elif delta<0:
+            reverse=min(-delta,max(net,0))
+            _entry(db,company,actor,partner,'affiliate_reversal',reverse,'AFFILIATE_PAYABLE','AFFILIATE_EXPENSE',d,automatic=automatic)
+            _entry(db,company,actor,partner,'affiliate_reversal',-delta-reverse,'AFFILIATE_RECOVERABLE','AFFILIATE_EXPENSE',d,automatic=automatic)
+        net+=delta
+    return position(db,company,partner)
+
+
+def collect_due(writer,company):
+    """One bounded staged pass using the owner delegation and current policy.
+    No payout is ever initiated by the automation.
+    """
+    from madar.postgres_online_commerce import _owner
+    with writer.locked_company(company) as db:
+        if not pg.affiliate_automation_available(db):return 0
+        cfg=policy(db,company)
+        if not cfg['enabled'] or not cfg['automatic_reconciliation']:return 0
+        actor=pg.one(db,'SELECT actor FROM affiliate_finance_policies WHERE company=%s',company)['actor']
+        _owner(db,company,actor)  # re-evaluate active owner permission each pass
+        db.execute("SELECT pg_catalog.set_config('madar.affiliate_actor',%s,true)",(actor,))
+        count=0
+        for row in pg.rows(db,'SELECT partner FROM affiliate_partners WHERE company=%s ORDER BY partner',company):
+            partner=row['partner'];pos=position(db,company,partner)
+            if pos['refund_hold'] or not pos['reconciliation_required']:continue
+            _reconcile(db,company,actor,partner,automatic=True)
+            count+=1
+            if count>=20:break
+        return count
+
+
+def run_automatic(writer,company,stop):
+    import logging
+    while not stop.is_set():
+        try:
+            collect_due(writer,company)
+        except (core.Problem,pg.DatabaseError,RuntimeError):
+            logging.warning('Isolated affiliate reconciliation blocked; will retry.')
+        stop.wait(5)
 
 
 def transition(dsn,schema,company,actor,request,key,data,action,*,writer=None):

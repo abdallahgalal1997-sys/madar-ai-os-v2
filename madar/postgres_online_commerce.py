@@ -19,7 +19,7 @@ def _scope(dsn,schema):
         if not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}',schema):
             raise RuntimeError('Invalid C14 test schema.')
         with closing(pg.connect(dsn,schema)) as db,pg.read(db):
-            if [r['version'] for r in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39))):
+            if [r['version'] for r in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40))):
                 raise RuntimeError('C14 commerce schema not ready.')
 
 

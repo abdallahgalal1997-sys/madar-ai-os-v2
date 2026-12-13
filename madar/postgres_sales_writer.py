@@ -951,6 +951,8 @@ def _extend(db, schema, login, oid):
         sql.SQL(FINANCE_CHECKS['posting_period_locks']).format(schema=namespace)))
     if affiliate_finance:
         _affiliate_bind(db,schema,login,oid,scope)
+        if pg.affiliate_automation_available(db):
+            db.execute(sql.SQL("GRANT SELECT(automatic_reconciliation),INSERT(automatic_reconciliation),UPDATE(automatic_reconciliation) ON {} TO {}").format(sql.Identifier(schema,"affiliate_finance_policies"),login))
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(
             sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(
@@ -991,6 +993,8 @@ class SalesWriter:
                 for relation,columns in contract.items():
                     if not pg.one(db,"SELECT bool_and(has_column_privilege(%s,c,%s)) AS ok FROM unnest(%s::text[]) c",relation,permission,list(columns))['ok']:
                         raise PermissionError('Migration 038 requires fresh finance writer binding.')
+        if pg.affiliate_automation_available(db) and not pg.one(db,"SELECT has_column_privilege('affiliate_finance_policies','automatic_reconciliation','SELECT') AND has_column_privilege('affiliate_finance_policies','automatic_reconciliation','INSERT') AND has_column_privilege('affiliate_finance_policies','automatic_reconciliation','UPDATE') AS ok")['ok']:
+            raise PermissionError('Migration 039 requires a fresh finance writer binding.')
         if postgres_tenant.eligible_role(db,self.schema,db.info.user) is None:
             raise PermissionError('Sales writer requires an eligible login.')
         if not pg.one(db, """

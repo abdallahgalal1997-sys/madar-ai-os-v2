@@ -1085,22 +1085,27 @@ def configured_origin(value, bind):
 class MadarServer(ThreadingHTTPServer):
     def serve_forever(self, poll_interval=0.5):
         stop = Event()
+        workers=[]
         if self.postgres_runtime is not None:
-            if os.environ.get('MADAR_STAGING_DISPATCH_OVERDUE') != '1':
-                return super().serve_forever(poll_interval)
-            from madar import postgres_dispatch_overdue
-            runtime = self.postgres_runtime
-            worker = Thread(target=postgres_dispatch_overdue.run,args=(runtime.dsn,runtime.schema,stop),
-                            name='madar-pg-staging-dispatch-overdue',daemon=True)
+            runtime=self.postgres_runtime
+            if os.environ.get('MADAR_STAGING_DISPATCH_OVERDUE')=='1':
+                from madar import postgres_dispatch_overdue
+                workers.append(Thread(target=postgres_dispatch_overdue.run,args=(runtime.dsn,runtime.schema,stop),
+                                      name='madar-pg-staging-dispatch-overdue',daemon=True))
+            gateway=self.blanca_pilot
+            if (gateway is not None and gateway.finance_enabled and
+                    os.environ.get('MADAR_STAGING_AFFILIATE_AUTO')=='1'):
+                from madar import postgres_affiliate_finance
+                workers.append(Thread(target=postgres_affiliate_finance.run_automatic,
+                    args=(gateway.finance_writer,gateway.company,stop),name='madar-pg-staging-affiliate',daemon=True))
         else:
-            worker = Thread(target=dispatch_overdue.run, args=(self.database, stop),
-                            name='madar-dispatch-overdue', daemon=True)
-        worker.start()
+            workers.append(Thread(target=dispatch_overdue.run,args=(self.database,stop),name='madar-dispatch-overdue',daemon=True))
+        for worker in workers:worker.start()
         try:
             super().serve_forever(poll_interval)
         finally:
             stop.set()
-            worker.join()
+            for worker in workers:worker.join()
 
 
 def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgres_read_config=None,
