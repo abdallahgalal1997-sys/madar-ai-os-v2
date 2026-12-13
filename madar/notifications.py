@@ -1,4 +1,4 @@
-from madar import core, reports
+from madar import core, reports, procurement_storage as st
 
 CATEGORIES = ('sales','finance','field','inventory')
 PRIORITIES = ('high','normal')
@@ -82,6 +82,13 @@ WITH events AS (
       JOIN customers c ON c.company=f.company AND c.id=f.customer
      WHERE a.company=:company AND a.action='followup.created' AND f.completed_at IS NULL
        AND c.rep IS NOT NULL
+    UNION ALL
+    SELECT a.id,a.created,'followup.assigned',c.name,c.rep,'field',NULL,NULL,1
+      FROM audit a JOIN customer_followups f ON f.company=a.company AND f.id=a.subject
+      JOIN customers c ON c.company=f.company AND c.id=f.customer
+     WHERE a.company=:company AND a.action='followup.created' AND f.completed_at IS NULL
+       AND f.source='manual' AND c.rep IS NOT NULL AND a.actor<>c.rep
+       AND NOT EXISTS (SELECT 1 FROM automation_runs r WHERE r.company=f.company AND r.followup=f.id AND r.result='created')
 ), visible AS (
     SELECT e.id,e.created,e.kind,e.detail,e.transfer,e.incident,e.active,m.read_at,
            a.subject, f.customer AS customer_id,p.week AS plan_week,
@@ -93,7 +100,7 @@ WITH events AS (
              'sale_return.approved','stock_dispatch.overdue','stock_dispatch.incident_reported','stock_dispatch.sent')
              THEN 'high' ELSE 'normal' END AS priority
       FROM events e JOIN audit a ON a.company=:company AND a.id=e.id
-      LEFT JOIN customer_followups f ON e.kind='automation.followup' AND f.company=:company AND f.id=a.subject
+      LEFT JOIN customer_followups f ON e.kind IN ('automation.followup','followup.assigned') AND f.company=:company AND f.id=a.subject
       LEFT JOIN weekly_plans p ON e.kind LIKE 'plan.%' AND p.company=:company AND p.id=a.subject
       LEFT JOIN notification_reads m ON m.company=:company AND m.user_id=:user AND m.event_id=e.id
      WHERE (:role IN ('accountant','owner') AND e.audience='office')
@@ -103,9 +110,17 @@ WITH events AS (
 """
 
 
+def inbox_sql(postgres):
+    if not postgres:
+        return INBOX
+    # PostgreSQL requires explicit boolean branches and escaping SQL wildcard literals
+    # in a parameterized psycopg statement.
+    return INBOX.replace('1 AS active','TRUE AS active').replace(',NULL,NULL,1',',NULL,NULL,TRUE').replace(',t.id,NULL,1',',t.id,NULL,TRUE').replace(',t.id,i.id,1',',t.id,i.id,TRUE').replace('stock_dispatch_progress','sales_dispatch_progress').replace('%','%%')
+
+
 ITEM_FIELDS = 'id,created,kind,detail,transfer,incident,read_at,subject,customer_id,plan_week,category,priority,active'
 
-def workspace(db, company, user, role, query):
+def workspace(db, company, user, role, query, *, postgres=False):
     try:
         fields = reports.query_fields(query, ('page','status','category','priority'))
         page = int(fields.get('page', '1'))
@@ -118,33 +133,41 @@ def workspace(db, company, user, role, query):
         raise core.Problem(400, 'invalid_inbox_filter') from None
     params = dict(company=company,user=user['id'],role=role,unread_only=status=='unread',
                   size=PAGE_SIZE,offset=(page-1)*PAGE_SIZE,category_filter=category,priority_filter=priority)
-    counts = db.execute(INBOX + 'SELECT COUNT(*) AS total,COUNT(CASE WHEN read_at IS NULL THEN 1 END) AS unread,COUNT(CASE WHEN read_at IS NULL AND priority=\'high\' THEN 1 END) AS high_unread FROM visible WHERE active',
-                        params).fetchone()
+    inbox=inbox_sql(postgres)
+    counts = st.one(db,inbox + "SELECT COUNT(*) AS total,COUNT(CASE WHEN read_at IS NULL THEN 1 END) AS unread,COUNT(CASE WHEN read_at IS NULL AND priority='high' THEN 1 END) AS high_unread FROM visible WHERE active",params,postgres=postgres)
     condition = "active AND (NOT :unread_only OR read_at IS NULL) AND (:category_filter='all' OR category=:category_filter) AND (:priority_filter='all' OR priority=:priority_filter)"
-    count = db.execute(INBOX + 'SELECT COUNT(*) FROM visible WHERE '+condition,params).fetchone()[0]
-    items = [dict(row) for row in db.execute(INBOX + 'SELECT '+ITEM_FIELDS+' FROM visible WHERE '+condition+" ORDER BY id DESC LIMIT :size OFFSET :offset",params)]
+    count = st.scalar(db,inbox + 'SELECT COUNT(*) FROM visible WHERE '+condition,params,postgres=postgres)
+    items = st.rows(db,inbox + 'SELECT '+ITEM_FIELDS+' FROM visible WHERE '+condition+" ORDER BY id DESC LIMIT :size OFFSET :offset",params,postgres=postgres)
     return {'items': items,'unread': counts['unread'],'high_unread':counts['high_unread'],'total':counts['total'],
             'count':count,'page':page,'page_size':PAGE_SIZE}
 
 
-def unread_count(db, company, user, role):
+def unread_count(db, company, user, role, *, postgres=False):
     """Same authorized, active inbox as workspace, without fetching message payloads."""
-    return db.execute(INBOX + 'SELECT COUNT(*) FROM visible WHERE active AND read_at IS NULL',
-                      dict(company=company,user=user['id'],role=role)).fetchone()[0]
+    return st.scalar(db,inbox_sql(postgres) + 'SELECT COUNT(*) FROM visible WHERE active AND read_at IS NULL',
+                      dict(company=company,user=user['id'],role=role),postgres=postgres)
 
 
-def event(db, company, user, role, event_id):
-    row = db.execute(INBOX + 'SELECT '+ITEM_FIELDS+' FROM visible WHERE id=:item',
-                     dict(company=company,user=user['id'],role=role,item=event_id)).fetchone()
+def event(db, company, user, role, event_id, *, postgres=False):
+    row = st.one(db,inbox_sql(postgres) + 'SELECT '+ITEM_FIELDS+' FROM visible WHERE id=:item',
+                     dict(company=company,user=user['id'],role=role,item=event_id),postgres=postgres)
     if row is None:
         raise core.Problem(404, 'notification_not_found')
     return dict(row)
 
 
-def mark(db, company, user, role, event_id=None):
+def mark(db, company, user, role, event_id=None, *, postgres=False):
     params = dict(company=company,user=user['id'],role=role,item=event_id)
-    if event_id is not None and not db.execute(INBOX + 'SELECT id FROM visible WHERE id=:item',params).fetchone():
+    if event_id is not None and not st.one(db,inbox_sql(postgres) + 'SELECT id FROM visible WHERE id=:item',params,postgres=postgres):
         raise core.Problem(404,'notification_not_found')
+    if postgres:
+        st.execute(db,inbox_sql(True) + """
+            INSERT INTO notification_reads(company,user_id,event_id,read_at)
+            SELECT :company,:user,id,CAST(date_trunc('second',clock_timestamp() AT TIME ZONE 'UTC') AS text)
+              FROM visible WHERE read_at IS NULL AND ((CAST(:item AS bigint) IS NULL AND active) OR id=:item)
+            ON CONFLICT DO NOTHING
+        """,params,postgres=True)
+        return {'ok':True}
     db.execute(INBOX + """
         INSERT OR IGNORE INTO notification_reads(company,user_id,event_id)
         SELECT :company,:user,id FROM visible WHERE read_at IS NULL AND ((:item IS NULL AND active) OR id=:item)

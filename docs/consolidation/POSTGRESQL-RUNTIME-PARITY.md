@@ -133,3 +133,6 @@ The owner continuation passed actual native PostgreSQL after correcting recursiv
 
 ### Staff field operations
 Shared fieldwork, visit location, followups and growth services now use the isolated PostgreSQL staff writer with explicit company binding, field-action authorization and scoped plan deletion. Endpoints: /fieldwork, /weekly-plan-items, /weekly-plans/{id}/{action}, /visits, /field-targets, /followups, /missed-visit-followups/{id}/complete and /field-prospects. Native HTTP cases in test_postgres_field_runtime verify plan lifecycle, manual followup lifecycle, location and prospect conversion/first sale. Missed visit PostgreSQL acceptance, policy administration, tracking sessions, inbox and actual phone delivery are not certified. M280 remains blocked.
+
+### Field inbox and missed visits
+The same shared inbox query and user-specific markers run on isolated PostgreSQL. GET /notifications and /notifications/{event}, POST /notifications/{event|all}/read; filters, audience restriction, user-specific read state, and assignment events are verified via native staff HTTP. Chromium confirms the plan approval inbox in the actual staging UI. Missed visit completion now has native test evidence, including one-time completion. The inbox does not imply push delivery, and production and cross-platform acceptance remain blocked.

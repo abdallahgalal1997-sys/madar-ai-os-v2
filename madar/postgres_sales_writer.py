@@ -13,6 +13,9 @@ from madar.postgres_account_reader import load_company_dsns
 
 
 READ = {
+    'notification_reads': ('company','user_id','event_id','read_at'),
+    'automation_runs': ('company','followup','result'),
+    'stock_dispatch_overdue_alerts': ('company','event_id','transfer','schedule_revision'),
     'weekly_plans': ('company','id','rep','week','status','review_note'),
     'plan_items': ('company','id','plan','customer','visit_date'),
     'visits': ('company','id','rep','customer','plan_item','notes','visit_date','created','source_sequence'),
@@ -89,6 +92,7 @@ READ = {
     'affiliate_attributions': ('company','document','partner'),
 }
 INSERT = {
+    'notification_reads': ('company','user_id','event_id','read_at'),
     'weekly_plans': ('company','id','rep','week','status','review_note'),
     'plan_items': ('company','id','plan','customer','visit_date'),
     'visits': ('company','id','rep','customer','plan_item','notes','visit_date','created','source_sequence'),
@@ -183,7 +187,7 @@ UPDATE = {
     'sales_documents': ('receipt_id',),
 }
 ADDED_SCOPE = ('commercial_customers','commercial_policies','commercial_products',
-               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts','weekly_plans','plan_items','visits','customer_followups','customer_visit_sites','visit_location_checks','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies')
+               'sales_documents','sales_document_lines','online_orders','affiliate_attributions','financial_wallets','financial_allocations','workspace_releases','customer_contacts','weekly_plans','plan_items','visits','customer_followups','customer_visit_sites','visit_location_checks','field_target_defaults','field_target_overrides','field_prospects','customer_tracking_sites','location_policies','automation_runs')
 
 FUNCTIONS = """
     CREATE OR REPLACE FUNCTION {schema}.lock_staff_sale(company_id text)
@@ -738,6 +742,10 @@ def _extend(db, schema, login, oid):
     for relation in ADDED_SCOPE:
         db.execute(sql.SQL('CREATE POLICY {} ON {} TO {} USING ({}) WITH CHECK ({})').format(
             policy,sql.Identifier(schema,relation),login,scope,scope))
+    db.execute(sql.SQL("""
+        CREATE POLICY {} ON {} FOR INSERT TO {}
+        WITH CHECK (({}) AND user_id=pg_catalog.current_setting('madar.notification_user',true))
+    """).format(sql.Identifier('staff_notice_mark_'+str(oid)),sql.Identifier(schema,'notification_reads'),login,scope))
     # Migration 026 already provides scoped SELECT for quotations. Preserve that policy and
     # restrict mutations to issued lines and conversion to their matching order line.
     quote = sql.Identifier(schema,'quotations')

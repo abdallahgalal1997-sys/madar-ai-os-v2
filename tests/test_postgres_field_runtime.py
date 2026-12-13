@@ -79,3 +79,80 @@ class FieldRuntimeTests(unittest.TestCase):
         self.post('/orders/'+order['lines'][0]['id']+'/deliver',{'recipient':'Test recipient','delivery_note':'Verified'})
         row=next(p for p in self.get('/field-prospects',self.rep)['prospects'] if p['id']==lead)
         self.assertEqual('acquired',row['stage'])
+
+    def test_notification_assignment_plan_and_read_scope(self):
+        c=self.case; date=self.today.isoformat()
+        task=self.post('/followups',{'customer':c.rep_customer,'date':date,'reason':'general','note':'Assigned'},self.owner)
+        item=self.post('/weekly-plan-items',{'customer':c.rep_customer,'date':date},self.rep)
+        self.post('/weekly-plans/'+item['plan']+'/submit',{},self.rep)
+        inbox=self.get('/notifications?category=field',self.accountant)
+        notice=next(n for n in inbox['items'] if n['kind']=='plan.submit')
+        self.assertEqual(item['plan'],notice['subject'])
+        self.get('/notifications/'+str(notice['id']),self.rep,status=404)
+        self.post('/notifications/'+str(notice['id'])+'/read',{},self.rep,status=404)
+        self.post('/notifications/'+str(notice['id'])+'/read',{},self.accountant)
+        self.assertTrue(self.get('/notifications/'+str(notice['id']),self.accountant)['read_at'])
+        self.assertIsNone(self.get('/notifications/'+str(notice['id']),self.owner)['read_at'])
+        self.post('/weekly-plans/'+item['plan']+'/approve',{},self.accountant)
+        notices=self.get('/notifications?status=unread&category=field',self.rep)['items']
+        self.assertIn('plan.approve',[n['kind'] for n in notices])
+        assign=next(n for n in notices if n['kind']=='followup.assigned')
+        self.assertEqual(task['id'],assign['subject'])
+        self.assertEqual(c.rep_customer,assign['customer_id'])
+        self.post('/notifications/all/read',{},self.rep)
+        self.assertEqual(0,self.get('/notifications?status=unread',self.rep)['count'])
+        self.post('/notifications/all/read',{},self.rep)
+        other=c.login('direct')
+        c.request(c.company_a+'/notifications/'+str(assign['id']),other,status=404)
+
+    def test_browser_field(self):
+        from playwright.sync_api import sync_playwright
+        from test_postgres_http_staging import PASSWORD
+        c=self.case
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            def login(name):
+                ctx=browser.new_context(geolocation={'latitude':30.0,'longitude':31.0,'accuracy':12},permissions=['geolocation'])
+                page=ctx.new_page()
+                page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+                page.locator('input[name=email]').fill(name+'@example.test')
+                page.locator('input[name=password]').fill(PASSWORD)
+                page.get_by_role('button',name='دخول',exact=True).click()
+                return page
+            rep=login('rep')
+            box=rep.locator('details').filter(has=rep.get_by_text('إضافة زيارة للخطة',exact=True)).last
+            box.locator('summary').click()
+            box.locator('select[name=customer]').select_option(c.rep_customer)
+            with rep.expect_response(lambda r:r.url.endswith('/weekly-plan-items') and r.request.method=='POST') as response:
+                box.get_by_role('button',name='إضافة للخطة',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            with rep.expect_response(lambda r:r.url.endswith('/submit') and r.request.method=='POST') as response:
+                rep.get_by_role('button',name='إرسال الخطة للاعتماد',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            owner=login('approval')
+            with owner.expect_response(lambda r:r.url.endswith('/approve') and '/weekly-plans/' in r.url and r.request.method=='POST') as response:
+                owner.get_by_role('button',name='اعتماد الخطة',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            rep.reload()
+            rep.get_by_text('تم اعتماد خطة الزيارات',exact=True).wait_for()
+            box=rep.locator('details').filter(has=rep.get_by_text('تسجيل الزيارة المخططة',exact=True)).last
+            box.locator('summary').click()
+            box.locator('input[name=notes]').fill('Synthetic browser visit')
+            with rep.expect_response(lambda r:r.url.endswith('/visits') and r.request.method=='POST') as response:
+                box.get_by_role('button',name='تأكيد الزيارة',exact=True).click()
+            self.assertTrue(response.value.ok,response.value.text())
+            self.assertEqual(1,self.get('/fieldwork?week='+self.today.isoformat(),self.rep)['plans'][0]['completed'])
+            browser.close()
+
+    def test_missed_visit_completion_and_scope(self):
+        c=self.case; day=self.today-timedelta(days=8)
+        plan,item=str(uuid4()),str(uuid4())
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute("INSERT INTO weekly_plans(company,id,rep,week,status) VALUES (%s,%s,%s,%s,'approved')",(self.company,plan,c.rep_id,fieldwork.week_start(day)))
+            db.execute("INSERT INTO plan_items(company,id,plan,customer,visit_date) VALUES (%s,%s,%s,%s,%s)",(self.company,item,plan,c.rep_customer,day))
+        missed=next(x for x in self.get('/followups?status=open',self.rep)['items'] if x['id']==item)
+        self.assertEqual('missed_visit',missed['source'])
+        self.assertEqual((day+timedelta(days=1)).isoformat(),missed['due_date'])
+        result=self.post('/missed-visit-followups/'+item+'/complete',{'outcome':'Followed up'},self.rep)
+        self.assertIn(result['id'],[x['id'] for x in self.get('/followups?status=completed',self.rep)['items']])
+        self.post('/missed-visit-followups/'+item+'/complete',{'outcome':'Duplicate'},self.rep,status=404)

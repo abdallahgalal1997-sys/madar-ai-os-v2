@@ -1,7 +1,7 @@
 """Staff field operations on the existing isolated PostgreSQL runtime."""
 import re
 from contextlib import closing
-from madar import core, fieldwork, followups, growth, master_access
+from madar import core, fieldwork, followups, growth, master_access, notifications
 from madar import postgres_storage as pg, postgres_transactions as tx, postgres_write as writer
 
 PLAN=re.compile(r'/weekly-plans/([a-f0-9-]+)/(submit|approve|revise)')
@@ -9,24 +9,34 @@ REMOVE=re.compile(r'/weekly-plan-items/([a-f0-9-]+)/remove')
 FOLLOWUP=re.compile(r'/followups/([a-f0-9-]+)/(complete|reschedule)')
 MISSED=re.compile(r'/missed-visit-followups/([a-f0-9-]+)/complete')
 PROSPECT=re.compile(r'/field-prospects/([a-f0-9-]+)/(followup|advance)')
-READS=('/fieldwork','/followups','/field-prospects')
+NOTICE=re.compile(r'/notifications/([0-9]{1,18})')
+MARK=re.compile(r'/notifications/(all|[0-9]{1,18})/read')
+READS=('/fieldwork','/followups','/field-prospects','/notifications')
 WRITES=('/weekly-plan-items','/visits','/field-targets','/followups','/field-prospects')
 
 def read_route(route):
-    return route in READS
+    return route in READS or NOTICE.fullmatch(route or '') is not None
 
 def read(db,company,user,role,route,query):
     if route=='/fieldwork': return fieldwork.workspace(db,company,user,role,query,postgres=True)
     if route=='/followups': return followups.workspace(db,company,user,role,query,postgres=True)
+    if route=='/notifications': return notifications.workspace(db,company,user,role,query,postgres=True)
+    notice=NOTICE.fullmatch(route)
+    if notice: return notifications.event(db,company,user,role,int(notice[1]),postgres=True)
     return {'prospects':growth.prospects(db,company,user,role,postgres=True)}
 
 def write_route(route):
-    return route in WRITES or any(p.fullmatch(route or '') for p in (PLAN,REMOVE,FOLLOWUP,MISSED,PROSPECT))
+    return route in WRITES or any(p.fullmatch(route or '') for p in (PLAN,REMOVE,FOLLOWUP,MISSED,PROSPECT,MARK))
 
 def command(db,company,actor,key,route,data,*,scoped):
     role=writer._require_member(db,company,actor,'owner','accountant','rep')
     if not isinstance(data,dict): raise core.Problem(400,'invalid_field_fields')
     master_access.require_command(tx.effective_access(db,company,actor,role),route,data)
+    mark=MARK.fullmatch(route)
+    if mark:
+        if data: raise core.Problem(400,'invalid_inbox_filter')
+        db.execute("SELECT pg_catalog.set_config('madar.notification_user',%s,true)",(actor,))
+        return notifications.mark(db,company,{'id':actor},role,None if mark[1]=='all' else int(mark[1]),postgres=True)
     user={'id':actor}; flags={'postgres':True,'scoped':scoped}
     plan=PLAN.fullmatch(route); remove=REMOVE.fullmatch(route); manual=FOLLOWUP.fullmatch(route)
     missed=MISSED.fullmatch(route); prospect=PROSPECT.fullmatch(route)

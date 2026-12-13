@@ -3394,6 +3394,7 @@ function deliveryOverviewPanel(path) {
 
 const notificationLabels = {
   'automation.followup':['متابعة جديدة من الأتمتة','customer'],
+  'followup.assigned':['متابعة جديدة مُسندة إليك','customer'],
   'order.created':['طلب بيع بانتظار الاعتماد','orders'],
   'order.preparing':['طلب جاهز للتجهيز','orders'],
   'order.ready':['طلب جاهز للشحن','orders'],
@@ -3547,7 +3548,7 @@ function phoneNotifications(path) {
   return area;
 }
 
-function inboxPanel(path, goTo, setCount, access) {
+function inboxPanel(path, goTo, setCount, access, {push=true, canOpen=()=>true}={}) {
   const results = el('div',{className:'inbox-results'});
   const filter = select('status',[['all','كل الإشعارات'],['unread','غير المقروءة']]);
   const canMark=luxeActionAllowed(access,'notifications');
@@ -3577,7 +3578,7 @@ function inboxPanel(path, goTo, setCount, access) {
       const [label] = notificationLabels[item.kind]||[item.kind];
       const action = item.incident ? (item.kind === 'stock_dispatch.incident_reported' ? 'فتح البلاغ' : 'فتح القرار')
         : (item.transfer ? 'فتح الشحنة' : luxePreview ? 'فتح التفاصيل' : 'فتح القسم');
-      const open = el('button',{type:'button',className:'secondary',onclick:() =>
+      const open = el('button',{type:'button',className:'secondary',disabled:!canOpen(item),onclick:() =>
         change(async () => {
           const current=await api(path+'/notifications/'+item.id);
           await openItem(current);
@@ -3626,7 +3627,7 @@ function inboxPanel(path, goTo, setCount, access) {
   const update = el('button',{type:'button',className:'secondary',onclick:() => change(() => load(page))},'تحديث');
   const tools = el('div',{className:'toolbar inbox-tools'+(luxePreview?' luxe-notice-filters':'')},label('عرض',filter),...(luxePreview?[label('القسم',category),label('الأولوية',priority)]:[]),update,markAll);
   queueMicrotask(() => change(() => load()));
-  const section=panel('الإشعارات',...(luxePreview?[el('p',{className:'stock-hint'},'MADAR / NOTIFICATION CENTER · الأحداث المرتبطة بعملياتك'),metrics]:[]),...(canMark?[phoneNotifications(path)]:[]),tools,results);
+  const section=panel('الإشعارات',...(luxePreview?[el('p',{className:'stock-hint'},'MADAR / NOTIFICATION CENTER · الأحداث المرتبطة بعملياتك'),metrics]:[]),...(canMark&&push?[phoneNotifications(path)]:[]),tools,results);
   if(luxePreview)section.luxeActivate=()=>change(()=>load(page));
   return {
     section,
@@ -6088,6 +6089,13 @@ function postgresStagingCompany(path, data, refresh, version) {
   const wallets=data.role!=='rep'?financialWalletsPanel(path,data,refresh):null;
   const crm=data.role==='owner'&&luxeActionAllowed(data.access_config,'customers')?
     customerManagementControls(path,data.role,refresh,data.return_locations.map(r=>({...r,role:'rep'})),data.required_contact||[]):null;
+  const fieldPanel=fieldworkPanel(path,data.role,data.customers,refresh,data.return_locations.map(r=>({...r,role:'rep'})),luxeActionAllowed(data.access_config,'field'));
+  const followPanel=followupsPanel(path,data.customers,refresh,null,luxeActionAllowed(data.access_config,'field'));
+  const inbox=inboxPanel(path,async (target,item)=>{
+    if(target==='field'&&item.plan_week)return fieldPanel.openPlan(item.subject,item.plan_week);
+    if(target==='customer'&&item.customer_id){followPanel.scrollIntoView({block:'center'});return true;}
+    return false;
+  },()=>{},data.access_config,{push:false,canOpen:item=>!!item.plan_week||!!item.customer_id});
   workspace.replaceChildren(
     el('h1',{},data.branding.public_name),
     el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
@@ -6119,8 +6127,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
     ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),
     ...(data.opening_balances_enabled&&data.role==='owner'&&luxeActionAllowed(data.access_config,'finance')?[postgresOpeningBatchPanel(path,data,refresh)]:[]),
-    fieldworkPanel(path,data.role,data.customers,refresh,data.return_locations.map(r=>({...r,role:'rep'})),luxeActionAllowed(data.access_config,'field')).section,
-    followupsPanel(path,data.customers,refresh,null,luxeActionAllowed(data.access_config,'field')),
+    fieldPanel.section,followPanel,inbox.section,
     growthPanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,{canWrite:luxeActionAllowed(data.access_config,'field')}),
     postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
     panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
