@@ -370,7 +370,7 @@ function flowSteps(flow) {
 }
 
 async function editWorkflow(item) {
-  if(luxePreview)return editWorkflowStudio(item);
+  if(luxePreview&&user.mode!=='postgres_staging')return editWorkflowStudio(item);
   const version = ++viewVersion;
   const path = '/master/companies/' + item.id + '/workflow';
   const data = await api(path);
@@ -389,7 +389,7 @@ async function editWorkflow(item) {
       status('تم نشر الإصدار للطلبات الجديدة.');
     })) : null;
   workspace.replaceChildren(
-    el('button', {className:'secondary', onclick:() => masterCompany(item).catch(error => status(errorMessage(error),true))},
+    el('button', {className:'secondary', onclick:() => (user.mode==='postgres_staging'?showStagingAutomationCompanies():masterCompany(item)).catch(error => status(errorMessage(error),true))},
       'رجوع لإعدادات الشركة'),
     el('h1', {}, 'دورة البيع · ' + item.name),
     panel('الدورة المنشورة · إصدار ' + active.version, flowSteps(active)),
@@ -452,10 +452,10 @@ async function editAutomationStudio(item){
 async function showStagingAutomationCompanies(){
   const ticket=++viewVersion,companies=await api('/master/automation-companies');
   if(ticket!==viewVersion)return;
-  workspace.replaceChildren(masterHeading('إدارة أتمتة الشركات','قبول PostgreSQL معزول · باقي إدارة المنصة غير مفعلة هنا'),panel('الشركات',...companies.map(item=>panel(item.name,
+  workspace.replaceChildren(masterHeading('إدارة الشركات','قبول PostgreSQL معزول · إعدادات التشغيل المدعومة فقط'),panel('الشركات',...companies.map(item=>panel(item.name,
     form([label('موقع الزيارة',select('required',[['off','اختياري'],['on','إلزامي · 100 متر']],item.location_required?'on':'off'))],'حفظ سياسة الزيارة',async f=>{await api('/master/companies/'+item.id+'/visit-location',{required:f.required==='on'});status('تم حفظ سياسة الموقع.');}),
     form([label('متابعة الزيارات الفائتة',select('enabled',[['off','متوقفة'],['on','مفعّلة']],item.automatic_followups?'on':'off'))],'حفظ سياسة المتابعة',async f=>{await api('/master/companies/'+item.id+'/automatic-followups',{enabled:f.enabled==='on'});status('تم حفظ سياسة المتابعة.');}),
-    trackingPolicyPanel(item),el('button',{type:'button',className:'secondary',onclick:()=>editAccessConfig(item)},'الوحدات والأدوار'),el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
+    trackingPolicyPanel(item),el('button',{type:'button',className:'secondary',onclick:masterCatch(()=>editWorkflow(item))},'دورة البيع'),el('button',{type:'button',className:'secondary',onclick:masterCatch(()=>editBranding(item))},'هوية الشركة'),el('button',{type:'button',className:'secondary',onclick:masterCatch(()=>editWorkspaceConfig(item))},'حقول العملاء والمطبوعات'),el('button',{type:'button',className:'secondary',onclick:()=>editAccessConfig(item)},'الوحدات والأدوار'),el('button',{type:'button',className:'secondary',onclick:()=>editEventAutomation(item)},item.name)))));
 }
 async function editEventAutomation(item){
   const ticket=++viewVersion,path='/master/companies/'+item.id+'/event-automation';
@@ -533,7 +533,7 @@ async function editBranding(company) {
     identity.footer ? el('p',{className:'document-footer'},identity.footer) : '');
   preview.dataset.accent = identity.accent;
   workspace.replaceChildren(el('button',{className:'secondary',onclick:() =>
-    masterCompany(company).catch(error => status(errorMessage(error),true))},'رجوع لإعدادات الشركة'),
+    (user.mode==='postgres_staging'?showStagingAutomationCompanies():masterCompany(company)).catch(error => status(errorMessage(error),true))},'رجوع لإعدادات الشركة'),
     el('h1',{},'هوية الشركة'),el('div',{className:'grid'},panel('الإعدادات',edit),panel('الهوية المحفوظة',preview)));
 }
 
@@ -625,8 +625,8 @@ async function editWorkspaceConfig(item){
   const release=info.draft?panel('مسودة محفوظة',el('p',{},'النشر يطبق المسودة المحفوظة فقط، وليس التعديلات غير المحفوظة في المعاينة.'),form([label('أؤكد نشر المسودة للشركة',input('confirm','checkbox'))],'نشر المسودة المحفوظة',publish)):panel('لا توجد مسودة',el('p',{className:'empty'},'احفظ التعديلات أولاً ثم انشرها.'));
   const fieldSettings=panel('حقول العميل الإلزامية',el('p',{className:'empty'},'تسري عند إنشاء العميل أو تعديل التواصل أو تحويل عميل محتمل. لا تغير السجلات القديمة تلقائيًا.'),...Object.entries({phone:'رقم الهاتف',address:'العنوان'}).map(([k,title])=>{const c=input(k,'checkbox',{required:false,checked:settings.required_contact.includes(k)});c.onchange=()=>{settings.required_contact=Object.keys({phone:1,address:1}).filter(x=>x===k?c.checked:settings.required_contact.includes(x));};return el('label',{className:'master-contact-toggle'},el('span',{},title),c);}));
   const docs=panel('عناوين المستندات المطبوعة',el('p',{className:'empty'},'تطبق على الطباعة بعد النشر. تظل المراجع والقيم المالية ثابتة.'),...Object.entries({invoice_title:'عنوان الفاتورة',quote_title:'عنوان عرض السعر',statement_title:'عنوان كشف الحساب'}).map(([k,title])=>{const c=input(k,'text',{required:false,maxLength:80,value:settings[k],placeholder:'العنوان الافتراضي'});c.oninput=()=>settings[k]=c.value;return label(title,c);}));
-  workspace.replaceChildren(masterBack(()=>masterCompany(item)),masterHeading('تخصيص مساحة العمل · '+item.name,'ترتيب الواجهة حسب الدور من دون تغيير صلاحياته أو قواعد التشغيل.'),el('div',{className:'v2-metrics'},v2Metric('الإصدار المنشور',String(info.active.version),'settings'),v2Metric('المسودة',info.draft?'محفوظة':'لا توجد','clock')),
-    el('div',{className:'master-editor-grid control-studio-grid'},panel('تخصيص التنقل',label('الدور',rolePicker),stage,form([],'حفظ مسودة',()=>save({config}))),panel('معاينة القائمة',preview,el('p',{className:'empty'},'معاينة ترتيب التنقل فقط، لا تعرض بيانات الشركة أو تحاكي صلاحياتها.'))),fieldSettings,docs,form([],'حفظ مسودة جميع الإعدادات',()=>save({config})),release,panel('سجل إصدارات مساحة العمل',table(['الإصدار','تاريخ النشر','الإجراء'],[...info.history,{version:0,created:'الإعداد الأصلي'}].map(r=>[String(r.version),r.created,r.version===info.active.version?'منشور':form([],'استرجاع كمسودة',()=>save({from_version:r.version}))]))));render();
+  workspace.replaceChildren(masterBack(()=>user.mode==='postgres_staging'?showStagingAutomationCompanies():masterCompany(item)),masterHeading((user.mode==='postgres_staging'?'حقول العملاء والمطبوعات · ':'تخصيص مساحة العمل · ')+item.name,user.mode==='postgres_staging'?'إعدادات حقول العملاء والطباعة فقط؛ تخصيص التنقل غير متاح في هذه المساحة.':'ترتيب الواجهة حسب الدور من دون تغيير صلاحياته أو قواعد التشغيل.'),el('div',{className:'v2-metrics'},v2Metric('الإصدار المنشور',String(info.active.version),'settings'),v2Metric('المسودة',info.draft?'محفوظة':'لا توجد','clock')),
+    ...(user.mode==='postgres_staging'?[]:[el('div',{className:'master-editor-grid control-studio-grid'},panel('تخصيص التنقل',label('الدور',rolePicker),stage,form([],'حفظ مسودة',()=>save({config}))),panel('معاينة القائمة',preview,el('p',{className:'empty'},'معاينة ترتيب التنقل فقط، لا تعرض بيانات الشركة أو تحاكي صلاحياتها.')))]),fieldSettings,docs,form([],'حفظ مسودة جميع الإعدادات',()=>save({config})),release,panel('سجل إصدارات مساحة العمل',table(['الإصدار','تاريخ النشر','الإجراء'],[...info.history,{version:0,created:'الإعداد الأصلي'}].map(r=>[String(r.version),r.created,r.version===info.active.version?'منشور':form([],'استرجاع كمسودة',()=>save({from_version:r.version}))]))));if(user.mode!=='postgres_staging')render();
 }
 const accessGroupTitles={sales:'البيع والطلبات والمرتجعات',collections:'التحصيل والرد النقدي',field:'الزيارات والمتابعات والمواقع',inventory:'المخزون والأصناف',finance:'الخزينة والمصروفات',procurement:'المشتريات والموردون',customers:'بيانات العملاء',notifications:'الإشعارات'};
 const restrictedViewTitles={customers:'دليل العملاء (بيانات التواصل)',catalog:'دليل الأصناف وأسعارها',orders:'بنود الطلبات وحالتها',receivables:'أرصدة العملاء فقط'};

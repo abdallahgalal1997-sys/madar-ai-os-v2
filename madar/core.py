@@ -130,8 +130,9 @@ def require_role(role, *allowed):
         raise Problem(403, 'forbidden')
 
 
-def current_flow(db, company):
-    flow = one(db, 'SELECT version,approval,fulfillment FROM flows WHERE company=? ORDER BY version DESC LIMIT 1', company)
+def current_flow(db, company, *, postgres=False):
+    from madar import procurement_storage as st
+    flow = st.one(db, 'SELECT version,approval,fulfillment FROM flows WHERE company=? ORDER BY version DESC LIMIT 1', (company,), postgres=postgres)
     if flow is None:
         raise Problem(404, 'company_not_found')
     return dict(flow)
@@ -149,26 +150,29 @@ def provision(db, user, data):
     return {'id':company, 'version':1}
 
 
-def workflow_details(db, company, user):
+def workflow_details(db, company, user, *, postgres=False):
+    from madar import procurement_storage as st
     require_master(user)
-    return workflow_state(db,company)
+    return workflow_state(db,company,postgres=postgres)
 
 
-def workflow_state(db, company):
-    active = current_flow(db, company)
-    draft = one(db, 'SELECT id,base_version,approval,fulfillment FROM workflow_drafts WHERE company=?', company)
+def workflow_state(db, company, *, postgres=False):
+    from madar import procurement_storage as st
+    active = current_flow(db, company,postgres=postgres)
+    draft = st.one(db, 'SELECT id,base_version,approval,fulfillment FROM workflow_drafts WHERE company=?', (company,),postgres=postgres)
     return {
         'active': active,
         'draft': dict(draft) if draft else None,
-        'history': rows(db, """SELECT version,approval,fulfillment,created FROM flows
-                               WHERE company=? ORDER BY version DESC""", company),
-        'open_orders': one(db, """SELECT count(*) AS total FROM orders WHERE company=? AND status='waiting'
-                                  AND (stage IS NULL OR stage<>'cancelled')""", company)['total'],
+        'history': st.rows(db, """SELECT version,approval,fulfillment,created FROM flows
+                               WHERE company=? ORDER BY version DESC""", (company,),postgres=postgres),
+        'open_orders': st.one(db, """SELECT count(*) AS total FROM orders WHERE company=? AND status='waiting'
+                                  AND (stage IS NULL OR stage<>'cancelled')""", (company,),postgres=postgres)['total'],
     }
 
 
-def save_draft(db, company, user, data):
-    info = workflow_details(db, company, user)
+def save_draft(db, company, user, data, *, postgres=False):
+    from madar import procurement_storage as st
+    info = workflow_details(db, company, user,postgres=postgres)
     version = integer(data, 'expected_version')
     if info['active']['version'] != version:
         raise Problem(409, 'workflow_changed')
@@ -176,35 +180,36 @@ def save_draft(db, company, user, data):
     if current_id != data.get('expected_draft'):
         raise Problem(409, 'draft_changed')
     if 'from_version' in data:
-        previous = one(db, 'SELECT approval,fulfillment FROM flows WHERE company=? AND version=?',
-                       company, integer(data, 'from_version'))
+        previous = st.one(db, 'SELECT approval,fulfillment FROM flows WHERE company=? AND version=?',
+                       (company, integer(data, 'from_version')),postgres=postgres)
         if previous is None:
             raise Problem(404, 'version_not_found')
         approval, fulfillment = previous['approval'], previous['fulfillment']
     else:
         approval, fulfillment = setting(data, 'approval'), setting(data, 'fulfillment')
     draft_id = identifier()
-    db.execute("""INSERT INTO workflow_drafts VALUES (?,?,?,?,?,?)
+    st.execute(db,"""INSERT INTO workflow_drafts(company,id,base_version,approval,fulfillment,actor) VALUES (?,?,?,?,?,?)
                   ON CONFLICT(company) DO UPDATE SET id=excluded.id,base_version=excluded.base_version,
                   approval=excluded.approval,fulfillment=excluded.fulfillment,actor=excluded.actor""",
-               (company, draft_id, version, approval, fulfillment, user['id']))
-    audit(db, company, user['id'], 'workflow.draft_saved', draft_id)
-    return workflow_details(db, company, user)
+               (company, draft_id, version, approval, fulfillment, user['id']),postgres=postgres)
+    st.audit(db, company, user, 'workflow.draft_saved', draft_id,postgres=postgres)
+    return workflow_details(db, company, user,postgres=postgres)
 
 
-def publish(db, company, user, data):
-    info = workflow_details(db, company, user)
+def publish(db, company, user, data, *, postgres=False):
+    from madar import procurement_storage as st
+    info = workflow_details(db, company, user,postgres=postgres)
     draft = info['draft']
     if draft is None or draft['id'] != field(data, 'draft_id'):
         raise Problem(409, 'draft_changed')
     if draft['base_version'] != info['active']['version']:
         raise Problem(409, 'workflow_changed')
     version = draft['base_version'] + 1
-    db.execute('INSERT INTO flows(company,version,approval,actor,fulfillment) VALUES (?,?,?,?,?)',
-               (company, version, draft['approval'], user['id'], draft['fulfillment']))
-    db.execute('DELETE FROM workflow_drafts WHERE company=?', (company,))
-    active = current_flow(db, company)
-    audit(db, company, user['id'], 'workflow.published', str(version), active)
+    st.execute(db, 'INSERT INTO flows(company,version,approval,actor,fulfillment,created) VALUES (?,?,?,?,?,CURRENT_TIMESTAMP)' if postgres else 'INSERT INTO flows(company,version,approval,actor,fulfillment) VALUES (?,?,?,?,?)',
+               (company, version, draft['approval'], user['id'], draft['fulfillment']),postgres=postgres)
+    st.execute(db,'DELETE FROM workflow_drafts WHERE company=?', (company,),postgres=postgres)
+    active = current_flow(db, company,postgres=postgres)
+    st.audit(db, company, user, 'workflow.published', str(version), active,postgres=postgres)
     return active
 
 

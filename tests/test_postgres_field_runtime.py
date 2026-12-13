@@ -451,3 +451,60 @@ class FieldRuntimeTests(unittest.TestCase):
             expect(panel).to_have_count(0,timeout=25000)
             expect(page.locator('[data-unsaved-proof=kept]')).to_have_count(0)
             browser.close()
+
+    def test_master_versioned_workflow_workspace_and_branding(self):
+        from madar import master_workspace
+        c=self.case;master=c.login('master')
+        base='/master'+self.path
+        for suffix in ('workflow','workspace','branding'):
+            c.request(base+'/'+suffix,self.owner,status=403)
+        old=c.request(base+'/workflow',master)[0]
+        order=self.post('/sales-documents/orders',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750}]},self.rep)
+        draft=c.request(base+'/workflow/draft',master,data={'expected_version':old['active']['version'],'expected_draft':old['draft']['id'] if old['draft'] else None,'approval':False,'fulfillment':False})[0]
+        self.assertEqual(old['active'],draft['active'])
+        published=c.request(base+'/workflow/publish',master,data={'draft_id':draft['draft']['id']})[0]
+        self.assertEqual(old['active']['version']+1,published['version'])
+        c.request(base+'/workflow/publish',master,data={'draft_id':draft['draft']['id']},status=409)
+        new=self.post('/sales-documents/orders',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750}]})
+        self.post('/orders/'+order['lines'][0]['id']+'/approve',{})
+        c.request(self.path+'/sales-documents/'+new['id']+'/print',self.owner,api=False)
+        current=c.request(base+'/workspace',master)[0]
+        cfg=master_workspace.defaults()
+        cfg['_settings']={'required_contact':['phone','address'],'invoice_title':'Synthetic invoice','quote_title':'','statement_title':''}
+        body={'expected_version':current['active']['version'],'expected_draft':current['draft']['id'] if current['draft'] else None,'config':cfg}
+        state=c.request(base+'/workspace/draft',master,data=body)[0]
+        self.assertEqual(current['active'],state['active'])
+        c.request(base+'/workspace/publish',master,data={'draft_id':state['draft']['id']})
+        self.post('/customers',{'name':'Missing contact','rep':c.rep_id},status=400)
+        self.post('/customers',{'name':'Contact supplied','phone':'01012345678','address':'Synthetic','rep':c.rep_id})
+        brand=c.request(base+'/branding',master)[0]
+        data={'display_name':'Synthetic brand','footer':'Synthetic footer','accent':'teal','revision':brand['revision']}
+        c.request(base+'/branding',master,data=data)
+        c.request(base+'/branding',master,data=data,status=409)
+        html=c.request(self.path+'/sales-documents/'+new['id']+'/print',self.owner,api=False)[0]
+        for expected in ('Synthetic invoice','Synthetic brand','Synthetic footer','47.50'):
+            self.assertIn(expected,html)
+        from playwright.sync_api import sync_playwright,expect
+        from test_postgres_http_staging import PASSWORD
+        company=next(x['name'] for x in c.request('/master/automation-companies',master)[0] if x['id']==self.company)
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            page=browser.new_page()
+            page.goto(f'http://127.0.0.1:{c.server.server_port}/')
+            page.locator('input[name=email]').fill('master@example.test')
+            page.locator('input[name=password]').fill(PASSWORD)
+            page.get_by_role('button',name='دخول',exact=True).click()
+            company_panel=page.locator('section').filter(has=page.get_by_role('heading',name=company,exact=True)).last
+            company_panel.get_by_role('button',name='دورة البيع',exact=True).click()
+            expect(page.get_by_role('heading',name='دورة البيع · '+company)).to_be_visible()
+            page.get_by_role('button',name='رجوع لإعدادات الشركة').click()
+            company_panel.get_by_role('button',name='هوية الشركة',exact=True).click()
+            expect(page.locator('input[name=display_name]')).to_have_value('Synthetic brand')
+            page.locator('input[name=footer]').fill('Browser footer')
+            page.get_by_role('button',name='حفظ الهوية').click()
+            expect(page.get_by_text('Browser footer',exact=True)).to_be_visible()
+            page.get_by_role('button',name='رجوع لإعدادات الشركة').click()
+            company_panel.get_by_role('button',name='حقول العملاء والمطبوعات').click()
+            expect(page.locator('input[name=invoice_title]')).to_have_value('Synthetic invoice')
+            expect(page.get_by_text('تخصيص التنقل',exact=True)).to_have_count(0)
+            browser.close()

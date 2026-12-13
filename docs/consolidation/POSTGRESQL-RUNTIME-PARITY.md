@@ -146,3 +146,7 @@ Existing /location/devices, /location/devices/{id}/revoke, /location/sessions an
 ### Scoped connectivity, access and invoice print
 
 GET /connectivity, /mobile/status, /mobile/field-access, /live-state and /live-summary use authenticated staging PostgreSQL and scoped projections. Owner-only /outbox-revisions; restricted profiles receive access-only state and allowlisted restricted views. Master-only /access draft/publish uses shared validation and serialized PostgreSQL transactions. Unified /sales-documents/{id}/print verifies posted ledger and tenant/representative scope. Controlled browser polling refreshes scoped summaries; it is not full event replay, Android synchronization, or production acceptance. Evidence must match the source revision; M280 remains blocked.
+
+### Master settings
+
+Master-only /workflow, /workspace and /branding read and serialized write routes share SQLite services with PostgreSQL adapters. Old orders retain their workflow version; contact policy and branded print titles/identity read published settings. Staging browser exposes these supported editors; navigation customization is not applied by the flat staging workspace. Company activation, member administration, full Studio and production runtime gates remain open.

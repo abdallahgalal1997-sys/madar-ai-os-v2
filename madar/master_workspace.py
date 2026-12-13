@@ -1,6 +1,6 @@
 """Central presentation configuration. Never grants or revokes permissions."""
 import json
-from madar import core, branding
+from madar import core, branding, procurement_storage as st
 
 ROLES = ('owner','accountant','rep')
 BASE = ('today','reports','customers','sales','field','finance','notifications','inventory','procurement','settings')
@@ -65,43 +65,44 @@ def active(db, company, *, postgres=False):
     row=st.one(db,'SELECT version,config FROM workspace_releases WHERE company=? ORDER BY version DESC LIMIT 1',(company,),postgres=postgres)
     return {'version':row['version'],'config':json.loads(row['config'])} if row else {'version':0,'config':defaults()}
 
-def for_role(db,company,role):
-    state=active(db,company)
+def for_role(db,company,role, *, postgres=False):
+    state=active(db,company,postgres=postgres)
     return {'version':state['version'],**state['config'][role], 'settings':state['config'].get('_settings',settings_defaults())}
 
-def state(db,company,user):
+def state(db,company,user, *, postgres=False):
     core.require_master(user)
-    current=active(db,company)
-    draft=core.one(db,'SELECT id,base_version,config FROM workspace_drafts WHERE company=?',company)
-    history=core.rows(db,'SELECT version,created FROM workspace_releases WHERE company=? ORDER BY version DESC',company)
+    if postgres and not st.one(db,'SELECT id FROM companies WHERE id=?',(company,),postgres=True): raise core.Problem(404,'company_not_found')
+    current=active(db,company,postgres=postgres)
+    draft=st.one(db,'SELECT id,base_version,config FROM workspace_drafts WHERE company=?',(company,),postgres=postgres)
+    history=st.rows(db,'SELECT version,created FROM workspace_releases WHERE company=? ORDER BY version DESC',(company,),postgres=postgres)
     return {'active':current,'draft':{'id':draft['id'],'base_version':draft['base_version'],'config':json.loads(draft['config'])} if draft else None,'history':history}
 
-def save(db,company,user,data):
-    info=state(db,company,user)
+def save(db,company,user,data, *, postgres=False):
+    info=state(db,company,user,postgres=postgres)
     current=info['active']['version']
     if type(data.get('expected_version')) is not int or data['expected_version']!=current or 'expected_draft' not in data or data['expected_draft']!=(info['draft']['id'] if info['draft'] else None):
         raise core.Problem(409,'workspace_changed')
     if 'from_version' in data:
         v=data['from_version']
         if type(v) is not int or v<0: raise core.Problem(400,'invalid_version')
-        row=core.one(db,'SELECT config FROM workspace_releases WHERE company=? AND version=?',company,v) if v else None
+        row=st.one(db,'SELECT config FROM workspace_releases WHERE company=? AND version=?',(company,v),postgres=postgres) if v else None
         if v and not row: raise core.Problem(404,'version_not_found')
         config=json.loads(row['config']) if row else defaults()
     else: config=validate(data.get('config'))
     id=core.identifier()
-    db.execute('INSERT INTO workspace_drafts(company,id,base_version,config,actor) VALUES (?,?,?,?,?) ON CONFLICT(company) DO UPDATE SET id=excluded.id,base_version=excluded.base_version,config=excluded.config,actor=excluded.actor',(company,id,current,json.dumps(config),user['id']))
-    core.audit(db,company,user['id'],'workspace.draft_saved',id)
-    return state(db,company,user)
+    st.execute(db,'INSERT INTO workspace_drafts(company,id,base_version,config,actor) VALUES (?,?,?,?,?) ON CONFLICT(company) DO UPDATE SET id=excluded.id,base_version=excluded.base_version,config=excluded.config,actor=excluded.actor',(company,id,current,json.dumps(config),user['id']),postgres=postgres)
+    st.audit(db,company,user,'workspace.draft_saved',id,postgres=postgres)
+    return state(db,company,user,postgres=postgres)
 
-def publish(db,company,user,data):
-    info=state(db,company,user); draft=info['draft']
+def publish(db,company,user,data, *, postgres=False):
+    info=state(db,company,user,postgres=postgres); draft=info['draft']
     if not draft or data.get('draft_id')!=draft['id'] or draft['base_version']!=info['active']['version']:
         raise core.Problem(409,'workspace_changed')
     version=draft['base_version']+1
-    db.execute('INSERT INTO workspace_releases(company,version,config,actor) VALUES (?,?,?,?)',(company,version,json.dumps(validate(draft['config'])),user['id']))
-    db.execute('DELETE FROM workspace_drafts WHERE company=?',(company,))
-    core.audit(db,company,user['id'],'workspace.published',str(version))
-    return state(db,company,user)
+    st.execute(db,'INSERT INTO workspace_releases(company,version,config,actor) VALUES (?,?,?,?)',(company,version,json.dumps(validate(draft['config'])),user['id']),postgres=postgres)
+    st.execute(db,'DELETE FROM workspace_drafts WHERE company=?',(company,),postgres=postgres)
+    st.audit(db,company,user,'workspace.published',str(version),postgres=postgres)
+    return state(db,company,user,postgres=postgres)
 
 def overview(db,company,user):
     core.require_master(user)

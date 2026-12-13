@@ -4,7 +4,7 @@ import os
 import re
 from contextlib import closing, contextmanager
 
-from madar import appearance, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
+from madar import appearance, branding, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
 from madar import postgres_sales_documents, postgres_live_http, master_access, restricted_views, automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
@@ -84,6 +84,13 @@ class StagingRuntime:
             if path=='/api/v1/mobile/status':return postgres_live_http.mobile_status(db,user)
             if path == '/api/v1/me':
                 return self.me(db, user)
+            master_config=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(workflow|workspace|branding)',path)
+            if master_config:
+                core.require_master(user)
+                company,kind=master_config.groups()
+                if kind=='branding':return postgres_branding.settings(db,company)
+                handler=core.workflow_details if kind=='workflow' else master_workspace.state
+                return handler(db,company,user,postgres=True)
             access_path=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/access',path)
             if access_path:return master_access.state(db,access_path[1],user,postgres=True)
             gps_policy=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/location-policy',path)
@@ -451,6 +458,15 @@ class StagingRuntime:
         }
 
     def write(self, token, path, key, data, credential=None):
+        master_config=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(workflow/(draft|publish)|workspace/(draft|publish)|branding)',path)
+        if master_config:
+            with self.auth.command_actor(token) as actor:
+                with closing(self.connect()) as db,pg.write(db):
+                    user=pg.one(db,'SELECT id,email,master FROM users WHERE id=%s',actor)
+                    core.require_master(user)
+                    transactions._lock_runtime(db,self.schema)
+                    handler={'workflow/draft':core.save_draft,'workflow/publish':core.publish,'workspace/draft':master_workspace.save,'workspace/publish':master_workspace.publish,'branding':branding.update}[master_config[2]]
+                    return handler(db,master_config[1],user,data,postgres=True)
         access_path=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/access/(draft|publish)',path)
         if access_path:
             with self.auth.command_actor(token) as actor:

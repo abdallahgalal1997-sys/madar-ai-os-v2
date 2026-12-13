@@ -93,8 +93,10 @@ def optional_text(data, key, length):
     return value.strip()
 
 
-def update(db, company, user, data):
-    current = settings(db, company)
+def update(db, company, user, data, *, postgres=False):
+    from madar import procurement_storage as st, postgres_branding
+    get_settings=postgres_branding.settings if postgres else settings
+    current = get_settings(db, company)
     fields = {'display_name','footer','accent','revision'}
     if not fields <= set(data) <= fields | {'logo'}:
         raise core.Problem(400, 'invalid_branding_fields')
@@ -108,15 +110,15 @@ def update(db, company, user, data):
     if accent not in ACCENTS:
         raise core.Problem(400, 'invalid_branding_fields')
     if 'logo' not in data:
-        old = core.one(db, 'SELECT logo_type,logo FROM company_branding WHERE company=?', company)
-        logo_type, content = tuple(old) if old else (None,None)
+        old = st.one(db, 'SELECT logo_type,logo FROM company_branding WHERE company=?', (company,),postgres=postgres)
+        logo_type, content = (old['logo_type'],old['logo']) if old else (None,None)
     elif data['logo'] is None:
         logo_type, content = None, None
     else:
         logo_type, content = decode_logo(data['logo'])
-    db.execute("""INSERT INTO company_branding VALUES (?,?,?,?,?,?,?) ON CONFLICT(company) DO UPDATE SET
+    st.execute(db,"""INSERT INTO company_branding VALUES (?,?,?,?,?,?,?) ON CONFLICT(company) DO UPDATE SET
                   display_name=excluded.display_name,footer=excluded.footer,accent=excluded.accent,
                   logo_type=excluded.logo_type,logo=excluded.logo,revision=excluded.revision""",
-               (company,name,footer,accent,logo_type,content,current['revision']+1))
-    core.audit(db, company, user['id'], 'company.branding_changed', company)
-    return settings(db, company)
+               (company,name,footer,accent,logo_type,content,current['revision']+1),postgres=postgres)
+    st.audit(db, company, user, 'company.branding_changed', company,postgres=postgres)
+    return get_settings(db, company)
