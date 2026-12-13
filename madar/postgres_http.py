@@ -8,7 +8,7 @@ from madar import appearance, branding, core, customer_profiles, customer_statem
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
 from madar import postgres_activation, postgres_tenant, postgres_sales_documents, postgres_live_http, master_access, restricted_views, automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader
-from madar.postgres_auth import Authentication
+from madar.postgres_auth import Authentication, revoke_company_sessions
 from madar.postgres_receipt_writer import ReceiptWriter
 from madar.postgres_sales_writer import SalesWriter
 
@@ -502,6 +502,11 @@ class StagingRuntime:
                 with closing(self.connect()) as db,pg.write(db):
                     user=pg.one(db,'SELECT id FROM users WHERE id=%s FOR UPDATE',actor)
                     return appearance.update(db,user,data,postgres=True)
+        revoke=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/members/([a-f0-9-]+)/revoke-sessions',path)
+        if revoke:
+            with self.auth.command_actor(token) as actor:
+                with closing(self.connect()) as db,pg.write(db):
+                    return revoke_company_sessions(db,self.schema,revoke[1],actor,revoke[2],data,platform=True)
         master_config=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(workflow/(draft|publish)|workspace/(draft|publish)|branding)',path)
         if master_config:
             with self.auth.command_actor(token) as actor:
@@ -553,6 +558,10 @@ class StagingRuntime:
             return self._command(company, action, actor, key, data)
 
     def _command(self, company, action, actor, key, data):
+        revoke=re.fullmatch(r'/members/([a-f0-9-]+)/revoke-sessions',action or '')
+        if revoke:
+            with closing(self.connect()) as db,pg.write(db):
+                return revoke_company_sessions(db,self.schema,company,actor,revoke[1],data)
         if action=='/members':
             with closing(self.connect()) as db,pg.write(db):
                 transactions._lock_runtime(db,self.schema)

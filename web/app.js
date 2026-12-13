@@ -199,6 +199,8 @@ const errors = {
   ledger_account_changed:'اسم الحساب اتغيّر من جلسة تانية. حدّث الصفحة قبل الحفظ.',
   ledger_account_not_found:'الحساب غير متاح في الدليل.',
   company_activation_pending:'الشركة بانتظار ربط قاعدة البيانات.',
+  session_revocation_confirmation_required:'يجب تأكيد إنهاء الجلسات.',
+  multi_company_session_revocation_unavailable:'هذا الحساب مشترك بين شركات؛ لا يمكن إنهاء جلساته من هذه الشركة.',
   invalid_company_fields:'راجع حقول تأسيس الشركة.',
   invalid_appearance:'راجع اختيارات مظهر الواجهة.',
   appearance_changed:'تفضيلات المظهر اتغيّرت من جلسة تانية. أعد تحميل الصفحة.',
@@ -6169,7 +6171,8 @@ function postgresStagingCompany(path, data, refresh, version) {
     panel('أحدث 100 عرض سعر',quotes),
     ...(collectionPanel?[collectionPanel]:[]),
     ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
-    ...(data.role==='owner'?[panel('حسابات الموظفين',table(['البريد','الدور'],data.members.map(m=>[m.email,roles[m.role]||m.role])),form([
+    ...(data.role==='owner'?[panel('حسابات الموظفين',table(['البريد','الدور','الجلسات'],data.members.map(m=>[m.email,roles[m.role]||m.role,
+      form([],'إنهاء الجلسات',async()=>{if(!window.confirm('إنهاء الجلسات الحالية للموظف؟ يمكنه تسجيل الدخول مجددًا.'))return;const r=await api(path+'/members/'+m.id+'/revoke-sessions',{confirm:true});status('تم إنهاء الجلسات: '+r.revoked_sessions);})])),form([
       label('البريد',input('email','email',{dir:'ltr'})),label('كلمة المرور',password()),label('الدور',select('role',[['rep','مندوب'],['accountant','محاسب']]))
     ],'إضافة مستخدم',fields=>refresh('/members',fields,'تم إنشاء حساب المستخدم.')))]:[]),
     ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),

@@ -112,6 +112,47 @@ class Authentication:
             yield core.identity(db,token,backend=pg)['id']
 
 
+
+def revoke_company_sessions(db, schema, company, actor, target, data, *, platform=False):
+    """Revoke stored sessions for a single-company employee, not their account.
+
+    Lock order: target's session-creation lock, token locks, then business table
+    locks. In-flight commands finish first; subsequent old-token commands fail.
+    A new login after revocation is permitted. Never cross company boundaries.
+    """
+    from madar import postgres_transactions as tx,postgres_write
+    if data!={'confirm':True} or type(data.get('confirm')) is not bool:
+        raise core.Problem(400,'session_revocation_confirmation_required')
+
+    def authorize():
+        if platform:
+            user=pg.one(db,'SELECT id,email,master FROM users WHERE id=%s',actor)
+            core.require_master(user)
+        else:
+            postgres_write._require_member(db,company,actor,'owner')
+        employee=pg.one(db,"""SELECT u.master,m.role,
+            (SELECT count(*) FROM members all_m WHERE all_m.user_id=u.id) AS memberships
+            FROM users u JOIN members m ON m.user_id=u.id
+            WHERE m.company=%s AND u.id=%s""",company,target)
+        if employee is None:
+            raise core.Problem(404,'member_not_found')
+        if employee['master'] or employee['role'] not in ('rep','accountant') or target==actor:
+            raise core.Problem(403,'forbidden')
+        if employee['memberships']!=1:
+            raise core.Problem(409,'multi_company_session_revocation_unavailable')
+
+    authorize()
+    pg.lock_user_sessions(db,target)
+    tokens=pg.rows(db,'SELECT token_hash FROM sessions WHERE user_id=%s ORDER BY token_hash',target)
+    for row in tokens:
+        pg.lock_session(db,row['token_hash'])
+    tx._lock_runtime(db,schema)
+    authorize()
+    count=db.execute('DELETE FROM sessions WHERE user_id=%s',(target,)).rowcount
+    core.audit(db,company,actor,'member.sessions_revoked',target,backend=pg)
+    return {'revoked_sessions':count}
+
+
 def main():
     parser = argparse.ArgumentParser(description='Grant isolated staging authentication privileges to a dedicated login.')
     parser.add_argument('schema')

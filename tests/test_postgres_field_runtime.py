@@ -681,3 +681,80 @@ class FieldRuntimeTests(unittest.TestCase):
         post('/customers/'+customer+'/receipts',{'amount':100},status=503)
         c.stop();c.start(sales_write_config=config)
         self.assertEqual(1900,c.request(path+'/customers/'+customer+'/statement',owner)[0]['balance'])
+
+    def test_admin_employee_session_revocation_and_concurrent_login(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from time import monotonic,sleep
+        from test_postgres_http_staging import PASSWORD
+        from madar import core
+        c=self.case;master=c.login('master');target=c.rep_id
+        path=self.path+'/members/'+target+'/revoke-sessions'
+        second=c.login('rep')
+        c.request(path,self.rep,data={'confirm':True},status=403)
+        c.request(path,self.owner,data={'confirm':False},status=400)
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            foreign=c.pg.one(db,'SELECT user_id FROM members WHERE company=%s AND role=%s',c.company_a.rsplit('/',1)[-1],'owner')['user_id']
+            own=c.pg.one(db,'SELECT user_id FROM members WHERE company=%s AND role=%s',self.company,'owner')['user_id']
+        c.request(self.path+'/members/'+foreign+'/revoke-sessions',self.owner,data={'confirm':True},status=404)
+        c.request(self.path+'/members/'+own+'/revoke-sessions',self.owner,data={'confirm':True},status=403)
+        c.request('/master'+path,self.owner,data={'confirm':True},status=403)
+        receipt_path=self.path+'/customers/'+c.rep_customer+'/receipts'
+        key=uuid4()
+        issued=c.request(receipt_path,self.rep,data={'amount':500},key=key)[0]
+        def waiters(n):
+            deadline=monotonic()+8
+            while monotonic()<deadline:
+                with closing(c.pg.connect(c.dsn,c.schema)) as db:
+                    if c.pg.one(db,"SELECT count(*) AS n FROM pg_locks WHERE locktype='advisory' AND NOT granted")['n']>=n:return
+                sleep(.05)
+            self.fail('Expected serialized session operation.')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            # Hold the same shared lock as an in-flight authenticated command.
+            with c.server.postgres_runtime.auth.command_actor(self.rep.split('=',1)[1]):
+                revoke=pool.submit(c.request,path,self.owner,data={'confirm':True})
+                waiters(1)
+                login=pool.submit(c.login,'rep')
+                waiters(2)
+                self.assertFalse(revoke.done());self.assertFalse(login.done())
+            revoked=revoke.result(timeout=10)[0]
+            fresh=login.result(timeout=10)
+        self.assertEqual(2,revoked['revoked_sessions'])
+        for old in (self.rep,second):
+            c.request('/me',old,status=401)
+            c.request(receipt_path,old,data={'amount':500},key=key,status=401)
+        self.assertEqual(issued,c.request(receipt_path,fresh,data={'amount':500},key=key)[0])
+        c.request('/me',self.owner);c.request('/me',self.accountant)
+        # A company-scoped administrator must not terminate a shared identity.
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute('INSERT INTO members(company,user_id,role) VALUES (%s,%s,%s)',(c.company_a.rsplit('/',1)[-1],target,'rep'))
+        c.request(path,self.owner,data={'confirm':True},status=409)
+        c.request('/me',fresh)
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute('DELETE FROM members WHERE company=%s AND user_id=%s',(c.company_a.rsplit('/',1)[-1],target))
+        self.assertEqual(1,c.request('/master'+path,master,data={'confirm':True})[0]['revoked_sessions'])
+        c.request('/me',fresh,status=401)
+        final=c.login('rep')
+        self.assertEqual('rep@example.test',c.request('/me',final)[0]['email'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            events=c.pg.rows(db,"SELECT actor,subject FROM audit WHERE company=%s AND action='member.sessions_revoked' ORDER BY id",self.company)
+            self.assertEqual(2,len(events));self.assertTrue(all(x['subject']==target for x in events))
+            self.assertEqual(1,c.pg.one(db,'SELECT count(*) AS n FROM receipts WHERE company=%s AND id=%s',self.company,issued['id'])['n'])
+        from playwright.sync_api import sync_playwright,expect
+        with sync_playwright() as p:
+            browser=p.chromium.launch(executable_path=os.environ['CHROMIUM_PATH'],args=['--no-sandbox','--no-proxy-server'])
+            owner_page=browser.new_page(); employee_page=browser.new_page()
+            url=f'http://127.0.0.1:{c.server.server_port}/'
+            for page,email in ((owner_page,'approval@example.test'),(employee_page,'rep@example.test')):
+                page.goto(url);page.locator('input[name=email]').fill(email)
+                page.locator('input[name=password]').fill(PASSWORD)
+                page.get_by_role('button',name='دخول',exact=True).click()
+            expect(employee_page.locator('[data-live-summary=true]')).to_be_visible()
+            owner_page.on('dialog',lambda dialog:dialog.accept())
+            panel=owner_page.locator('section').filter(has=owner_page.get_by_role('heading',name='حسابات الموظفين',exact=True)).last
+            row=panel.get_by_role('row').filter(has_text='rep@example.test')
+            row.get_by_role('button',name='إنهاء الجلسات',exact=True).click()
+            expect(owner_page.get_by_text('تم إنهاء الجلسات: 2',exact=True)).to_be_visible()
+            expect(employee_page.get_by_role('heading',name='تسجيل الدخول',exact=True)).to_be_visible(timeout=25000)
+            expect(employee_page.locator('[data-live-summary=true]')).to_have_count(0)
+            c.request('/me',final,status=401)
+            browser.close()

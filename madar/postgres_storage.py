@@ -372,7 +372,15 @@ def find_login_user(db, email):
     return one(db, 'SELECT id,password FROM users WHERE email=%s', email)
 
 
+def lock_user_sessions(db, user_id):
+    """Serialize session creation with administrative invalidation of a user's existing sessions."""
+    if db.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError('A PostgreSQL user session lock requires an active transaction.')
+    db.execute("SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(current_schema()||':user-sessions:'||%s,0))",(user_id,))
+
+
 def create_session(db, token_hash, user_id, now, expires):
+    lock_user_sessions(db,user_id)
     db.execute('DELETE FROM sessions WHERE expires<=%s', (now,))
     db.execute('INSERT INTO sessions(token_hash,user_id,expires) VALUES (%s,%s,%s)',
                (token_hash,user_id,expires))

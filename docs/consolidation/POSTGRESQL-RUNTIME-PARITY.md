@@ -158,3 +158,7 @@ GET/POST /members for owner only, only on already bound companies, in isolated s
 ### Isolated company activation
 
 Master GET/POST /master/companies uses shared company provisioning and durable pending marker. Company read/write/print requests deny pending tenants, including after restart without a loaded binding. Private operator binder uses existing scoped sales writer grants, verifies the candidate map including existing tenants, atomically replaces private configuration, and requires runtime restart. Independent customer receipt uses configured scoped receipt or sales writer; scoped account statements for new companies stay isolated. Existing legacy staging fallback paths are not production acceptance. M214/M215 partial; no production change.
+
+### Employee session lifecycle
+
+Owner/master POST /members/{id}/revoke-sessions (company-scoped, explicit confirmation) invalidates existing sessions for single-company representative/accountant accounts only. Per-user creation lock plus existing shared/exclusive session locks ensure in-flight commands finish and old-token retries fail; re-authentication remains possible. No account deletion, global multi-company suspension, device credential rotation, MFA or production approval.
