@@ -741,9 +741,65 @@ OPENING_EVENTS={
 }
 
 
+
+# 038 owner-managed affiliate financial commands use the same company-bound
+# writer and journal sequence allocator as staff sales, never a privileged DSN.
+AFFILIATE_READ={
+    'affiliate_attributions': READ['affiliate_attributions']+('rate_bps',),
+    'sales_documents': READ['sales_documents']+('receipt_id',),
+    'affiliate_partners': ('company','partner','name','status'),
+    'affiliate_order_receipts': ('company','document','receipt'),
+    'commerce_identities': ('company','user_id','status'),
+    'affiliate_finance_policies': ('company','enabled','review_days','revision','actor'),
+    'affiliate_financial_entries': ('company','id','partner','document','request','kind','amount','debit','credit','actor'),
+    'affiliate_payout_requests': ('company','id','partner','amount','status','created'),
+}
+AFFILIATE_INSERT={
+    'affiliate_finance_policies': AFFILIATE_READ['affiliate_finance_policies'],
+    'affiliate_financial_entries': AFFILIATE_READ['affiliate_financial_entries'],
+}
+AFFILIATE_UPDATE={'affiliate_finance_policies':('enabled','review_days','revision','actor'),
+                  'affiliate_payout_requests':('status',)}
+AFFILIATE_EVENTS={
+    'journal': '''EXISTS (SELECT 1 FROM {schema}.affiliate_financial_entries e
+       WHERE e.company=journal.company AND e.id=journal.ref AND e.kind=journal.kind
+         AND e.amount=journal.amount AND e.debit=journal.debit AND e.credit=journal.credit
+         AND e.actor=pg_catalog.current_setting('madar.affiliate_actor',true))''',
+    'audit': '''(actor=pg_catalog.current_setting('madar.affiliate_actor',true) AND (
+       EXISTS (SELECT 1 FROM {schema}.affiliate_financial_entries e WHERE e.company=audit.company
+         AND e.id=audit.subject AND e.kind=audit.action AND e.actor=audit.actor)
+       OR (action='affiliate.finance.policy' AND subject=company AND EXISTS
+         (SELECT 1 FROM {schema}.affiliate_finance_policies p WHERE p.company=audit.company AND p.actor=audit.actor))
+       OR EXISTS (SELECT 1 FROM {schema}.affiliate_payout_requests r WHERE r.company=audit.company
+         AND r.id=audit.subject AND audit.action='affiliate.payout.'||r.status)))''',
+    'outbox': '''EXISTS (SELECT 1 FROM {schema}.audit a WHERE a.id=outbox.id AND a.action=outbox.event
+       AND a.company=outbox.payload::jsonb->>'company' AND a.actor=pg_catalog.current_setting('madar.affiliate_actor',true)
+       AND a.action IN ('affiliate_accrual','affiliate_reversal','affiliate_payout','affiliate.payout.approved','affiliate.payout.paid','affiliate.payout.rejected'))''',
+}
+
+def _affiliate_bind(db,schema,login,oid,scope):
+    namespace=sql.Identifier(schema)
+    owner=sql.SQL("EXISTS (SELECT 1 FROM {}.members m WHERE m.company={}.company AND m.user_id=pg_catalog.current_setting('madar.affiliate_actor',true) AND m.role='owner')")
+    for table in AFFILIATE_READ:
+        if table in ('sales_documents','affiliate_attributions'):continue
+        db.execute(sql.SQL('CREATE POLICY {} ON {} FOR SELECT TO {} USING ({})').format(
+            sql.Identifier('affiliate_read_'+str(oid)),sql.Identifier(schema,table),login,scope))
+    for table in AFFILIATE_INSERT:
+        rule=owner.format(namespace,sql.Identifier(table))
+        db.execute(sql.SQL("CREATE POLICY {} ON {} FOR INSERT TO {} WITH CHECK (({}) AND ({}) AND actor=pg_catalog.current_setting('madar.affiliate_actor',true))").format(
+            sql.Identifier('affiliate_insert_'+str(oid)),sql.Identifier(schema,table),login,scope,rule))
+    for table in AFFILIATE_UPDATE:
+        rule=owner.format(namespace,sql.Identifier(table))
+        old=sql.SQL(" AND status IN ('pending','approved')") if table=='affiliate_payout_requests' else sql.SQL('')
+        new=sql.SQL(" AND status IN ('approved','paid','rejected')") if table=='affiliate_payout_requests' else sql.SQL(" AND actor=pg_catalog.current_setting('madar.affiliate_actor',true)")
+        db.execute(sql.SQL('CREATE POLICY {} ON {} FOR UPDATE TO {} USING (({}) AND ({}){}) WITH CHECK (({}) AND ({}){})').format(
+            sql.Identifier('affiliate_update_'+str(oid)),sql.Identifier(schema,table),login,scope,rule,old,scope,rule,new))
+
+
 def _extend(db, schema, login, oid):
     namespace = sql.Identifier(schema)
     opening=pg.opening_balances_available(db)
+    affiliate_finance=pg.affiliate_finance_available(db)
     custody_match = sql.SQL(transactions.CUSTODY_MATCH).format(
         schema=sql.SQL('{}.').format(namespace),company=sql.SQL('company_id'),product=sql.SQL('product_id'))
     db.execute(sql.SQL(FUNCTIONS).format(schema=namespace,custody_match=custody_match,
@@ -757,7 +813,7 @@ def _extend(db, schema, login, oid):
         qualified = sql.Identifier(schema,name)
         db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}({}) FROM PUBLIC').format(qualified,sql.SQL(signature)))
         db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {}({}) TO {}').format(qualified,sql.SQL(signature),login))
-    for privilege, contracts in (('SELECT',READ|({'customer_opening_entries':OPENING_COLUMNS} if opening else {})),('INSERT',INSERT|({'customer_opening_entries':OPENING_INSERT} if opening else {})),('UPDATE',UPDATE)):
+    for privilege, contracts in (('SELECT',READ|({'customer_opening_entries':OPENING_COLUMNS} if opening else {})|(AFFILIATE_READ if affiliate_finance else {})),('INSERT',INSERT|({'customer_opening_entries':OPENING_INSERT} if opening else {})|(AFFILIATE_INSERT if affiliate_finance else {})),('UPDATE',UPDATE|(AFFILIATE_UPDATE if affiliate_finance else {}))):
         for relation, columns in contracts.items():
             db.execute(sql.SQL('GRANT {} ({}) ON {} TO {}').format(
                 sql.SQL(privilege),sql.SQL(', ').join(map(sql.Identifier,columns)),
@@ -893,6 +949,8 @@ def _extend(db, schema, login, oid):
     db.execute(sql.SQL('CREATE POLICY {} ON {} AS RESTRICTIVE FOR UPDATE TO {} WITH CHECK ({})').format(
         sql.Identifier('staff_period_change_'+str(oid)),sql.Identifier(schema,'posting_period_locks'),login,
         sql.SQL(FINANCE_CHECKS['posting_period_locks']).format(schema=namespace)))
+    if affiliate_finance:
+        _affiliate_bind(db,schema,login,oid,scope)
     for relation, rule in SALE_EVENTS.items():
         condition = sql.SQL('({}) OR ({})').format(
             sql.SQL(receipts.CHECKS[relation]).format(schema=namespace),sql.SQL(rule).format(
@@ -900,6 +958,8 @@ def _extend(db, schema, login, oid):
                 transfer_events=sql.SQL(TRANSFER_EVENTS)))
         if opening and relation in OPENING_EVENTS:
             condition=sql.SQL('({}) OR ({})').format(condition,sql.SQL(OPENING_EVENTS[relation]).format(schema=namespace))
+        if affiliate_finance:
+            condition=sql.SQL('({}) OR ({})').format(condition,sql.SQL(AFFILIATE_EVENTS[relation]).format(schema=namespace))
         db.execute(sql.SQL('ALTER POLICY {} ON {} WITH CHECK ({})').format(
             sql.Identifier('stage_receipts_'+str(oid)),sql.Identifier(schema,relation),condition))
 
@@ -921,10 +981,16 @@ class SalesWriter:
 
     def require_role(self, db):
         opening=pg.opening_balances_available(db)
-        read_columns=READ|({'customer_opening_entries':OPENING_COLUMNS} if opening else {})
-        insert_columns=INSERT|({'customer_opening_entries':OPENING_INSERT} if opening else {})
+        affiliate_finance=pg.affiliate_finance_available(db)
+        read_columns=READ|({'customer_opening_entries':OPENING_COLUMNS} if opening else {})|(AFFILIATE_READ if affiliate_finance else {})
+        insert_columns=INSERT|({'customer_opening_entries':OPENING_INSERT} if opening else {})|(AFFILIATE_INSERT if affiliate_finance else {})
         if opening and not pg.one(db,"SELECT has_column_privilege('customer_opening_entries','amount','SELECT') AND has_column_privilege('customer_opening_entries','amount','INSERT') AS ok")['ok']:
             raise PermissionError('Migration 036 needs a fresh sales writer binding.')
+        if affiliate_finance:
+            for permission,contract in (('SELECT',AFFILIATE_READ),('INSERT',AFFILIATE_INSERT),('UPDATE',AFFILIATE_UPDATE)):
+                for relation,columns in contract.items():
+                    if not pg.one(db,"SELECT bool_and(has_column_privilege(%s,c,%s)) AS ok FROM unnest(%s::text[]) c",relation,permission,list(columns))['ok']:
+                        raise PermissionError('Migration 038 requires fresh finance writer binding.')
         if postgres_tenant.eligible_role(db,self.schema,db.info.user) is None:
             raise PermissionError('Sales writer requires an eligible login.')
         if not pg.one(db, """
@@ -944,7 +1010,7 @@ class SalesWriter:
               ) AS safe
             FROM unnest(%s::text[]) AS tables(name)
         """,sorted(receipts.READ_COLUMNS.keys()|read_columns.keys()),sorted(receipts.INSERT_COLUMNS.keys()|insert_columns.keys()),
-            list(UPDATE),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|read_columns.keys()|insert_columns.keys())-
+            list(UPDATE|(AFFILIATE_UPDATE if affiliate_finance else {})),sorted((receipts.READ_COLUMNS.keys()|receipts.INSERT_COLUMNS.keys()|read_columns.keys()|insert_columns.keys())-
                                 {'sales_account_entries','sales_dispatch_progress','sales_purchase_receipt_check','sales_supplier_return_check','sales_custody_check','operating_accounts'}))['safe']:
             raise PermissionError('Sales writer has missing or unsafe privileges.')
 

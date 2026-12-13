@@ -2,7 +2,6 @@
 No payment provider, automatic cash disbursement or production entitlement.
 """
 from datetime import datetime,timezone,timedelta
-from contextlib import closing
 from madar import core, postgres_storage as pg, postgres_write, postgres_affiliate as affiliate, financial_wallets
 
 
@@ -15,7 +14,17 @@ def _require(db,company):
         raise core.Problem(403,'affiliate_finance_disabled')
 
 
-def configure(dsn,schema,company,actor,key,data):
+def _run(writer,company,actor,key,route,data,op):
+    if writer is None:
+        raise core.Problem(503,"postgres_staging_unavailable")
+    with writer.locked_company(company) as db:
+        from madar.postgres_online_commerce import _owner
+        _owner(db,company,actor)
+        db.execute("SELECT pg_catalog.set_config('madar.affiliate_actor',%s,true)",(actor,))
+        return core.command(db,company,{"id":actor},key,route,data,lambda:op(db),backend=pg)
+
+
+def configure(dsn,schema,company,actor,key,data,*,writer=None):
     if (not isinstance(data,dict) or set(data)!={'enabled','review_days','expected_revision'} or type(data['enabled']) is not bool
         or type(data['review_days']) is not int or not 0<=data['review_days']<=365 or type(data['expected_revision']) is not int):
         raise core.Problem(400,'invalid_affiliate_finance_policy')
@@ -29,7 +38,7 @@ def configure(dsn,schema,company,actor,key,data):
           (company,data['enabled'],data['review_days'],prior['revision']+1,actor))
         core.audit(db,company,actor,'affiliate.finance.policy',company,backend=pg)
         return policy(db,company)
-    return affiliate._run(dsn,schema,company,actor,key,'/affiliate/finance/policy',data,op,staff=True)
+    return _run(writer,company,actor,key,'/affiliate/finance/policy',data,op)
 
 
 def _desired(db,company,document,booked,days):
@@ -75,11 +84,12 @@ def _entry(db,company,actor,partner,kind,amount,debit,credit,document=None,reque
     ident=core.identifier()
     db.execute('''INSERT INTO affiliate_financial_entries(company,id,partner,document,request,kind,amount,debit,credit,actor)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)''',(company,ident,partner,document,request,kind,amount,debit,credit,actor))
-    postgres_write._post_journal(db,company,kind,ident,debit,credit,amount)
+    from madar.postgres_transactions import _sale_sequence
+    postgres_write._post_journal(db,company,kind,ident,debit,credit,amount,sequence=_sale_sequence(db,company,"journal",True))
     core.audit(db,company,actor,kind,ident,{'partner':partner,'document':document,'request':request},backend=pg)
 
 
-def reconcile(dsn,schema,company,actor,partner,key,data):
+def reconcile(dsn,schema,company,actor,partner,key,data,*,writer=None):
     if data!={'confirm':True} or data.get('confirm') is not True:raise core.Problem(400,'affiliate_confirmation_required')
     def op(db):
         _require(db,company);pos=position(db,company,partner)
@@ -97,15 +107,15 @@ def reconcile(dsn,schema,company,actor,partner,key,data):
                 _entry(db,company,actor,partner,'affiliate_reversal',-delta-reverse,'AFFILIATE_RECOVERABLE','AFFILIATE_EXPENSE',d)
             net+=delta
         return position(db,company,partner)
-    return affiliate._run(dsn,schema,company,actor,key,f'/affiliate/finance/{partner}/reconcile',data,op,staff=True)
+    return _run(writer,company,actor,key,f'/affiliate/finance/{partner}/reconcile',data,op)
 
 
-def transition(dsn,schema,company,actor,request,key,data,action):
+def transition(dsn,schema,company,actor,request,key,data,action,*,writer=None):
     if data!={'confirm':True} or data.get('confirm') is not True or action not in ('approve','pay','reject'):
         raise core.Problem(400,'affiliate_confirmation_required')
     def op(db):
         _require(db,company)
-        row=pg.one(db,'SELECT partner,amount,status FROM affiliate_payout_requests WHERE company=%s AND id=%s FOR UPDATE',company,request)
+        row=pg.one(db,'SELECT partner,amount,status FROM affiliate_payout_requests WHERE company=%s AND id=%s',company,request)
         if not row:raise core.Problem(404,'affiliate_request_not_found')
         expected='pending' if action=='approve' else 'approved'
         if action=='reject':
@@ -124,12 +134,13 @@ def transition(dsn,schema,company,actor,request,key,data,action):
         db.execute('UPDATE affiliate_payout_requests SET status=%s WHERE company=%s AND id=%s',(status,company,request))
         core.audit(db,company,actor,'affiliate.payout.'+status,request,{'partner':row['partner'],'request':request,'status':status},backend=pg)
         return {'id':request,'status':status,'amount':row['amount']}
-    return affiliate._run(dsn,schema,company,actor,key,f'/affiliate/finance/payout/{request}/{action}',data,op,staff=True)
+    return _run(writer,company,actor,key,f'/affiliate/finance/payout/{request}/{action}',data,op)
 
 
-def management(dsn,schema,company,actor):
+def management(dsn,schema,company,actor,*,writer=None):
     affiliate._scope(dsn,schema)
-    with closing(pg.connect(dsn,schema)) as db,pg.read(db):
+    if writer is None:raise core.Problem(503,"postgres_staging_unavailable")
+    with writer.locked_company(company) as db:
         from madar.postgres_online_commerce import _owner
         _owner(db,company,actor)
         if not pg.affiliate_finance_available(db):raise core.Problem(503,'affiliate_finance_unavailable')

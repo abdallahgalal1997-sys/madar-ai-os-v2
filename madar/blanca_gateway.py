@@ -38,6 +38,7 @@ class BlancaGateway:
         self.current_snapshot=schema.startswith('madar_pilot_c14_')
         self.identity_enabled=False
         self.finance_enabled=False
+        self.finance_writer=None
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
         self.partner_identities=frozenset(partner_identities)
@@ -193,13 +194,13 @@ class BlancaGateway:
         if self.finance_enabled and path.startswith('/management/finance'):
             from madar import postgres_affiliate_finance as finance
             if method=='GET' and path=='/management/finance':
-                return finance.management(*base,actor)
+                return finance.management(*base,actor,writer=self.finance_writer)
             if method=='POST' and path=='/management/finance/policy':
-                return finance.configure(*base,actor,key,data)
+                return finance.configure(*base,actor,key,data,writer=self.finance_writer)
             match=re.fullmatch(r'/management/finance/partners/([a-f0-9-]{36})/reconcile',path)
-            if method=='POST' and match:return finance.reconcile(*base,actor,match[1],key,data)
+            if method=='POST' and match:return finance.reconcile(*base,actor,match[1],key,data,writer=self.finance_writer)
             match=re.fullmatch(r'/management/finance/payouts/([a-f0-9-]{36})/(approve|pay|reject)',path)
-            if method=='POST' and match:return finance.transition(*base,actor,match[1],key,data,match[2])
+            if method=='POST' and match:return finance.transition(*base,actor,match[1],key,data,match[2],writer=self.finance_writer)
         if self.identity_enabled and path.startswith('/management/identity'):
             from madar import postgres_commerce_identity as identity
             if method=='GET' and path=='/management/identity':

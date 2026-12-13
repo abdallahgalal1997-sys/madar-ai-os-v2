@@ -46,6 +46,22 @@ class AffiliateFinanceTests(unittest.TestCase):
         key=uuid4();first=call(reconcile,{'confirm':True},key=key)
         self.assertEqual(first,call(reconcile,{'confirm':True},key=key))
         self.assertEqual((360,360),(first['booked'],first['available']))
+        # The same finance writer is verified using its actual limited database login.
+        from madar import postgres_affiliate_finance as finance,core
+        writer=c.server.postgres_runtime.sales_writer
+        other=c.company_a.rsplit('/',1)[-1]
+        with writer.locked_company(other) as db:
+            self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM affiliate_financial_entries WHERE company=%s',self.company)['n'])
+            db.execute("SELECT set_config('madar.company',%s,true)",(self.company,))
+            self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM affiliate_financial_entries')['n'])
+        with self.assertRaises(c.pg.DatabaseError),writer.locked_company(self.company) as db:
+            db.execute("UPDATE affiliate_finance_policies SET review_days=5 WHERE company=%s",(self.company,))
+            # RLS can silently reject UPDATE; force a forbidden INSERT instead.
+            db.execute("INSERT INTO affiliate_financial_entries(company,id,partner,document,kind,amount,debit,credit,actor) VALUES (%s,%s,%s,%s,'affiliate_accrual',1,'AFFILIATE_EXPENSE','AFFILIATE_PAYABLE',%s)",(self.company,str(uuid4()),partner,order['id'],self.service))
+        with self.assertRaises(core.Problem) as denied:
+            finance.reconcile(c.dsn,c.schema,other,self.service,partner,str(uuid4()),{'confirm':True},writer=writer)
+        self.assertIn(denied.exception.status,(403,404))
+        self.req(reconcile,{'confirm':True},cookie=partner_cookie,key=uuid4(),status=404)
         request=self.req('/affiliate/payouts',{'amount':300},cookie=partner_cookie,key=uuid4())[0]
         self.req('/affiliate/payouts',{'amount':100},cookie=partner_cookie,key=uuid4(),status=409)
         payout=base+'/payouts/'+request['id']

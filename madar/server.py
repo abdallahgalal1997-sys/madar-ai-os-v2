@@ -1137,6 +1137,7 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
                     or postgres_runtime.sales_writer is None or blanca_pilot.company not in postgres_runtime.sales_writer.dsns):
                 raise ValueError('BLANCA must use the same isolated C14 database and verified company writer.')
             postgres_runtime.blanca_company=blanca_pilot.company
+            blanca_pilot.finance_writer=postgres_runtime.sales_writer
     if isinstance(blanca_pilot,blanca_gateway.BlancaGateway) and blanca_pilot.current_snapshot and postgres_runtime is None:
         raise ValueError('C14 BLANCA requires the same PostgreSQL staging HTTP runtime.')
     if blanca_pilot is not None and (os.environ.get('MADAR_ENV')!='test' or bind!='127.0.0.1' or public_origin is not None):
