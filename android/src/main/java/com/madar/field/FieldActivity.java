@@ -325,6 +325,7 @@ public final class FieldActivity extends Activity {
         ScrollView currentScroll = scrollView;
         currentScroll.post(() -> currentScroll.scrollTo(0, previousScroll));
         button("فتح مساحة عمل مدار V2", () -> openWorkspace(profile));
+        if (profile.has("account_id")) button("الطلبات والتحصيل والمتابعات · دون اتصال", () -> startActivity(new Intent(this,BusinessActivity.class)));
         if (!profile.has("started")) {
             line("التتبع يبدأ بإذنك أثناء جلسة العمل. يظهر إشعار طوال جمع الموقع.");
             for (int index = 0; index < companies.length(); index++) {
@@ -367,7 +368,8 @@ public final class FieldActivity extends Activity {
             throw new IllegalStateException("invalid_login");
         }
         JSONObject me = api.request("/me", null, auth.cookie, null).body;
-        state.authenticate(api.origin.toString(), me.getString("email"), auth.cookie);
+        state.authenticate(api.origin.toString(), me.getString("email"), auth.cookie,me.optString("account_id"));
+        BusinessSyncWorker.enqueue(this);
         FieldSyncWorker.enqueue(this);
         readScreen();
     }

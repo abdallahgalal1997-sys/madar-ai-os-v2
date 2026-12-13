@@ -42,11 +42,12 @@ final class FieldState {
         }
     }
 
-    void authenticate(String origin, String email, String cookie)
+    void authenticate(String origin, String email, String cookie, String accountId)
             throws IOException, GeneralSecurityException, JSONException {
         synchronized (LOCK) {
             JSONObject profile = read();
             boolean same = origin.equals(profile.optString("origin")) && email.equals(profile.optString("email"));
+            if (same && profile.has("account_id") && !profile.optString("account_id").equals(accountId)) same=false;
             if (!same && profile.has("session")) {
                 throw new IllegalStateException("pending_session");
             }
@@ -54,6 +55,8 @@ final class FieldState {
                 profile = new JSONObject();
             }
             if (!"review".equals(profile.optString("status"))) profile.remove("status");
+            profile.remove("account_id");
+            if (accountId != null && !accountId.isEmpty()) profile.put("account_id",UUID.fromString(accountId).toString());
             write(profile.put("origin", origin).put("email", email).put("cookie", cookie));
         }
     }

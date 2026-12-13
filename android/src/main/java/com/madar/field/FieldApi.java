@@ -64,6 +64,13 @@ final class FieldApi {
     }
 
     Reply request(String path, JSONObject body, String cookie, String deviceKey) throws IOException, JSONException {
+        return request(path,body,cookie,deviceKey,null);
+    }
+
+    Reply request(String path, JSONObject body, String cookie, String deviceKey, String command)
+            throws IOException, JSONException {
+        if (command != null && !UUID.fromString(command).toString().equals(command))
+            throw new IllegalArgumentException("invalid_command");
         if (!path.matches("/[a-z0-9/-]+") || (cookie != null && !isToken(cookie))
                 || (deviceKey != null && !isToken(deviceKey))) {
             throw new IllegalArgumentException("invalid_request");
@@ -78,6 +85,7 @@ final class FieldApi {
             if (cookie != null) {
                 connection.setRequestProperty("Cookie", "madar=" + cookie);
             }
+            if (command != null) connection.setRequestProperty("Idempotency-Key",command);
             if (deviceKey != null) {
                 connection.setRequestProperty("X-Madar-Device", deviceKey);
             }

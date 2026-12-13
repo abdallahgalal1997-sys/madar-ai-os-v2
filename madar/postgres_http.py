@@ -121,6 +121,11 @@ class StagingRuntime:
             postgres_activation.require_ready(db,company,self.sales_writer)
             if action=='/live-state': return postgres_live_http.live_state(db,company,user,token)
             if action=='/mobile/field-access':return postgres_live_http.mobile_field_access(db,company,user)
+            if action=='/mobile/business-context':
+                from madar import postgres_mobile_business
+                if self.sales_writer is None or company not in self.sales_writer.dsns:
+                    raise core.Problem(503,'postgres_staging_unavailable')
+                return postgres_mobile_business.context(db,company,user,role,access)
             if action=='/outbox-revisions':
                 if role!='owner' or access['read'] is not None or not all(access['modules'].values()):
                     raise core.Problem(403,'event_scope_unavailable')
@@ -482,6 +487,7 @@ class StagingRuntime:
         ''', user['id'])
         result = {
             'email': user['email'],
+            'account_id': user['id'],
             'mode': 'postgres_staging',
             'appearance': settings if settings is not None else appearance.DEFAULT.copy(),
             'master': bool(user['master']),
@@ -556,6 +562,9 @@ class StagingRuntime:
             with closing(self.connect()) as db,pg.read(db):
                 postgres_write._require_member(db,company,actor,'owner','accountant','rep')
                 postgres_activation.require_ready(db,company,self.sales_writer)
+            if action=='/mobile/business-command':
+                from madar import postgres_mobile_business
+                return postgres_mobile_business.command(self.sales_writer,company,actor,key,data)
             if postgres_tracking.write_route(action):
                 if self.sales_writer is not None:return self.sales_writer.tracking(company,actor,action,data,credential)
                 return postgres_tracking.write_staged(self.dsn,self.schema,company,actor,action,data,credential)
