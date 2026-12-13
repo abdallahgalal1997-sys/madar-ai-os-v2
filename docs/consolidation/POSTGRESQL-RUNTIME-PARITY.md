@@ -166,3 +166,7 @@ Owner/master POST /members/{id}/revoke-sessions (company-scoped, explicit confir
 ### C14 BLANCA integrated staging
 
 Explicit C14 loopback gateway on the same PostgreSQL HTTP server/DSN and configured company writer, shared test-only commerce/affiliate engines and staff fulfillment. Fixture-only customer/partner link allowlists; owner management and session-locked checkout. Public catalog/checkout, publication, stock reservation and order revenue, channel marker, partial return and affiliate estimate exercised together. No production public identities, payment/shipping, dedicated commerce service DB grants or commission payout accounting. Default routes stay closed without explicit gateway; M280 not closed.
+
+### Commerce identities 037
+
+Disposable additive migration preserves original 035 snapshot contract and 036 opening balances; fresh bindings required. Owner default-off signup policy, DB-persisted pending non-staff identity, verified owner review (new customer or explicit existing matching contact), optional partner eligibility, persisted rate counters, session revocation and disabled referral denial. Existing C07/C14 fixture mode still supported. Chromium registration, purchase and revoked browser privacy; HTTP concurrent signup, tenant denial, restart and rate limit. Email ownership verification and least-privilege commerce service writer remain production gates.

@@ -41,6 +41,9 @@ def apply(dsn,schema,company,actor,key,data):
 def configure(dsn,schema,company,actor,partner,key,data):
     data=affiliate.partner_policy(data)
     def op(db):
+        if data['status']=='active' and pg.commerce_identity_available(db):
+            identity=pg.one(db,'SELECT kind,status FROM commerce_identities WHERE company=%s AND user_id=%s',company,partner)
+            if identity and (identity['status']!='active' or identity['kind'] not in ('partner','both')):raise core.Problem(409,'commerce_identity_unavailable')
         if db.execute('UPDATE affiliate_partners SET status=%s,rate_bps=%s,revision=revision+1 WHERE company=%s AND partner=%s AND revision=%s',
                       (data['status'],data['rate_bps'],company,partner,data['expected_revision'])).rowcount!=1:
             raise core.Problem(409,'affiliate_policy_changed')
@@ -54,6 +57,10 @@ def resolve(db,company,code):
     row=pg.one(db,"SELECT partner,rate_bps FROM affiliate_partners WHERE company=%s AND code=%s AND status='active' AND rate_bps>0",company,code)
     if not row:
         raise core.Problem(404,'affiliate_code_not_found')
+    if pg.commerce_identity_available(db):
+        identity=pg.one(db,'SELECT kind,status FROM commerce_identities WHERE company=%s AND user_id=%s',company,row['partner'])
+        if identity and (identity['status']!='active' or identity['kind'] not in ('partner','both')):
+            raise core.Problem(404,'affiliate_code_not_found')
     return row
 
 

@@ -67,6 +67,8 @@ class CommerceIdentityTests(unittest.TestCase):
         self.assertEqual(1800,first['total']);self.assertEqual(first,self.req('/checkout',order,cookie=logged,key=key)[0])
         self.req('/affiliate/apply',{'name':'Synthetic partner'},cookie=logged,key=uuid4())
         self.assertEqual('pending',self.req('/affiliate',cookie=logged)[0]['status'])
+        self.req('/management/partners/'+target,{'status':'active','rate_bps':2000,'expected_revision':1},cookie=owner,key=uuid4())
+        code=self.req('/affiliate',cookie=logged)[0]['code']
         before=self.req('/orders',cookie=logged)[0]['orders'];self.assertEqual(1,len(before))
         c.stop();self.start()
         self.assertEqual(before,self.req('/orders',cookie=logged)[0]['orders'])
@@ -74,6 +76,10 @@ class CommerceIdentityTests(unittest.TestCase):
         c.request(c.company_a+'/customers/'+customer+'/statement',c.login('direct'),status=404)
         self.req(review,{'action':'disable','expected_revision':2,'confirm':True},cookie=owner)
         self.req('/account',cookie=logged,status=401);self.login(reg['email'],status=403)
+        from madar import postgres_affiliate,core
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db),self.assertRaises(core.Problem) as denied:
+            postgres_affiliate.resolve(db,self.company,code)
+        self.assertEqual(404,denied.exception.status)
         with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
             self.assertEqual('disabled',c.pg.one(db,'SELECT status FROM commerce_identities WHERE user_id=%s',target)['status'])
             self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM sessions WHERE user_id=%s',target)['n'])
@@ -117,4 +123,9 @@ class CommerceIdentityTests(unittest.TestCase):
             expect(buyer.locator('#signed')).to_be_visible()
             buyer.locator('article.product').filter(has=buyer.get_by_role('heading',name='Synthetic signup product')).get_by_role('button',name='أضيفي للحقيبة').click()
             buyer.locator('#checkout').click();expect(buyer.locator('#notice')).to_contain_text('تم إنشاء طلب الاختبار')
+            expect(buyer.locator('#orders .record')).to_have_count(1)
+            row.locator('input[name=confirm]').first.check();row.get_by_role('button',name='إيقاف الحساب').click()
+            expect(row).to_contain_text('disabled')
+            expect(buyer.locator('#login')).to_be_visible(timeout=25000)
+            expect(buyer.locator('#orders .record')).to_have_count(0)
             browser.close()
