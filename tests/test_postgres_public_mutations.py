@@ -6,7 +6,7 @@ from uuid import uuid4
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from madar import blanca_gateway,core,postgres_online_commerce as commerce,postgres_public_commerce as public
-from madar import postgres_public_identity as identity,postgres_public_mutations as mutation,postgres_tenant
+from madar import postgres_public_identity as identity,postgres_public_mutations as mutation,postgres_public_execution as execution,postgres_public_auth as auth,postgres_tenant
 from test_postgres_public_commerce import ScopedCommerceTests
 from test_postgres_affiliate_finance import AffiliateAutomationTests
 
@@ -15,7 +15,7 @@ def scoped_start(self):
     c=self.c
     if not hasattr(self,'scoped_configs'):
         self.scoped_configs={}
-        for name,binder in (('public',public.bind),('identity',identity.bind),('mutation',mutation.bind)):
+        for name,binder in (('public',public.bind),('identity',identity.bind),('mutation',mutation.bind),('execution',execution.bind),('auth',auth.bind)):
             credentials=c.provision_company_writer(binder,self.company)
             setattr(self,name+'_credentials',credentials)
             config=c.database.parent/('scoped-'+name+'.json')
@@ -23,7 +23,7 @@ def scoped_start(self):
             self.scoped_configs[name]=config
     gateway=blanca_gateway.BlancaGateway(c.dsn,c.schema,self.company,self.service,{},
         public_read_config=self.scoped_configs['public'],public_identity_config=self.scoped_configs['identity'],
-        public_mutation_config=self.scoped_configs['mutation'])
+        public_mutation_config=self.scoped_configs['mutation'],public_execution_config=self.scoped_configs['execution'],public_auth_config=self.scoped_configs['auth'])
     c.start(sales_write_config=self.config,blanca_pilot=gateway)
 
 
@@ -99,14 +99,14 @@ class ScopedMutationTests(ScopedCommerceTests):
         with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
             self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM online_orders WHERE company=%s',self.company)['n'])
         def execute(k=key,p=payload):
-            return commerce.checkout(c.dsn,c.schema,self.company,self.service,buyer['customer'],k,p,public_actor=buyer['user_id'],admission_token=token)
+            return commerce.checkout(c.dsn,c.schema,self.company,self.service,buyer['customer'],k,p,public_actor=buyer['user_id'],admission_token=token,executor=c.server.blanca_pilot.public_executor)
         for k,p in ((str(uuid4()),payload),(key,{'lines':[{'product':self.product,'qty':2,'expected_unit_price':900}]})):
             with self.assertRaises(core.Problem) as error:execute(k,p)
             self.assertEqual(409,error.exception.status)
         second_token=self.login('revoked@example.test').split('=',1)[1]
         with self.assertRaises(core.Problem) as other_session:
             commerce.checkout(c.dsn,c.schema,self.company,self.service,buyer['customer'],key,payload,
-                public_actor=buyer['user_id'],admission_token=second_token)
+                public_actor=buyer['user_id'],admission_token=second_token,executor=c.server.blanca_pilot.public_executor)
         self.assertEqual(409,other_session.exception.status)
         with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
             db.execute("UPDATE public_mutation_intents SET expires_at=clock_timestamp()-interval '1 second' WHERE company=%s AND command_key=%s",(self.company,key))
@@ -135,7 +135,7 @@ class ScopedMutationTests(ScopedCommerceTests):
         writer.admit(token,key,'checkout',{'payload':payload,'referral':None})
         def execute(**kw):
             return commerce.checkout(c.dsn,c.schema,self.company,self.service,buyer['customer'],key,payload,
-                public_actor=buyer['user_id'],admission_token=token,**kw)
+                public_actor=buyer['user_id'],admission_token=token,executor=c.server.blanca_pilot.public_executor,**kw)
         with self.assertRaises(core.Problem) as denied:
             execute(source='DIRECT_REFERRAL',referral='synthetic')
         self.assertEqual(400,denied.exception.status)
@@ -159,6 +159,50 @@ class ScopedMutationTests(ScopedCommerceTests):
         after=counts()
         self.assertEqual((1,1,1,2),(after[0]-before[0],after[1]-before[1],after[2]-before[2],after[5]-before[5]))
         self.assertGreater(after[3],before[3]);self.assertGreater(after[4],before[4])
+
+
+    def test_execution_and_authentication_role_boundaries(self):
+        c=self.c;owner=self.login('approval@example.test');self.publish(owner)
+        cookie,buyer=self.buyer(owner,'roles@example.test','01011116666','both')
+        token=cookie.split('=',1)[1];key=str(uuid4());data={'lines':[{'product':self.product,'qty':1,'expected_unit_price':900}]}
+        # No raw credential tables, stock UPDATE, or journal INSERT on the executor.
+        exec_dsn=make_conninfo(c.dsn,**self.execution_credentials)
+        auth_dsn=make_conninfo(c.dsn,**self.auth_credentials)
+        for dsn,queries in ((exec_dsn,('SELECT * FROM users','SELECT * FROM sessions','UPDATE products SET reserved=0','DELETE FROM journal',"UPDATE affiliate_payout_requests SET status='paid'")),
+                            (auth_dsn,('SELECT * FROM users','SELECT * FROM sessions','UPDATE products SET stock=0','DELETE FROM sessions'))):
+            for query in queries:
+                with closing(c.pg.connect(dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company,writable=True):
+                    with self.assertRaises(c.pg.DatabaseError):db.execute(query)
+        # No admission means no business visibility even with the bound tenant GUC.
+        with closing(c.pg.connect(exec_dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company):
+            self.assertEqual(0,c.pg.one(db,'SELECT count(id) AS n FROM orders')['n'])
+            self.assertEqual(0,c.pg.one(db,'SELECT count(id) AS n FROM products')['n'])
+        with closing(c.pg.connect(auth_dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company,writable=True):
+            self.assertIsNone(c.pg.one(db,'SELECT * FROM public_auth_lookup(%s,%s)',self.company,'direct@example.test'))
+            self.assertFalse(c.pg.one(db,'SELECT * FROM public_auth_create(%s,%s,%s,%s)',self.company,buyer['user_id'],'wrong','a'*64)['applied'])
+        c.server.blanca_pilot.intent_writer.admit(token,key,'checkout',{'payload':data,'referral':None})
+        with closing(c.pg.connect(exec_dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company,writable=True):
+            row=c.pg.one(db,'SELECT * FROM public_exec_authorize(%s,%s,%s,%s,%s)',self.company,core.digest(token),key,'checkout',mutation.fingerprint('checkout',{'payload':data,'referral':None}))
+            self.assertEqual('accepted',row['status'])
+            self.assertGreater(c.pg.one(db,'SELECT count(id) AS n FROM products')['n'],0)
+            db.execute("SELECT set_config('madar.company',%s,true)",(c.company_a.rsplit('/',1)[-1],))
+            self.assertEqual(0,c.pg.one(db,'SELECT count(id) AS n FROM products')['n'])
+        result=self.req('/checkout',data,cookie=cookie,key=key)[0]
+        self.assertEqual(result,self.req('/checkout',data,cookie=cookie,key=key)[0])
+        # Same-company partner cannot inspect another partner's ledger rows.
+        self.req('/affiliate/apply',{'name':'Partner one'},cookie=cookie,key=uuid4())
+        second,other=self.buyer(owner,'roles-other@example.test','01011117777','partner')
+        self.req('/affiliate/apply',{'name':'Partner two'},cookie=second,key=uuid4())
+        with closing(c.pg.connect(exec_dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company):
+            self.assertEqual('accepted',c.pg.one(db,'SELECT * FROM public_exec_authorize(%s,%s,%s,%s,%s)',self.company,core.digest(token),'','affiliate.dashboard','')['status'])
+            self.assertEqual([buyer['user_id']],[r['partner'] for r in c.pg.rows(db,'SELECT partner FROM affiliate_partners')])
+            self.assertEqual(0,c.pg.one(db,'SELECT count(id) AS n FROM products')['n'])
+        self.req('/logout',{},cookie=cookie);self.req('/account',cookie=cookie,status=401)
+        self.req('/account',cookie=second)
+        # Privilege drift in the executor is a hard failure, not a trusted fallback.
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
+            db.execute(sql.SQL('GRANT SELECT ON users TO {}').format(sql.Identifier(self.execution_credentials['user'])))
+        self.req('/affiliate',cookie=second,status=503)
 
 
 class ScopedMutationFinanceTests(AffiliateAutomationTests):

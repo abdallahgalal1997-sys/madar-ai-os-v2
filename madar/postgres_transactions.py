@@ -229,7 +229,7 @@ def _sale_sequence(db, company, relation, scoped):
     return None
 
 
-def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=None,source_quote=None,scoped=False):
+def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=None,source_quote=None,scoped=False,public_checkout=False):
     flow=pg.one(db,'SELECT version,approval,fulfillment FROM flows WHERE company=%s ORDER BY version DESC LIMIT 1',company)
     if flow is None or (not lifecycle and (flow['approval'] or flow['fulfillment'])):
         raise core.Problem(409,'postgres_write_scope')
@@ -264,7 +264,7 @@ def _sale(db,company,actor,role,customer,data,*,lifecycle=False,priced_lines=Non
         order={'id':child,'product':product,'qty':qty,'total':line['total'],'stock_rep':rep}
         state='waiting'
         if not flow['approval']:
-            state=_start(db,company,actor,order,flow['fulfillment'],scoped=scoped)
+            state=_start(db,company,actor,order,flow['fulfillment'],scoped=scoped,public_checkout=public_checkout)
         _document_line(db, company, ident, pos, line, order=child)
         results.append({**line,'id':child,'status':state})
     receipt=None
@@ -369,15 +369,21 @@ def _invoice(db,company,actor,order,*,reserved=False,scoped=False):
     core.audit(db,company,actor,'invoice.posted',child,{'order':child},backend=pg)
 
 
-def _start(db,company,actor,order,fulfillment,*,scoped=False):
+def _start(db,company,actor,order,fulfillment,*,scoped=False,public_checkout=False):
     if not fulfillment:
+        if public_checkout:raise core.Problem(409,'online_fulfillment_policy_unsupported')
         _invoice(db,company,actor,order,scoped=scoped)
         return 'invoiced'
     qty=order['qty']; product=order['product']; position=_sale_location_balance(db,company,order,scoped=scoped)
     if position['stock']-position['reserved']<qty:
         raise core.Problem(409,'stock_short')
-    _change_sale_stock(db,company,order,0,qty)
-    _stage(db,company,actor,order,'preparing')
+    if public_checkout:
+        if not pg.one(db,'SELECT * FROM public_exec_reserve(%s,%s)',company,order['id'])['applied']:
+            raise core.Problem(409,'stock_short')
+        core.audit(db,company,actor,'order.preparing',order['id'],{'order':order['id']},backend=pg)
+    else:
+        _change_sale_stock(db,company,order,0,qty)
+        _stage(db,company,actor,order,'preparing')
     _reconciled_position(db,company,product,scoped=scoped)
     return 'preparing'
 

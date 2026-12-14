@@ -24,7 +24,7 @@ def checkout_intent(data):
 
 
 class BlancaGateway:
-    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None, public_identity_config=None,public_mutation_config=None):
+    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None, public_identity_config=None,public_mutation_config=None,public_execution_config=None,public_auth_config=None):
         # Check before importing the optional driver; default runtime never needs it.
         if (os.environ.get('MADAR_ENV')!='test' or not dsn or
                 dsn!=os.environ.get('MADAR_TEST_POSTGRES_DSN') or
@@ -42,6 +42,8 @@ class BlancaGateway:
         self.public_reader=None
         self.identity_writer=None
         self.intent_writer=None
+        self.public_executor=None
+        self.public_auth=None
         self.mutation_scope_required=False
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
@@ -76,13 +78,23 @@ class BlancaGateway:
             from madar.postgres_public_identity import IdentityWriter
             self.identity_writer=IdentityWriter(dsn,schema,company,public_identity_config)
 
-        if self.mutation_scope_required and any(config is None for config in (public_read_config,public_identity_config,public_mutation_config)):
-            raise ValueError('Migration 041 requires all three scoped public service credentials.')
+        if self.mutation_scope_required and any(config is None for config in (public_read_config,public_identity_config,public_mutation_config,public_execution_config,public_auth_config)):
+            raise ValueError('Migration 041 requires all five scoped public service credentials.')
         if public_mutation_config is not None:
             if not self.current_snapshot or not self.identity_enabled or self.bindings or self.partner_identities:
                 raise ValueError('Scoped mutations require reviewed identities without fixture bindings.')
             from madar.postgres_public_mutations import IntentWriter
             self.intent_writer=IntentWriter(dsn,schema,company,public_mutation_config)
+
+        if public_execution_config is not None:
+            if not self.mutation_scope_required:raise ValueError('Public execution requires migration 041.')
+            from madar.postgres_public_execution import Executor
+            self.public_executor=Executor(dsn,schema,company,public_execution_config)
+
+        if public_auth_config is not None:
+            if not self.mutation_scope_required:raise ValueError('Scoped authentication requires migration 041.')
+            from madar.postgres_public_auth import Authentication
+            self.public_auth=Authentication(dsn,schema,company,public_auth_config)
 
     def _db(self):
         from madar import postgres_storage as pg
@@ -94,6 +106,7 @@ class BlancaGateway:
         if self.identity_enabled:
             from madar import postgres_commerce_identity as identity
             identity.throttle(self.dsn,self.schema,self.company,peer,data.get('email'),'login',writer=self.identity_writer)
+        if self.public_auth is not None:return self.public_auth.login(data)
         pg, db = self._db()
         with closing(db):
             token=core.login(db,data,backend=pg)
@@ -105,6 +118,7 @@ class BlancaGateway:
         return token
 
     def logout(self, token):
+        if self.public_auth is not None:return self.public_auth.logout(token)
         pg, db = self._db()
         with closing(db),pg.write(db):
             core.revoke_session(db,token,backend=pg)
@@ -172,13 +186,25 @@ class BlancaGateway:
                 with closing(db),pg.read(db):result.update(identity_enabled=True,signup_enabled=identity.policy(db,self.company)['signup_enabled'])
             if self.finance_enabled:result['finance_enabled']=True
             return result
+        if self.public_auth is not None and method=='GET' and path=='/account':
+            row=self.public_auth.account(token)
+            result={'customer_linked':bool(row['customer_linked']),'mode':'TEST_ONLY'}
+            if row['identity_status'] is not None:result.update(identity_status=row['identity_status'],identity_kind=row['identity_kind'])
+            return result
+        if self.public_auth is not None and self.public_reader is not None and method=='GET' and path=='/orders':
+            row=self.public_auth.account(token)
+            if not row['customer_linked']:raise core.Problem(403,'online_customer_not_linked')
+            return self.public_reader.orders(token)
+        if self.public_executor is not None and method=='GET' and path=='/affiliate':
+            from madar import postgres_affiliate as partners
+            return partners.dashboard(self.dsn,self.schema,self.company,None,reviewed=True,executor=self.public_executor,token=token)
         if self.intent_writer is not None and method=='POST':
             base=(self.dsn,self.schema,self.company)
             if path=='/checkout':
                 payload,referral=checkout_intent(data)
                 actor=self.intent_writer.admit(token,key,'checkout',{'payload':payload,'referral':referral})
                 return commerce.checkout(*base,self.service_actor,actor['customer'],key,payload,
-                    source='AFFILIATE' if referral else 'ORGANIC',referral=referral,public_actor=actor['actor'],admission_token=token)
+                    source='AFFILIATE' if referral else 'ORGANIC',referral=referral,public_actor=actor['actor'],admission_token=token,executor=self.public_executor)
             if path in ('/affiliate/apply','/affiliate/payouts'):
                 from madar import postgres_affiliate as partners
                 if path=='/affiliate/apply':
@@ -190,7 +216,7 @@ class BlancaGateway:
                     core.receipt_amount(data)
                     operation='affiliate.payout';command=partners.request_payout
                 actor=self.intent_writer.admit(token,key,operation,data)
-                return command(*base,actor['actor'],key,data,reviewed=True,admission_token=token)
+                return command(*base,actor['actor'],key,data,reviewed=True,admission_token=token,executor=self.public_executor)
         pg,db=self._db()
         with closing(db),pg.transaction(db,'SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY'):
             pg.lock_session(db,core.digest(token),shared=True)

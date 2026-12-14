@@ -107,9 +107,15 @@ class IntentWriter(PublicReader):
         raise core.Problem(code,error)
 
 
-def authorize(db,company,actor,customer,key,operation,data,token):
+def authorize(db,company,actor,customer,key,operation,data,token,*,scoped=False):
     """Called after session and shared business locks, before command replay."""
     validate_key(key)
+    if scoped:
+        row=pg.one(db,'SELECT * FROM public_exec_authorize(%s,%s,%s,%s,%s)',company,core.digest(token),key,operation,fingerprint(operation,data))
+        if row['status']=='login':raise core.Problem(401,'login_required')
+        if row['status']!='accepted':raise core.Problem(409,'public_mutation_not_admitted')
+        if row['actor']!=actor or (operation=='checkout' and row['customer']!=customer):raise core.Problem(403,'blanca_identity_unavailable')
+        return
     current=core.identity(db,token,backend=pg)
     if current['id']!=actor or current['master']:
         raise core.Problem(403,'blanca_identity_unavailable')
@@ -127,6 +133,10 @@ def authorize(db,company,actor,customer,key,operation,data,token):
         raise core.Problem(409,'public_mutation_not_admitted')
 
 
-def complete(db,company,key):
+def complete(db,company,key,*,scoped=False):
+    if scoped:
+        if not pg.one(db,'SELECT * FROM public_exec_complete(%s,%s)',company,key)['applied']:
+            raise core.Problem(409,'public_mutation_not_admitted')
+        return
     result=db.execute('UPDATE public_mutation_intents SET completed_at=COALESCE(completed_at,clock_timestamp()) WHERE company=%s AND command_key=%s',(company,key))
     if result.rowcount!=1:raise core.Problem(409,'public_mutation_not_admitted')

@@ -84,16 +84,19 @@ def new_user(db, data, master=False, *, postgres=False):
     return uid
 
 
-def login(db, data, *, backend=storage):
-    email = email_address(data)
+def verify_login(data, user):
     password = data.get('password')
     if not isinstance(password, str) or len(password) > 256:
         raise Problem(401, 'login_failed')
-    user = backend.find_login_user(db, email)
     stored = user['password'] if user else '00' * 16 + ':' + '00' * 64
     salt, expected = stored.split(':')
     if not hmac.compare_digest(password_digest(password, bytes.fromhex(salt)), expected) or not user:
         raise Problem(401, 'login_failed')
+
+
+def login(db, data, *, backend=storage):
+    user = backend.find_login_user(db,email_address(data))
+    verify_login(data,user)
     token = secrets.token_urlsafe(32)
     with backend.write(db):
         now = int(time.time())

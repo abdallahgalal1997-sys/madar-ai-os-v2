@@ -4,7 +4,7 @@ Company, customer identity, service actor, and referral are established by the
 future authenticated gateway, never by raw public JSON. All writes reuse the
 central PostgreSQL transaction adapter and its audit/outbox and stock ledger.
 """
-from contextlib import closing
+from contextlib import closing,contextmanager
 from madar import core, online_commerce as online, postgres_storage as pg, postgres_transactions as tx, postgres_write
 
 
@@ -110,7 +110,23 @@ def offers(dsn,schema,company):
         return pg.rows(db,'SELECT code,title,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND published ORDER BY code',company)
 
 
-def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None,admission_token=None):
+@contextmanager
+def _execution(dsn,schema,company,token,executor):
+    if executor is not None:
+        if executor.company!=company or executor.schema!=schema or token is None:
+            raise core.Problem(403,'public_mutation_admission_required')
+        with executor.transaction() as db:
+            pg.lock_session(db,core.digest(token),shared=True)
+            db.execute('SELECT lock_staff_sale(%s)',(company,))
+            yield db
+    else:
+        with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+            if token is not None:pg.lock_session(db,core.digest(token),shared=True)
+            tx._lock_runtime(db,schema)
+            yield db
+
+
+def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None,admission_token=None,executor=None):
     _scope(dsn,schema); online.checkout_lines(data)
     if admission_token is not None and source!=('AFFILIATE' if referral else 'ORGANIC'):
         raise core.Problem(400,'invalid_public_attribution')
@@ -121,15 +137,15 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
         online.attribution(source,referral)
     # Include trusted identity and attribution in fingerprint to prevent cross-customer replay.
     command_data={'customer':customer,'source':source,'referral':referral,'checkout':data}
-    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
-        if admission_token is not None:pg.lock_session(db,core.digest(admission_token),shared=True)
-        tx._lock_runtime(db,schema); _owner(db,company,service_actor)
-        if pg.public_intents_available(db) and admission_token is None:
+    with _execution(dsn,schema,company,admission_token,executor) as db:
+        scoped=executor is not None
+        if pg.public_intents_available(db) and (admission_token is None or not scoped):
             raise core.Problem(403,'public_mutation_admission_required')
         if admission_token is not None:
             from madar import postgres_public_mutations as admission
-            admission.authorize(db,company,public_actor,customer,key,'checkout',{'payload':data,'referral':referral},admission_token)
-        if public_actor is not None:
+            admission.authorize(db,company,public_actor,customer,key,'checkout',{'payload':data,'referral':referral},admission_token,scoped=scoped)
+        _owner(db,company,service_actor)
+        if public_actor is not None and not scoped:
             # Revalidate reviewed identity under the same business lock as pricing,
             # stock allocation and idempotent replay. Never trust a customer ID
             # supplied by the HTTP client.
@@ -139,8 +155,8 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
                    AND i.kind IN ('customer','both') AND u.master=0
                    AND NOT EXISTS(SELECT 1 FROM members m WHERE m.user_id=i.user_id)""",company,public_actor,customer):
                 raise core.Problem(403,'online_customer_not_linked')
-            if referral and pg.one(db,'SELECT 1 FROM affiliate_partners WHERE company=%s AND partner=%s AND code=%s',company,public_actor,referral):
-                raise core.Problem(409,'self_referral_forbidden')
+        if public_actor is not None and referral and pg.one(db,'SELECT 1 FROM affiliate_partners WHERE company=%s AND partner=%s AND code=%s',company,public_actor,referral):
+            raise core.Problem(409,'self_referral_forbidden')
         if not pg.one(db,'SELECT id FROM customers WHERE company=%s AND id=%s',company,customer):
             raise core.Problem(404,'customer_not_found')
         def operation():
@@ -154,21 +170,21 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
                 raise core.Problem(409,'online_fulfillment_policy_unsupported')
             lines=online.price_checkout(data,lambda p:_product(db,company,p),
                 lambda code:pg.one(db,'SELECT published,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND code=%s',company,code))
-            doc=tx._sale(db,company,service_actor,'owner',customer,{'lines':data['lines']},lifecycle=True,priced_lines=lines)
+            doc=tx._sale(db,company,service_actor,'owner',customer,{'lines':data['lines']},lifecycle=True,priced_lines=lines,scoped=scoped,public_checkout=scoped)
             offer=data.get('offer',{})
             db.execute('INSERT INTO online_orders(company,document,acquisition_source,referral,offer_code,offer_revision) VALUES (%s,%s,%s,%s,%s,%s)',
                        (company,doc['id'],source,referral,offer.get('code'),offer.get('revision')))
             if partner:
                 db.execute('INSERT INTO affiliate_attributions(company,document,partner,rate_bps) VALUES (%s,%s,%s,%s)',
                            (company,doc['id'],partner['partner'],partner['rate_bps']))
-                tx._affiliate_changed(db,company,service_actor,doc['id'])
+                tx._affiliate_changed(db,company,service_actor,doc['id'],scoped=scoped)
             core.audit(db,company,service_actor,'online.order.created',doc['id'],{'document':doc['id'],'channel':'ONLINE_STORE'},backend=pg)
             for line in lines:
                 core.audit(db,company,service_actor,'inventory.reserved',line['product'],{'product':line['product'],'document':doc['id']},backend=pg)
             # Explicit safe response rather than staff sales payload.
             return {'id':doc['id'],'status':doc['status'],'total':doc['total'],'channel':'ONLINE_STORE','acquisition_source':source}
         result=core.command(db,company,{'id':service_actor},key,'/online/checkout',command_data,operation,backend=pg)
-        if admission_token is not None:admission.complete(db,company,key)
+        if admission_token is not None:admission.complete(db,company,key,scoped=scoped)
         return result
 
 
