@@ -115,3 +115,39 @@ class ScopedCommerceTests(CommerceIdentityTests):
                    lambda:partners.dashboard(*base,reviewed=True)):
             with self.assertRaises(core.Problem) as error:op()
             self.assertEqual(403,error.exception.status)
+
+    def test_scoped_snapshot_restore_keeps_routines_private(self):
+        from madar import postgres_recovery
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from psycopg import sql
+        c=self.c;owner=self.login('approval@example.test')
+        self.req('/management/identity/policy',{'signup_enabled':True,'expected_revision':0},cookie=owner)
+        self.req('/register',self.registration())
+        self.login(self.registration()['email'])
+        target=os.environ['MADAR_TEST_POSTGRES_RESTORE_DSN'];schema=c.schema
+        def cleanup():
+            with closing(c.pg.connect(target,schema)) as db,c.pg.write(db):
+                db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))
+        self.addCleanup(cleanup)
+        c.stop()
+        with TemporaryDirectory() as directory:
+            archive=Path(directory)/'scoped-public.dump'
+            with closing(c.pg.connect(c.dsn,schema)) as db:
+                identities=c.pg.rows(db,'SELECT company,user_id,kind,status,customer,revision FROM commerce_identities ORDER BY user_id')
+                limits=c.pg.rows(db,'SELECT company,bucket,window_start,attempts FROM commerce_auth_limits ORDER BY company,bucket,window_start')
+                postgres_recovery._native(db,'pg_dump','--format=custom','--no-owner','--no-privileges','--schema='+schema,
+                    '--exclude-table-data='+schema+'.sessions','--exclude-table-data='+schema+'.tenant_bindings','--file='+str(archive))
+            self.assertGreater(postgres_recovery.restore_unbound_staging_snapshot(c.dsn,target,schema,archive),0)
+            with closing(c.pg.connect(target,schema)) as db,c.pg.read(db):
+                self.assertEqual(identities,c.pg.rows(db,'SELECT company,user_id,kind,status,customer,revision FROM commerce_identities ORDER BY user_id'))
+                self.assertEqual(limits,c.pg.rows(db,'SELECT company,bucket,window_start,attempts FROM commerce_auth_limits ORDER BY company,bucket,window_start'))
+                for table in ('sessions','tenant_bindings'):
+                    self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM '+table)['n'])
+                routines=c.pg.rows(db,"""SELECT p.proname,NOT EXISTS(
+                    SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+                    WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS private
+                    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                    WHERE n.nspname=%s AND p.prosecdef""",schema)
+                self.assertTrue((set(public.FUNCTIONS)|set(identity.FUNCTIONS)) <= {r['proname'] for r in routines})
+                self.assertTrue(all(r['private'] for r in routines))

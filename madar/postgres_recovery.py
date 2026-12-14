@@ -106,6 +106,21 @@ def restore_unbound_staging_snapshot(source_dsn, target_dsn, schema, archive):
             filtered.write_text('\n'.join(kept)+'\n',encoding='utf-8')
             _native(target,'pg_restore','--exit-on-error','--single-transaction','--no-owner','--no-privileges',
                     '--use-list='+str(filtered),str(archive))
+        # pg_restore --no-privileges omits REVOKE EXECUTE FROM PUBLIC too.
+        # PostgreSQL grants function execution to PUBLIC by default. Keep the
+        # destination private and revoke before fresh role bindings are allowed.
+        with postgres.write(target):
+            namespace=sql.Identifier(schema)
+            target.execute(sql.SQL('REVOKE ALL ON SCHEMA {} FROM PUBLIC').format(namespace))
+            target.execute(sql.SQL('REVOKE ALL ON ALL TABLES IN SCHEMA {} FROM PUBLIC').format(namespace))
+            target.execute(sql.SQL('REVOKE ALL ON ALL SEQUENCES IN SCHEMA {} FROM PUBLIC').format(namespace))
+            target.execute(sql.SQL('REVOKE ALL ON ALL FUNCTIONS IN SCHEMA {} FROM PUBLIC').format(namespace))
+            if postgres.one(target,"""SELECT EXISTS (
+                SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+                CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a
+                WHERE n.nspname=%s AND p.prosecdef AND a.grantee=0 AND a.privilege_type='EXECUTE'
+            ) AS exposed""",schema)['exposed']:
+                raise RuntimeError('Restored privileged routines must not be public.')
         # Do not return a restored schema as ready until historical session and
         # binding data have been confirmed absent.
         excluded=('sessions','tenant_bindings')+ (('native_push_tokens',) if postgres.native_push_available(target) else ())
