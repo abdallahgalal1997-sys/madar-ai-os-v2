@@ -19,7 +19,7 @@ def _scope(dsn,schema):
         if not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}',schema):
             raise RuntimeError('Invalid C14 test schema.')
         with closing(pg.connect(dsn,schema)) as db,pg.read(db):
-            if [r['version'] for r in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41))):
+            if [r['version'] for r in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41)),list(range(1,42))):
                 raise RuntimeError('C14 commerce schema not ready.')
 
 
@@ -110,7 +110,7 @@ def offers(dsn,schema,company):
         return pg.rows(db,'SELECT code,title,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND published ORDER BY code',company)
 
 
-def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None):
+def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None,admission_token=None):
     _scope(dsn,schema); online.checkout_lines(data)
     if source=='AFFILIATE' and schema.startswith(('madar_pilot_c07_','madar_pilot_c14_')):
         from madar import affiliate
@@ -120,7 +120,13 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
     # Include trusted identity and attribution in fingerprint to prevent cross-customer replay.
     command_data={'customer':customer,'source':source,'referral':referral,'checkout':data}
     with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        if admission_token is not None:pg.lock_session(db,core.digest(admission_token),shared=True)
         tx._lock_runtime(db,schema); _owner(db,company,service_actor)
+        if pg.public_intents_available(db) and admission_token is None:
+            raise core.Problem(403,'public_mutation_admission_required')
+        if admission_token is not None:
+            from madar import postgres_public_mutations as admission
+            admission.authorize(db,company,public_actor,customer,key,'checkout',{'payload':data,'referral':referral},admission_token)
         if public_actor is not None:
             # Revalidate reviewed identity under the same business lock as pricing,
             # stock allocation and idempotent replay. Never trust a customer ID
@@ -159,7 +165,9 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
                 core.audit(db,company,service_actor,'inventory.reserved',line['product'],{'product':line['product'],'document':doc['id']},backend=pg)
             # Explicit safe response rather than staff sales payload.
             return {'id':doc['id'],'status':doc['status'],'total':doc['total'],'channel':'ONLINE_STORE','acquisition_source':source}
-        return core.command(db,company,{'id':service_actor},key,'/online/checkout',command_data,operation,backend=pg)
+        result=core.command(db,company,{'id':service_actor},key,'/online/checkout',command_data,operation,backend=pg)
+        if admission_token is not None:admission.complete(db,company,key)
+        return result
 
 
 def order_channel(db,company,document):

@@ -136,8 +136,9 @@ class ScopedCommerceTests(CommerceIdentityTests):
             with closing(c.pg.connect(c.dsn,schema)) as db:
                 identities=c.pg.rows(db,'SELECT company,user_id,kind,status,customer,revision FROM commerce_identities ORDER BY user_id')
                 limits=c.pg.rows(db,'SELECT company,bucket,window_start,attempts FROM commerce_auth_limits ORDER BY company,bucket,window_start')
+                extra=['--exclude-table-data='+schema+'.'+t for t in ('native_push_tokens','public_mutation_intents') if c.pg.one(db,'SELECT to_regclass(%s) IS NOT NULL AS present',t)['present']]
                 postgres_recovery._native(db,'pg_dump','--format=custom','--no-owner','--no-privileges','--schema='+schema,
-                    '--exclude-table-data='+schema+'.sessions','--exclude-table-data='+schema+'.tenant_bindings','--file='+str(archive))
+                    '--exclude-table-data='+schema+'.sessions','--exclude-table-data='+schema+'.tenant_bindings',*extra,'--file='+str(archive))
             self.assertGreater(postgres_recovery.restore_unbound_staging_snapshot(c.dsn,target,schema,archive),0)
             with closing(c.pg.connect(target,schema)) as db,c.pg.read(db):
                 self.assertEqual(identities,c.pg.rows(db,'SELECT company,user_id,kind,status,customer,revision FROM commerce_identities ORDER BY user_id'))

@@ -41,6 +41,7 @@ def _lock_runtime(db, schema):
     if schema.startswith('madar_pilot_c14_') and pg.affiliate_finance_available(db): version=38
     if schema.startswith('madar_pilot_c14_') and pg.affiliate_automation_available(db): version=39
     if schema.startswith('madar_pilot_c14_') and pg.native_push_available(db): version=40
+    if schema.startswith('madar_pilot_c14_') and pg.public_intents_available(db): version=41
     if [r['version'] for r in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] != list(range(1,version+1)):
         raise RuntimeError(f'Isolated transaction runtime requires migration {version:03d}.')
     db.execute('LOCK TABLE '+','.join(runtime_lock_tables(version))+' IN SHARE ROW EXCLUSIVE MODE')

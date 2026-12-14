@@ -21,20 +21,29 @@ def _require_reviewed_partner(db,company,actor):
         raise core.Problem(403,'blanca_identity_unavailable')
 
 
-def _run(dsn,schema,company,actor,key,route,data,op,*,staff=False,reviewed=False):
+def _run(dsn,schema,company,actor,key,route,data,op,*,staff=False,reviewed=False,admission_token=None):
     _scope(dsn,schema)
     with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+        if admission_token is not None:pg.lock_session(db,core.digest(admission_token),shared=True)
         tx._lock_runtime(db,schema)
+        if pg.public_intents_available(db) and route in ('/affiliate/apply','/affiliate/payouts') and admission_token is None:
+            raise core.Problem(403,'public_mutation_admission_required')
+        if admission_token is not None:
+            from madar import postgres_public_mutations as admission
+            operation={'/affiliate/apply':'affiliate.apply','/affiliate/payouts':'affiliate.payout'}[route]
+            admission.authorize(db,company,actor,None,key,operation,data,admission_token)
         if staff:
             from madar.postgres_online_commerce import _owner
             _owner(db,company,actor)
         elif not pg.one(db,'SELECT id FROM users WHERE id=%s',actor) or not pg.one(db,'SELECT id FROM companies WHERE id=%s',company):
             raise core.Problem(404,'affiliate_identity_not_found')
         if reviewed:_require_reviewed_partner(db,company,actor)
-        return core.command(db,company,{'id':actor},key,route,data,lambda:op(db),backend=pg)
+        result=core.command(db,company,{'id':actor},key,route,data,lambda:op(db),backend=pg)
+        if admission_token is not None:admission.complete(db,company,key)
+        return result
 
 
-def apply(dsn,schema,company,actor,key,data,*,reviewed=False):
+def apply(dsn,schema,company,actor,key,data,*,reviewed=False,admission_token=None):
     if not isinstance(data,dict) or set(data)!={'name'}:
         raise core.Problem(400,'invalid_affiliate_application')
     name=core.field(data,'name',120)
@@ -44,7 +53,7 @@ def apply(dsn,schema,company,actor,key,data,*,reviewed=False):
         db.execute("INSERT INTO affiliate_partners(company,partner,name,code,status) VALUES (%s,%s,%s,%s,'pending')",(company,actor,name,token_hex(16)))
         core.audit(db,company,actor,'affiliate.applied',actor,{'partner':actor},backend=pg)
         return {'status':'pending','revision':1}
-    return _run(dsn,schema,company,actor,key,'/affiliate/apply',data,op,reviewed=reviewed)
+    return _run(dsn,schema,company,actor,key,'/affiliate/apply',data,op,reviewed=reviewed,admission_token=admission_token)
 
 
 def configure(dsn,schema,company,actor,partner,key,data):
@@ -143,7 +152,7 @@ def dashboard(dsn,schema,company,actor,*,reviewed=False):
         return _summary(db,company,actor)
 
 
-def request_payout(dsn,schema,company,actor,key,data,*,reviewed=False):
+def request_payout(dsn,schema,company,actor,key,data,*,reviewed=False,admission_token=None):
     if not isinstance(data,dict) or set(data)!={'amount'}:
         raise core.Problem(400,'invalid_payout_request')
     amount=core.receipt_amount(data)
@@ -154,7 +163,7 @@ def request_payout(dsn,schema,company,actor,key,data,*,reviewed=False):
         db.execute("INSERT INTO affiliate_payout_requests(company,id,partner,amount,status) VALUES (%s,%s,%s,%s,'pending')",(company,ident,actor,amount))
         core.audit(db,company,actor,'affiliate.payout.requested',ident,{'partner':actor},backend=pg)
         return {'id':ident,'status':'pending','amount':amount}
-    return _run(dsn,schema,company,actor,key,'/affiliate/payouts',data,op,reviewed=reviewed)
+    return _run(dsn,schema,company,actor,key,'/affiliate/payouts',data,op,reviewed=reviewed,admission_token=admission_token)
 
 
 def reject_payout(dsn,schema,company,actor,request,key):

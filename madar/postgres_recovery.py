@@ -93,7 +93,7 @@ def restore_unbound_staging_snapshot(source_dsn, target_dsn, schema, archive):
         for line in toc.splitlines():
             fields=line.split(';',1)[-1].split()
             identity=tuple(fields[:2])
-            if len(fields)>5 and fields[2:5]==['TABLE','DATA',schema] and fields[5] in ('sessions','tenant_bindings','native_push_tokens'):
+            if len(fields)>5 and fields[2:5]==['TABLE','DATA',schema] and fields[5] in ('sessions','tenant_bindings','native_push_tokens','public_mutation_intents'):
                 raise RuntimeError('Archive contains historical session or binding data.')
             if len(fields)>2 and fields[2]=='POLICY' and identity in omit:
                 removed.add(identity)
@@ -124,6 +124,7 @@ def restore_unbound_staging_snapshot(source_dsn, target_dsn, schema, archive):
         # Do not return a restored schema as ready until historical session and
         # binding data have been confirmed absent.
         excluded=('sessions','tenant_bindings')+ (('native_push_tokens',) if postgres.native_push_available(target) else ())
+        if postgres.public_intents_available(target):excluded+=('public_mutation_intents',)
         for table in excluded:
             if target.execute(sql.SQL('SELECT EXISTS(SELECT 1 FROM {}) AS present').format(sql.Identifier(table))).fetchone()['present']:
                 raise RuntimeError('Restored historical credentials must not be activated.')

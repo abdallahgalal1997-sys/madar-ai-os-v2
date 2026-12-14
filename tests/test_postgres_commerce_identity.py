@@ -22,6 +22,10 @@ class CommerceIdentityTests(unittest.TestCase):
         if getattr(self,'automation_schema',False):
             self.assertEqual(39,c.pg.initialize_affiliate_automation(c.dsn,c.schema))
             self.assertEqual(39,c.pg.initialize_affiliate_automation(c.dsn,c.schema))
+        if getattr(self,'mutation_schema',False):
+            self.assertEqual(40,c.pg.initialize_native_push(c.dsn,c.schema))
+            self.assertEqual(41,c.pg.initialize_public_mutation_intents(c.dsn,c.schema))
+            self.assertEqual(41,c.pg.initialize_public_mutation_intents(c.dsn,c.schema))
         c.start();c.configure_sales_writers()
         self.owner=c.login('approval');master=c.login('master')
         workflow='/master'+self.path+'/workflow';state=c.request(workflow,master)[0]

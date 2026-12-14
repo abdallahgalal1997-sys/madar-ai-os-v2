@@ -150,7 +150,7 @@ class AffiliateFinanceTests(unittest.TestCase):
             result={}
             for row in tables:
                 name=row['table_name']
-                if name in ('sessions','tenant_bindings'):continue
+                if name in ('sessions','tenant_bindings','native_push_tokens','public_mutation_intents'):continue
                 digest=hashlib.sha256();count=0
                 for value in db.execute(sql.SQL('SELECT to_jsonb(t)::text AS value FROM {} t ORDER BY to_jsonb(t)::text COLLATE "C"').format(sql.Identifier(name))):
                     digest.update(value['value'].encode()+b'\n');count+=1
@@ -165,9 +165,10 @@ class AffiliateFinanceTests(unittest.TestCase):
             with closing(c.pg.connect(c.dsn,c.schema)) as db:
                 before=state(db);policies=generic_policies(db);expected=finance.position(db,self.company,partner)
                 cash=treasury.cash_balance(db,self.company,postgres=True)
+                extra=['--exclude-table-data='+c.schema+'.'+t for t in ('native_push_tokens','public_mutation_intents') if c.pg.one(db,'SELECT to_regclass(%s) IS NOT NULL AS present',t)['present']]
                 postgres_recovery._native(db,'pg_dump','--format=custom','--no-owner','--no-privileges',
                     '--schema='+c.schema,'--exclude-table-data='+c.schema+'.sessions',
-                    '--exclude-table-data='+c.schema+'.tenant_bindings','--file='+str(archive))
+                    '--exclude-table-data='+c.schema+'.tenant_bindings',*extra,'--file='+str(archive))
             self.assertGreater(postgres_recovery.restore_unbound_staging_snapshot(c.dsn,target,c.schema,archive),0)
             with closing(c.pg.connect(target,c.schema)) as db:
                 self.assertEqual(before,state(db))
@@ -178,7 +179,10 @@ class AffiliateFinanceTests(unittest.TestCase):
                 self.assertEqual(0,reconciliation.report(db,self.company,'owner','',postgres=True)['count'])
                 self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
                 self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM tenant_bindings')['n'])
-                self.assertEqual(39 if automatic else 38,c.pg.one(db,'SELECT max(version) AS n FROM storage_migrations')['n'])
+                if getattr(self,'mutation_schema',False):
+                    self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM public_mutation_intents')['n'])
+                    self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM native_push_tokens')['n'])
+                self.assertEqual(41 if getattr(self,'mutation_schema',False) else 39 if automatic else 38,c.pg.one(db,'SELECT max(version) AS n FROM storage_migrations')['n'])
         self.start()
 
 class AffiliateAutomationTests(AffiliateFinanceTests):

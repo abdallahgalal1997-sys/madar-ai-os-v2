@@ -24,7 +24,7 @@ def checkout_intent(data):
 
 
 class BlancaGateway:
-    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None, public_identity_config=None):
+    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None, public_identity_config=None,public_mutation_config=None):
         # Check before importing the optional driver; default runtime never needs it.
         if (os.environ.get('MADAR_ENV')!='test' or not dsn or
                 dsn!=os.environ.get('MADAR_TEST_POSTGRES_DSN') or
@@ -41,6 +41,8 @@ class BlancaGateway:
         self.finance_writer=None
         self.public_reader=None
         self.identity_writer=None
+        self.intent_writer=None
+        self.mutation_scope_required=False
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
         self.partner_identities=frozenset(partner_identities)
@@ -53,6 +55,7 @@ class BlancaGateway:
             with closing(db),pg.read(db):
                 self._owner(db,service_actor)
                 self.identity_enabled=pg.commerce_identity_available(db)
+                self.mutation_scope_required=pg.public_intents_available(db)
                 self.finance_enabled=pg.affiliate_finance_available(db)
                 for actor in self.bindings.keys()|self.partner_identities:
                     user=pg.one(db,'SELECT id,master FROM users WHERE id=%s',actor)
@@ -72,6 +75,14 @@ class BlancaGateway:
                 raise ValueError('Scoped identity writer requires reviewed commerce identities.')
             from madar.postgres_public_identity import IdentityWriter
             self.identity_writer=IdentityWriter(dsn,schema,company,public_identity_config)
+
+        if self.mutation_scope_required and public_mutation_config is None:
+            raise ValueError('Migration 041 requires scoped public mutation credentials.')
+        if public_mutation_config is not None:
+            if not self.current_snapshot or not self.identity_enabled or self.bindings or self.partner_identities:
+                raise ValueError('Scoped mutations require reviewed identities without fixture bindings.')
+            from madar.postgres_public_mutations import IntentWriter
+            self.intent_writer=IntentWriter(dsn,schema,company,public_mutation_config)
 
     def _db(self):
         from madar import postgres_storage as pg
@@ -161,6 +172,25 @@ class BlancaGateway:
                 with closing(db),pg.read(db):result.update(identity_enabled=True,signup_enabled=identity.policy(db,self.company)['signup_enabled'])
             if self.finance_enabled:result['finance_enabled']=True
             return result
+        if self.intent_writer is not None and method=='POST':
+            base=(self.dsn,self.schema,self.company)
+            if path=='/checkout':
+                payload,referral=checkout_intent(data)
+                actor=self.intent_writer.admit(token,key,'checkout',{'payload':payload,'referral':referral})
+                return commerce.checkout(*base,self.service_actor,actor['customer'],key,payload,
+                    source='AFFILIATE' if referral else 'ORGANIC',referral=referral,public_actor=actor['actor'],admission_token=token)
+            if path in ('/affiliate/apply','/affiliate/payouts'):
+                from madar import postgres_affiliate as partners
+                if path=='/affiliate/apply':
+                    if not isinstance(data,dict) or set(data)!={'name'}:raise core.Problem(400,'invalid_affiliate_application')
+                    core.field(data,'name',120)
+                    operation='affiliate.apply';command=partners.apply
+                else:
+                    if not isinstance(data,dict) or set(data)!={'amount'}:raise core.Problem(400,'invalid_payout_request')
+                    core.receipt_amount(data)
+                    operation='affiliate.payout';command=partners.request_payout
+                actor=self.intent_writer.admit(token,key,operation,data)
+                return command(*base,actor['actor'],key,data,reviewed=True,admission_token=token)
         pg,db=self._db()
         with closing(db),pg.transaction(db,'SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY'):
             pg.lock_session(db,core.digest(token),shared=True)
