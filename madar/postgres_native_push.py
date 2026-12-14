@@ -144,7 +144,7 @@ def acknowledge(db,company,actor,session,data):
 
 def status(db,company,actor,session):
     _require(db);_access(db,company,actor)
-    return {'devices':pg.rows(db,'''SELECT d.id AS device,d.revision,d.created::text AS created FROM native_push_devices d
+    return {'devices':pg.rows(db,'''SELECT d.id AS device,d.installation,d.revision,d.created::text AS created FROM native_push_devices d
         JOIN native_push_tokens t ON t.company=d.company AND t.device=d.id
         WHERE d.company=%s AND d.user_id=%s AND d.revoked_at IS NULL AND t.session_hash=%s ORDER BY d.created''',company,actor,session),
         'deliveries':pg.rows(db,'''SELECT l.device,l.revision,l.event_id,l.status,l.attempts,l.accepted_at::text AS accepted_at,l.acknowledged_at::text AS acknowledged_at

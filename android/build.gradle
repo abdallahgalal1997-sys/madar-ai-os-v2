@@ -1,16 +1,47 @@
+buildscript {
+    if (gradle.startParameter.projectProperties.get('madarFcm') == 'true') {
+        repositories { google(); mavenCentral() }
+        dependencies { classpath 'com.google.gms:google-services:4.4.2' }
+    }
+}
+
 plugins {
     id 'com.android.application' version '8.7.3'
 }
 
+def nativeFcm = providers.gradleProperty('madarFcm').orNull == 'true'
+if (nativeFcm) {
+    def config = file('google-services.json')
+    if (!config.exists()) throw new GradleException('Matching google-services.json is required (not committed).')
+    def firebase = new groovy.json.JsonSlurper().parse(config)
+    def approvedProject = System.getenv('MADAR_FCM_PROJECT_ID')
+    if (!approvedProject || firebase.project_info?.project_id != approvedProject ||
+            !firebase.client.any { it.client_info?.android_client_info?.package_name == 'com.madar.field' }) {
+        throw new GradleException('FCM package or approved project mismatch.')
+    }
+    apply plugin: 'com.google.gms.google-services'
+}
+
 android {
+    sourceSets {
+        main {
+            java.srcDir(nativeFcm ? 'src/fcm/java' : 'src/noFcm/java')
+        }
+    }
+    // FCM service is included only in the explicit variant build.
+    if (nativeFcm) {
+        sourceSets.debug.manifest.srcFile 'src/fcm/AndroidManifest.xml'
+        sourceSets.release.manifest.srcFile 'src/fcm/AndroidManifest.xml'
+    }
+
     namespace 'com.madar.field'
     compileSdk 35
     defaultConfig {
         applicationId 'com.madar.field'
         minSdk 26
         targetSdk 35
-        versionCode 12031
-        versionName '0.120.0-dev.27-v11.1-offline3'
+        versionCode 12032
+        versionName '0.120.0-dev.27-v11.1-push-prep'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -20,4 +51,5 @@ android {
 
 dependencies {
     implementation 'androidx.work:work-runtime:2.10.0'
+    if (nativeFcm) implementation 'com.google.firebase:firebase-messaging:24.1.2'
 }

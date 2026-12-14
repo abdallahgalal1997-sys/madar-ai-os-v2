@@ -83,6 +83,7 @@ public final class FieldActivity extends Activity {
     protected void onResume() {
         super.onResume();
         visible = true;
+        NativePushWorker.register(this);
         main.removeCallbacks(liveRefresh);
         main.postDelayed(liveRefresh, 10000);
         if (!busy) {
@@ -325,6 +326,14 @@ public final class FieldActivity extends Activity {
         ScrollView currentScroll = scrollView;
         currentScroll.post(() -> currentScroll.scrollTo(0, previousScroll));
         button("فتح مساحة عمل مدار V2", () -> openWorkspace(profile));
+        if(NativePushBridge.available()){
+            button(NativePushWorker.optedIn(this)?"إيقاف إشعارات الهاتف":"تفعيل إشعارات الهاتف",()->{
+                if(NativePushWorker.optedIn(this)){NativePushWorker.setEnabled(this,false);perform(this::readScreen);}
+                else if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},81);
+                }else{NativePushWorker.setEnabled(this,true);perform(this::readScreen);}
+            });
+        }else line("إشعارات FCM: غير مهيأة في نسخة الاختبار الحالية.");
         if (profile.has("account_id")) button("الطلبات والتحصيل والمتابعات · دون اتصال", () -> startActivity(new Intent(this,BusinessActivity.class)));
         if (!profile.has("started")) {
             line("التتبع يبدأ بإذنك أثناء جلسة العمل. يظهر إشعار طوال جمع الموقع.");
@@ -338,6 +347,13 @@ public final class FieldActivity extends Activity {
             if (!profile.has("session")) {
                 button("تسجيل الخروج", () -> perform(() -> signOut(profile)));
             }
+        }
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==81&&grantResults.length>0&&grantResults[0]==PackageManager.PERMISSION_GRANTED){
+            NativePushWorker.setEnabled(this,true);perform(this::readScreen);
         }
     }
 
@@ -370,6 +386,7 @@ public final class FieldActivity extends Activity {
         JSONObject me = api.request("/me", null, auth.cookie, null).body;
         state.authenticate(api.origin.toString(), me.getString("email"), auth.cookie,me.optString("account_id"));
         BusinessSyncWorker.enqueue(this);
+        NativePushWorker.register(this);
         FieldSyncWorker.enqueue(this);
         readScreen();
     }
@@ -385,6 +402,7 @@ public final class FieldActivity extends Activity {
             }
         }
         state.clearAuthentication(cookie);
+        NativePushWorker.clearAlerts(this);
         readScreen();
     }
 
