@@ -27,7 +27,8 @@ class MobileBusinessTests(unittest.TestCase):
         def body(kind,data):return {'operation_id':str(uuid4()),'account_id':c.rep_id,'kind':kind,'data':data}
         def send(envelope,token=None,status=200):
             return c.request(route,token or self.rep,data=envelope,key=envelope['operation_id'],status=status)[0]
-        order=body('order',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750}]})
+        second=c.request(self.path+'/products',self.owner,data={'name':'Offline second item','price':1200,'stock':8},key=uuid4())[0]['id']
+        order=body('order',{'customer':c.rep_customer,'lines':[{'product':c.rep_product,'qty':1,'expected_unit_price':4750},{'product':second,'qty':2,'expected_unit_price':1200}]})
         receipt=body('collection',{'customer':c.rep_customer,'amount':1775})
         followup=body('followup',{'customer':c.rep_customer,'date':fieldwork.today().isoformat(),'reason':'collection','note':'Offline draft'})
         self.assertEqual('mobile_account_mismatch',send(order,self.owner,403)['error'])
@@ -54,6 +55,7 @@ class MobileBusinessTests(unittest.TestCase):
         self.assertEqual(one,send(receipt));self.assertEqual(a,send(order))
         with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
             self.assertEqual(1,c.pg.one(db,'SELECT count(*) AS n FROM sales_documents WHERE company=%s AND id=%s',self.company,a['result_id'])['n'])
+            self.assertEqual(2,c.pg.one(db,'SELECT count(*) AS n FROM sales_document_lines WHERE company=%s AND document=%s',self.company,a['result_id'])['n'])
             self.assertEqual(1,c.pg.one(db,'SELECT count(*) AS n FROM receipts WHERE company=%s AND id=%s',self.company,one['result_id'])['n'])
             journal=c.pg.rows(db,'SELECT debit,credit,amount FROM journal WHERE company=%s AND ref=%s',self.company,one['result_id'])
             self.assertEqual([{'debit':'REP_CUSTODY','credit':'AR','amount':1775}],journal)
@@ -110,6 +112,24 @@ class MobileBusinessTests(unittest.TestCase):
         with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
             self.assertEqual(1,c.pg.one(db,'SELECT count(*) AS n FROM visits WHERE company=%s AND id=%s',self.company,ack['result_id'])['n'])
             self.assertEqual(0,c.pg.one(db,'SELECT distance FROM visit_location_checks WHERE company=%s AND visit=%s',self.company,ack['result_id'])['distance'])
-        self.assertIn('visit',c.request(self.path+'/mobile/business-context',self.rep)[0]['operations'])
+        # Approved planned visits use the captured Cairo day and the original plan uniqueness guard.
+        item=post('/weekly-plan-items',{'customer':c.rep_customer,'date':fieldwork.today().isoformat()},key=uuid4())
+        post('/weekly-plans/'+item['plan']+'/submit',{},key=uuid4())
+        c.request(self.path+'/weekly-plans/'+item['plan']+'/approve',self.owner,data={},key=uuid4())
+        ctx=c.request(self.path+'/mobile/business-context',self.rep)[0]
+        self.assertIn('visit',ctx['operations'])
+        self.assertIn(item['id'],[p['id'] for p in ctx['planned_visits']])
+        with patch('madar.location.now_ms',return_value=now+300000):
+            planned={**point,'id':str(uuid4())}
+            post(base+'/'+session+'/events',{'device':d['id'],'events':[planned]},device=d['credential'])
+            pe=envelope(planned);pe['data'].pop('customer');pe['data']['plan_item']=item['id']
+            pa=send(pe);self.assertEqual(pa,send(pe))
+            duplicate={**point,'id':str(uuid4())}
+            post(base+'/'+session+'/events',{'device':d['id'],'events':[duplicate]},device=d['credential'])
+            de=envelope(duplicate);de['data'].pop('customer');de['data']['plan_item']=item['id']
+            self.assertEqual('planned_visit_completed',send(de,409)['error'])
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            self.assertEqual(item['id'],c.pg.one(db,'SELECT plan_item FROM visits WHERE company=%s AND id=%s',self.company,pa['result_id'])['plan_item'])
+        self.assertNotIn(item['id'],[p['id'] for p in c.request(self.path+'/mobile/business-context',self.rep)[0]['planned_visits']])
         post('/location/devices/'+d['id']+'/revoke',{})
         send(e,404)
