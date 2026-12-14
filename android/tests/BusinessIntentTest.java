@@ -20,7 +20,7 @@ public final class BusinessIntentTest {
         check(!intent.accepts("accepted",op,account,company,"collection","not-an-id"));
         check(BusinessIntent.disposition(401).equals("AUTH"));
         for(int status:new int[]{400,403,404,409})check(BusinessIntent.disposition(status).equals("REVIEW"));
-        for(int status:new int[]{0,408,429,500,503})check(BusinessIntent.disposition(status).equals("PENDING"));
+        for(int status:new int[]{0,408,425,429,500,503})check(BusinessIntent.disposition(status).equals("PENDING"));
         KeyGenerator gen=KeyGenerator.getInstance("AES");gen.init(256);
         QueueCipher cipher=new QueueCipher(gen.generateKey());
         byte[] content="{\"amount\":1775}".getBytes(StandardCharsets.UTF_8);

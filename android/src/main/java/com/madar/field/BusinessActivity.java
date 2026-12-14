@@ -136,25 +136,29 @@ public final class BusinessActivity extends Activity {
             for(int n=0;n<allowed.length();n++){
                 String kind=allowed.getString(n);
                 if(kind.equals("order")&&products.isEmpty())continue;
-                kinds.add(kind);kindLabels.add(kind.equals("order")?"طلب بيع (صنف واحد)":kind.equals("collection")?"تحصيل مستقل":"متابعة عميل");
+                if(!kind.equals("prospect")&&customers.isEmpty())continue;
+                kinds.add(kind);kindLabels.add(kind.equals("order")?"طلب بيع (صنف واحد)":kind.equals("collection")?"تحصيل مستقل":kind.equals("prospect")?"عميل محتمل":kind.equals("visit")?"زيارة مرتبطة بنقطة GPS":"متابعة عميل");
             }
-            if(customers.isEmpty()||kinds.isEmpty()){text("لا توجد عمليات أو عملاء مصرح بهم في البيانات المحفوظة.");button("رجوع",this::draw);return;}
-            text("العميل");Spinner customer=spinner(labels(customers,"name"));
+            if(kinds.isEmpty()){text("لا توجد عمليات أو عملاء مصرح بهم في البيانات المحفوظة.");button("رجوع",this::draw);return;}
+            TextView custLabel=text("العميل");Spinner customer=spinner(labels(customers,"name"));
             text("نوع العملية");Spinner kind=spinner(kindLabels);
             LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);area.addView(fields);
             // Rebuild only the form fields when the type changes; avoid periodic screen replacement.
             final LinearLayout original=area;
-            final EditText[] quantity={null},amount={null},date={null},note={null};
+            final EditText[] quantity={null},amount={null},date={null},note={null},leadName={null},region={null},phone={null};
             final Spinner[] product={null};
             kind.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
                 public void onNothingSelected(AdapterView<?> parent){}
                 public void onItemSelected(AdapterView<?> parent,View view,int position,long id){
                     fields.removeAllViews();area=fields;
                     String selected=kinds.get(position);
+                    customer.setVisibility(selected.equals("prospect")?View.GONE:View.VISIBLE);custLabel.setVisibility(customer.getVisibility());
                     if(selected.equals("order")){
                         text("الصنف");product[0]=spinner(labels(products,"name"));quantity[0]=input("الكمية (قطعة)","1",android.text.InputType.TYPE_CLASS_NUMBER);
                         text("السعر حسب شريحة العميل المحفوظة؛ يعاد التحقق منه عند المزامنة. مخزن رئيسي.");
                     }else if(selected.equals("collection"))amount[0]=input("المبلغ بالجنيه","",android.text.InputType.TYPE_CLASS_NUMBER|android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                    else if(selected.equals("visit")){note[0]=input("ملاحظة الزيارة","",android.text.InputType.TYPE_CLASS_TEXT);text("تتطلب جلسة تتبع نشطة ونقطة دقيقة وحديثة؛ موقع مرجعي سابق مطلوب.");}
+                    else if(selected.equals("prospect")){leadName[0]=input("اسم العميل المحتمل","",1);region[0]=input("المنطقة","",1);phone[0]=input("الهاتف","",android.text.InputType.TYPE_CLASS_PHONE);note[0]=input("ملاحظة","",1);}
                     else {date[0]=input("تاريخ المتابعة YYYY-MM-DD",LocalDate.now().toString(),android.text.InputType.TYPE_CLASS_TEXT);note[0]=input("ملاحظة المتابعة","",android.text.InputType.TYPE_CLASS_TEXT);}
                     area=original;
                 }
@@ -162,8 +166,9 @@ public final class BusinessActivity extends Activity {
             button("حفظ العملية محلياً",()->{
                 try{
                     int ci=customer.getSelectedItemPosition(),ki=kind.getSelectedItemPosition();
-                    JSONObject customerRow=customers.get(ci);String selected=kinds.get(ki);
-                    JSONObject data=new JSONObject().put("customer",customerRow.getString("id"));
+                    String selected=kinds.get(ki);
+                    JSONObject customerRow=selected.equals("prospect")?null:customers.get(ci);
+                    JSONObject data=new JSONObject();if(customerRow!=null)data.put("customer",customerRow.getString("id"));
                     String detail;
                     if(selected.equals("order")){
                         JSONObject p=products.get(product[0].getSelectedItemPosition());
@@ -178,18 +183,36 @@ public final class BusinessActivity extends Activity {
                         long minor=new BigDecimal(amount[0].getText().toString()).movePointRight(2).longValueExact();
                         if(minor<1||minor>10_000_000_000_000L)throw new IllegalArgumentException();
                         data.put("amount",minor);detail="تحصيل مستقل "+BigDecimal.valueOf(minor,2);
+                    }else if(selected.equals("visit")){
+                        String memo=note[0].getText().toString().trim();if(memo.length()>250)throw new IllegalArgumentException();
+                        data.put("notes",memo);detail="زيارة تعتمد على نقطة التتبع عند الحفظ، لا تُعتمد قبل تحقق الخادم.";
+                    }else if(selected.equals("prospect")){
+                        String name=leadName[0].getText().toString().trim(),place=region[0].getText().toString().trim(),tel=phone[0].getText().toString().trim(),memo=note[0].getText().toString().trim();
+                        if(name.isEmpty()||name.length()>120||place.isEmpty()||place.length()>120||tel.length()>30||memo.length()>250)throw new IllegalArgumentException();
+                        data.put("name",name).put("region",place).put("phone",tel).put("note",memo);detail="عميل محتمل "+name+" (ليس عميلاً معتمداً)";
                     }else{
                         String due=LocalDate.parse(date[0].getText().toString()).toString();
                         String memo=note[0].getText().toString().trim();if(memo.isEmpty()||memo.length()>250)throw new IllegalArgumentException();
                         data.put("date",due).put("reason","general").put("note",memo);detail="متابعة "+due;
                     }
-                    new AlertDialog.Builder(this).setMessage(customerRow.getString("name")+"\n"+detail+"\nسيتم الحفظ كمعلق وليس كعملية معتمدة.")
+                    new AlertDialog.Builder(this).setMessage((customerRow==null?"عميل محتمل":customerRow.getString("name"))+"\n"+detail+"\nسيتم الحفظ كمعلق وليس كعملية معتمدة.")
                         .setNegativeButton("إلغاء",null).setPositiveButton("حفظ",(dlg,w)->work(()->{
                             JSONObject current=auth();if(!same(profile,current)||!current.getString("account_id").equals(ctx.getString("account_id")))throw new IllegalStateException("account_changed");
                             String server=current.getString("origin"),account=current.getString("account_id");
-                            BusinessIntent intent=new BusinessIntent(server,account,ctx.getString("company"),UUID.randomUUID().toString(),selected);
+                            String operation=UUID.randomUUID().toString();
+                            if(selected.equals("visit")){
+                                if(!current.has("started")||current.has("cutoff")||"review".equals(current.optString("status"))||!ctx.getString("company").equals(current.optString("company")))
+                                    throw new IllegalStateException("tracking_session_required");
+                                try(TrackingQueue tracking=new TrackingQueue(this)){
+                                    TrackingQueue.VisitPoint point=tracking.recentVisitPoint(FieldState.scope(current),android.os.SystemClock.elapsedRealtime());
+                                    if(point==null)throw new IllegalStateException("fresh_location_required");
+                                    operation=point.event;data.put("session",current.getString("session")).put("event",point.event).put("captured_at",point.captured);
+                                }
+                            }
+                            BusinessIntent intent=new BusinessIntent(server,account,ctx.getString("company"),operation,selected);
                             JSONObject envelope=new JSONObject().put("operation_id",intent.operation.toString()).put("account_id",account).put("kind",selected).put("data",data);
-                            try(BusinessQueue queue=new BusinessQueue(this)){queue.enqueue(intent,envelope);history=queue.summary(server,account);}
+                            try(BusinessQueue queue=new BusinessQueue(this)){BusinessQueue.Entry head=queue.next(server,account);if(head!=null&&"REVIEW".equals(head.state))throw new IllegalStateException("review_pending");queue.enqueue(intent,envelope);history=queue.summary(server,account);}
+                            if(selected.equals("visit"))FieldSyncWorker.enqueue(this);
                             BusinessSyncWorker.enqueue(this);
                         })).show();
                 }catch(Exception error){info.setText("راجع القيم المدخلة قبل الحفظ.");}

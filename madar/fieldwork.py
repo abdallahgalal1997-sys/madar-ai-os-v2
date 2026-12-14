@@ -135,7 +135,7 @@ def transition(db, company, user, plan_id, action, data, *, postgres=False, scop
     return {'id':plan_id, 'status':target}
 
 
-def record_visit(db, company, user, data, *, postgres=False, scoped=False):
+def record_visit(db, company, user, data, *, postgres=False, scoped=False, verified_capture=None):
     def one(sql,*params): return st.one(db,sql,params,postgres=postgres)
     def execute(sql,params): return st.execute(db,sql,params,postgres=postgres)
     if set(data) - {'customer','plan_item','notes','location'}:
@@ -144,7 +144,8 @@ def record_visit(db, company, user, data, *, postgres=False, scoped=False):
     raw_notes = data.get('notes', '')
     if not isinstance(raw_notes, str) or len(raw_notes.strip()) > 250:
         raise core.Problem(400, 'invalid_notes')
-    day = today().isoformat()
+    # Only an internal, server-validated tracking proof may override the recording day.
+    day = today().isoformat() if verified_capture is None else verified_capture["day"]
     if planned is not None:
         if not isinstance(planned, str) or 'customer' in data:
             raise core.Problem(400, 'invalid_visit_fields')
@@ -161,9 +162,11 @@ def record_visit(db, company, user, data, *, postgres=False, scoped=False):
     else:
         customer = core.field(data, 'customer')
     core.permitted_customer(db, company, user, 'rep', customer,postgres=postgres)
-    validation = visit_location.validate(db,company,customer,data.get('location'),postgres=postgres)
+    validation = (visit_location.validate(db,company,customer,data.get('location'),postgres=postgres)
+                  if verified_capture is None else verified_capture['validation'])
     visit = core.identifier()
     st.insert(db,'visits',('company','id','rep','customer','plan_item','notes','visit_date'),(company,visit,user['id'],customer,planned,raw_notes.strip(),day),postgres=postgres,scoped=scoped)
     visit_location.persist(db,company,customer,visit,validation,postgres=postgres)
-    st.audit(db,company,user,'visit.recorded',visit,{'customer':customer,'visit':visit},postgres=postgres)
+    proof = {} if verified_capture is None else {'offline_event':verified_capture['event'],'captured_at':verified_capture['captured_at']}
+    st.audit(db,company,user,'visit.recorded',visit,{'customer':customer,'visit':visit,**proof},postgres=postgres)
     return {'id':visit,'visit_date':day}

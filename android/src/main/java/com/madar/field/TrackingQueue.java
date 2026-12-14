@@ -24,7 +24,7 @@ final class TrackingQueue extends SQLiteOpenHelper {
     private static final String KEY_ALIAS = "madar.field.queue.v1";
 
     TrackingQueue(Context context) {
-        super(context, "madar-field-queue.db", null, 2);
+        super(context, "madar-field-queue.db", null, 3);
     }
 
     @Override
@@ -34,14 +34,13 @@ final class TrackingQueue extends SQLiteOpenHelper {
                 + "UNIQUE(company,device,session,event))");
         db.execSQL("CREATE INDEX pending_scope_order ON pending(company,device,session,sequence)");
         createCaptureLedger(db);
+        createVisitPoint(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion == 1 && newVersion == 2) {
-            createCaptureLedger(db);
-            return;
-        }
+        if(oldVersion==1){createCaptureLedger(db);oldVersion=2;}
+        if(oldVersion==2 && newVersion==3){createVisitPoint(db);return;}
         throw new IllegalStateException("Missing offline queue migration");
     }
 
@@ -50,7 +49,23 @@ final class TrackingQueue extends SQLiteOpenHelper {
                 + "session TEXT NOT NULL, captured INTEGER NOT NULL, PRIMARY KEY(company,device,session))");
     }
 
-    synchronized void insert(Scope scope, UUID event, long captured, byte[] payload) throws GeneralSecurityException, IOException {
+    private static void createVisitPoint(SQLiteDatabase db){
+        db.execSQL("CREATE TABLE visit_point(company TEXT NOT NULL,device TEXT NOT NULL,session TEXT NOT NULL,event TEXT NOT NULL,captured INTEGER NOT NULL,elapsed INTEGER NOT NULL,PRIMARY KEY(company,device,session))");
+    }
+    static final class VisitPoint {
+        final String event;final long captured,elapsed;
+        VisitPoint(String e,long c,long l){event=e;captured=c;elapsed=l;}
+    }
+    VisitPoint recentVisitPoint(Scope scope,long nowElapsed){
+        try(Cursor c=getReadableDatabase().query("visit_point",new String[]{"event","captured","elapsed"},Scope.WHERE,scope.args(),null,null,null)){
+            if(!c.moveToFirst())return null;
+            long age=nowElapsed-c.getLong(2);
+            if(age<0||age>120000)return null;
+            return new VisitPoint(c.getString(0),c.getLong(1),c.getLong(2));
+        }
+    }
+
+    synchronized void insert(Scope scope, UUID event, long captured, long elapsed, boolean usablePoint, byte[] payload) throws GeneralSecurityException, IOException {
         ContentValues values = new ContentValues();
         values.put("company", scope.company.toString());
         values.put("device", scope.device.toString());
@@ -65,6 +80,13 @@ final class TrackingQueue extends SQLiteOpenHelper {
                     new Object[]{scope.company.toString(), scope.device.toString(), scope.session.toString(), captured});
             db.execSQL("UPDATE capture_ledger SET captured=MAX(captured,?) WHERE " + Scope.WHERE,
                     new Object[]{captured, scope.company.toString(), scope.device.toString(), scope.session.toString()});
+            db.delete("visit_point",Scope.WHERE,scope.args());
+            if(usablePoint){
+                ContentValues proof=new ContentValues();
+                proof.put("company",scope.company.toString());proof.put("device",scope.device.toString());proof.put("session",scope.session.toString());
+                proof.put("event",event.toString());proof.put("captured",captured);proof.put("elapsed",elapsed);
+                db.insertOrThrow("visit_point",null,proof);
+            }
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -121,6 +143,7 @@ final class TrackingQueue extends SQLiteOpenHelper {
 
     void clearLedger(Scope scope) {
         getWritableDatabase().delete("capture_ledger", Scope.WHERE, scope.args());
+        getWritableDatabase().delete("visit_point", Scope.WHERE, scope.args());
     }
 
     static synchronized QueueCipher cipher() throws GeneralSecurityException, IOException {

@@ -231,7 +231,7 @@ public final class TrackingService extends Service implements LocationListener {
         try {
             UUID id = UUID.randomUUID();
             body.put("id", id.toString()).put("kind", kind).put("elapsed_ms", elapsed).put("captured_at", captured);
-            queue.insert(scope, id, captured, body.toString().getBytes(StandardCharsets.UTF_8));
+            queue.insert(scope,id,captured,elapsed,"point".equals(kind)&&!body.optBoolean("mock",true)&&body.optDouble("accuracy",999)>0&&body.optDouble("accuracy",999)<=50,body.toString().getBytes(StandardCharsets.UTF_8));
             if (elapsed - lastSync >= 60_000) {
                 FieldSyncWorker.enqueue(this);
                 lastSync = elapsed;

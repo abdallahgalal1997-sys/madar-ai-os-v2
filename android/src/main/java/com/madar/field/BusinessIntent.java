@@ -10,7 +10,7 @@ final class BusinessIntent {
     BusinessIntent(String server, String account, String company, String operation, String kind) {
         this.origin=UUID.nameUUIDFromBytes(("MADAR-business-origin-v1:"+server).getBytes(StandardCharsets.UTF_8));
         this.account=canonical(account);this.company=canonical(company);this.operation=canonical(operation);
-        if (!("order".equals(kind)||"collection".equals(kind)||"followup".equals(kind)))
+        if (!("order".equals(kind)||"collection".equals(kind)||"followup".equals(kind)||"prospect".equals(kind)||"visit".equals(kind)))
             throw new IllegalArgumentException("invalid_business_kind");
         this.kind=kind;
     }
@@ -27,7 +27,7 @@ final class BusinessIntent {
     }
     static String disposition(int status) {
         if (status==401) return "AUTH";
-        if (status==408 || status==429 || status>=500 || status==0) return "PENDING";
+        if (status==408 || status==425 || status==429 || status>=500 || status==0) return "PENDING";
         return "REVIEW";
     }
 }
