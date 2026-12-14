@@ -112,6 +112,8 @@ def offers(dsn,schema,company):
 
 def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None,admission_token=None):
     _scope(dsn,schema); online.checkout_lines(data)
+    if admission_token is not None and source!=('AFFILIATE' if referral else 'ORGANIC'):
+        raise core.Problem(400,'invalid_public_attribution')
     if source=='AFFILIATE' and schema.startswith(('madar_pilot_c07_','madar_pilot_c14_')):
         from madar import affiliate
         affiliate.referral_code(referral)

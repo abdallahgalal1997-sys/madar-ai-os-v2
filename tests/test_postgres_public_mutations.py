@@ -53,12 +53,13 @@ class ScopedMutationTests(ScopedCommerceTests):
         second,b=self.buyer(owner,'two@example.test','01011113333')
         payload={'lines':[{'product':self.product,'qty':8,'expected_unit_price':900}]}
         stale={'lines':[{'product':self.product,'qty':1,'expected_unit_price':901}]}
-        self.req('/checkout',stale,cookie=first,key=uuid4(),status=409)
+        stale_result=self.req('/checkout',stale,cookie=first,key=uuid4(),status=409)[0]
+        self.assertEqual('sales_price_changed',stale_result['error'])
         key_a,key_b=uuid4(),uuid4()
         def buy(cookie,key):
             try:return self.req('/checkout',payload,cookie=cookie,key=key)[0]
             except AssertionError as e:
-                if '409' not in str(e):raise
+                if '409' not in str(e) or 'stock_short' not in str(e):raise
                 return None
         with ThreadPoolExecutor(max_workers=2) as pool:
             f1=pool.submit(buy,first,key_a);f2=pool.submit(buy,second,key_b)
@@ -121,6 +122,43 @@ class ScopedMutationTests(ScopedCommerceTests):
         self.assertEqual(401,revoked.exception.status)
         self.req('/checkout',payload,cookie=cookie,key=key,status=401)
         self.assertEqual(8,self.req('/catalog')[0]['products'][0]['available'])
+
+
+
+    def test_atomic_rollback_after_command_and_successful_replay(self):
+        from unittest.mock import patch
+        c=self.c;owner=self.login('approval@example.test');self.publish(owner)
+        cookie,buyer=self.buyer(owner,'rollback@example.test','01011115555')
+        token=cookie.split('=',1)[1];key=str(uuid4())
+        payload={'lines':[{'product':self.product,'qty':2,'expected_unit_price':900}]}
+        writer=c.server.blanca_pilot.intent_writer
+        writer.admit(token,key,'checkout',{'payload':payload,'referral':None})
+        def execute(**kw):
+            return commerce.checkout(c.dsn,c.schema,self.company,self.service,buyer['customer'],key,payload,
+                public_actor=buyer['user_id'],admission_token=token,**kw)
+        with self.assertRaises(core.Problem) as denied:
+            execute(source='DIRECT_REFERRAL',referral='synthetic')
+        self.assertEqual(400,denied.exception.status)
+        def counts():
+            with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+                return tuple(c.pg.one(db,q,self.company)['n'] for q in (
+                    'SELECT count(*) AS n FROM online_orders WHERE company=%s',
+                    'SELECT count(*) AS n FROM sales_documents WHERE company=%s',
+                    'SELECT count(*) AS n FROM commands WHERE company=%s',
+                    'SELECT count(*) AS n FROM audit WHERE company=%s',
+                    'SELECT count(*) AS n FROM outbox o JOIN audit a ON a.id=o.id WHERE a.company=%s',
+                    'SELECT COALESCE(sum(reserved),0) AS n FROM products WHERE company=%s'))
+        before=counts()
+        with patch('madar.postgres_public_mutations.complete',side_effect=RuntimeError('synthetic completion failure')):
+            with self.assertRaisesRegex(RuntimeError,'synthetic completion failure'):execute()
+        self.assertEqual(before,counts())
+        with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.read(db):
+            self.assertIsNone(c.pg.one(db,'SELECT completed_at FROM public_mutation_intents WHERE company=%s AND command_key=%s',self.company,key)['completed_at'])
+        result=execute()
+        self.assertEqual(result,execute())
+        after=counts()
+        self.assertEqual((1,1,1,2),(after[0]-before[0],after[1]-before[1],after[2]-before[2],after[5]-before[5]))
+        self.assertGreater(after[3],before[3]);self.assertGreater(after[4],before[4])
 
 
 class ScopedMutationFinanceTests(AffiliateAutomationTests):

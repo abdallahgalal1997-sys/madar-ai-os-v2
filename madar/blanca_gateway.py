@@ -76,8 +76,8 @@ class BlancaGateway:
             from madar.postgres_public_identity import IdentityWriter
             self.identity_writer=IdentityWriter(dsn,schema,company,public_identity_config)
 
-        if self.mutation_scope_required and public_mutation_config is None:
-            raise ValueError('Migration 041 requires scoped public mutation credentials.')
+        if self.mutation_scope_required and any(config is None for config in (public_read_config,public_identity_config,public_mutation_config)):
+            raise ValueError('Migration 041 requires all three scoped public service credentials.')
         if public_mutation_config is not None:
             if not self.current_snapshot or not self.identity_enabled or self.bindings or self.partner_identities:
                 raise ValueError('Scoped mutations require reviewed identities without fixture bindings.')

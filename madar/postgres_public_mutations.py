@@ -128,4 +128,5 @@ def authorize(db,company,actor,customer,key,operation,data,token):
 
 
 def complete(db,company,key):
-    db.execute('UPDATE public_mutation_intents SET completed_at=COALESCE(completed_at,clock_timestamp()) WHERE company=%s AND command_key=%s',(company,key))
+    result=db.execute('UPDATE public_mutation_intents SET completed_at=COALESCE(completed_at,clock_timestamp()) WHERE company=%s AND command_key=%s',(company,key))
+    if result.rowcount!=1:raise core.Problem(409,'public_mutation_not_admitted')
