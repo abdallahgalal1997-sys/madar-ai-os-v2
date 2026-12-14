@@ -53,7 +53,7 @@ BINDING = '''EXISTS (SELECT 1 FROM tenant_bindings b
  AND b.company=p_company AND b.company=pg_catalog.current_setting('madar.company',true))'''
 
 
-def _safe(db,schema,principal):
+def _safe(db,schema,principal,allowed_functions=FUNCTIONS):
     """Reject elevated roles, unexpected grants and executable unsafe routines."""
     return postgres_tenant.eligible_role(db,schema,principal) is not None and pg.one(db,'''
       SELECT NOT EXISTS (
@@ -68,7 +68,7 @@ def _safe(db,schema,principal):
         WHERE n.nspname=%s AND p.prosecdef AND p.proname<>ALL(%s::text[])
          AND has_function_privilege(%s,p.oid,'EXECUTE')
       ) AS safe
-    ''',schema,principal,principal,principal,principal,schema,list(FUNCTIONS),principal)['safe']
+    ''',schema,principal,principal,principal,principal,schema,list(allowed_functions),principal)['safe']
 
 
 def bind(dsn,schema,principal,company):
@@ -99,6 +99,8 @@ def bind(dsn,schema,principal,company):
 
 
 class PublicReader:
+    functions=FUNCTIONS
+    writable=False
     def __init__(self,dsn,schema,company,config):
         _scope(dsn,schema)
         self.schema=schema;self.company=company
@@ -111,10 +113,10 @@ class PublicReader:
     @contextmanager
     def transaction(self):
         try:
-            with closing(pg.connect(self.dsn,self.schema)) as db,postgres_tenant.tenant_transaction(db,self.schema,self.company):
-                if not _safe(db,self.schema,db.info.user) or not pg.one(db,'''
+            with closing(pg.connect(self.dsn,self.schema)) as db,postgres_tenant.tenant_transaction(db,self.schema,self.company,writable=self.writable):
+                if not _safe(db,self.schema,db.info.user,self.functions) or not pg.one(db,'''
                     SELECT bool_and(has_function_privilege(f,'EXECUTE')) AS ok FROM unnest(%s::text[]) f
-                ''',[name+'('+signature+')' for name,(_,signature,_,_) in FUNCTIONS.items()])['ok']:
+                ''',[name+'('+signature+')' for name,(_,signature,_,_) in self.functions.items()])['ok']:
                     raise PermissionError('Public commerce role has unexpected privileges.')
                 yield db
         except (PermissionError,pg.DatabaseError):

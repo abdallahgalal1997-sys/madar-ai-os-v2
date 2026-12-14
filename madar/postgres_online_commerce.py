@@ -110,7 +110,7 @@ def offers(dsn,schema,company):
         return pg.rows(db,'SELECT code,title,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND published ORDER BY code',company)
 
 
-def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None):
+def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None):
     _scope(dsn,schema); online.checkout_lines(data)
     if source=='AFFILIATE' and schema.startswith(('madar_pilot_c07_','madar_pilot_c14_')):
         from madar import affiliate
@@ -121,6 +121,18 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
     command_data={'customer':customer,'source':source,'referral':referral,'checkout':data}
     with closing(pg.connect(dsn,schema)) as db,pg.write(db):
         tx._lock_runtime(db,schema); _owner(db,company,service_actor)
+        if public_actor is not None:
+            # Revalidate reviewed identity under the same business lock as pricing,
+            # stock allocation and idempotent replay. Never trust a customer ID
+            # supplied by the HTTP client.
+            if not pg.commerce_identity_available(db) or not pg.one(db,"""SELECT 1 FROM commerce_identities i
+                 JOIN users u ON u.id=i.user_id
+                 WHERE i.company=%s AND i.user_id=%s AND i.customer=%s AND i.status='active'
+                   AND i.kind IN ('customer','both') AND u.master=0
+                   AND NOT EXISTS(SELECT 1 FROM members m WHERE m.user_id=i.user_id)""",company,public_actor,customer):
+                raise core.Problem(403,'online_customer_not_linked')
+            if referral and pg.one(db,'SELECT 1 FROM affiliate_partners WHERE company=%s AND partner=%s AND code=%s',company,public_actor,referral):
+                raise core.Problem(409,'self_referral_forbidden')
         if not pg.one(db,'SELECT id FROM customers WHERE company=%s AND id=%s',company,customer):
             raise core.Problem(404,'customer_not_found')
         def operation():

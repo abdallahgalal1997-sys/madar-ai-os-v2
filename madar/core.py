@@ -64,6 +64,12 @@ def password_digest(password, salt):
     return hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1).hex()
 
 
+def encoded_password(password):
+    """Shared stored credential format for all account creation paths."""
+    salt = secrets.token_bytes(16)
+    return salt.hex() + ':' + password_digest(password, salt)
+
+
 def new_user(db, data, master=False, *, postgres=False):
     from madar import procurement_storage as st
     email = email_address(data)
@@ -72,10 +78,9 @@ def new_user(db, data, master=False, *, postgres=False):
         raise Problem(400, 'password_length')
     if st.one(db, 'SELECT id FROM users WHERE email=?', (email,),postgres=postgres):
         raise Problem(409, 'email_exists')
-    salt = secrets.token_bytes(16)
     uid = identifier()
     st.execute(db, 'INSERT INTO users(id,email,password,master) VALUES (?,?,?,?)',
-               (uid, email, salt.hex() + ':' + password_digest(password, salt), int(master)),postgres=postgres)
+               (uid, email, encoded_password(password), int(master)),postgres=postgres)
     return uid
 
 

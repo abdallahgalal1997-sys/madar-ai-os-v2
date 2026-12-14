@@ -24,7 +24,7 @@ def checkout_intent(data):
 
 
 class BlancaGateway:
-    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None):
+    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None, public_identity_config=None):
         # Check before importing the optional driver; default runtime never needs it.
         if (os.environ.get('MADAR_ENV')!='test' or not dsn or
                 dsn!=os.environ.get('MADAR_TEST_POSTGRES_DSN') or
@@ -40,6 +40,7 @@ class BlancaGateway:
         self.finance_enabled=False
         self.finance_writer=None
         self.public_reader=None
+        self.identity_writer=None
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
         self.partner_identities=frozenset(partner_identities)
@@ -66,6 +67,11 @@ class BlancaGateway:
                 raise ValueError('Scoped public reader requires reviewed commerce identities without fixture customer bindings.')
             from madar.postgres_public_commerce import PublicReader
             self.public_reader=PublicReader(dsn,schema,company,public_read_config)
+        if public_identity_config is not None:
+            if not self.current_snapshot or not self.identity_enabled:
+                raise ValueError('Scoped identity writer requires reviewed commerce identities.')
+            from madar.postgres_public_identity import IdentityWriter
+            self.identity_writer=IdentityWriter(dsn,schema,company,public_identity_config)
 
     def _db(self):
         from madar import postgres_storage as pg
@@ -76,7 +82,7 @@ class BlancaGateway:
             raise core.Problem(400,'invalid_login_fields')
         if self.identity_enabled:
             from madar import postgres_commerce_identity as identity
-            identity.throttle(self.dsn,self.schema,self.company,peer,data.get('email'),'login')
+            identity.throttle(self.dsn,self.schema,self.company,peer,data.get('email'),'login',writer=self.identity_writer)
         pg, db = self._db()
         with closing(db):
             token=core.login(db,data,backend=pg)
@@ -138,7 +144,7 @@ class BlancaGateway:
     def register(self,data,peer):
         if not self.identity_enabled:raise core.Problem(503,'commerce_identity_unavailable')
         from madar import postgres_commerce_identity as identity
-        return identity.register(self.dsn,self.schema,self.company,self.service_actor,data,peer)
+        return identity.register(self.dsn,self.schema,self.company,self.service_actor,data,peer,writer=self.identity_writer)
 
     def dispatch(self, method, path, token, key, data):
         from madar import postgres_online_commerce as commerce
@@ -188,7 +194,7 @@ class BlancaGateway:
                     if pg.one(db,'SELECT 1 FROM affiliate_partners WHERE company=%s AND partner=%s AND code=%s',self.company,actor,referral):
                         raise core.Problem(409,'self_referral_forbidden')
             return commerce.checkout(*base,self.service_actor,customer,key,payload,
-                                     source='AFFILIATE' if referral else 'ORGANIC',referral=referral)
+                                     source='AFFILIATE' if referral else 'ORGANIC',referral=referral,public_actor=actor if record else None)
         if method=='GET' and path=='/orders':
             customer=self._customer(actor)
             pg,db=self._db()
@@ -196,11 +202,11 @@ class BlancaGateway:
                 from madar.postgres_public_commerce import ORDER_HISTORY
                 return {'orders':pg.rows(db,ORDER_HISTORY.format(company='%s',customer='%s'),self.company,customer)}
         if method=='GET' and path=='/affiliate':
-            return partners.dashboard(*base,actor)
+            return partners.dashboard(*base,actor,reviewed=record is not None)
         if method=='POST' and path=='/affiliate/apply':
-            return partners.apply(*base,actor,key,data)
+            return partners.apply(*base,actor,key,data,reviewed=record is not None)
         if method=='POST' and path=='/affiliate/payouts':
-            return partners.request_payout(*base,actor,key,data)
+            return partners.request_payout(*base,actor,key,data,reviewed=record is not None)
         if self.finance_enabled and path.startswith('/management/finance'):
             from madar import postgres_affiliate_finance as finance
             if method=='GET' and path=='/management/finance':

@@ -20,15 +20,23 @@ def require_schema(db):
     if not pg.commerce_identity_available(db):raise core.Problem(503,'commerce_identity_unavailable')
 
 
-def throttle(dsn,schema,company,peer,email,action):
-    _scope(dsn,schema)
-    window=int(time.time())//900*900
+def throttle_buckets(company,peer,email,action):
+    if action not in ('login','register'):raise ValueError('Invalid throttle action.')
     mailbox=email.strip().lower()[:254] if isinstance(email,str) else ''
+    return tuple(hashlib.sha256((company+':'+value).encode()).hexdigest()
+                 for value in (f'{action}:peer:{peer}',f'{action}:email:{mailbox}'))
+
+
+def throttle(dsn,schema,company,peer,email,action,*,writer=None):
+    _scope(dsn,schema)
+    buckets=throttle_buckets(company,peer,email,action)
+    if writer is not None:
+        return writer.throttle(*buckets)
+    window=int(time.time())//900*900
     limited=False
     with closing(pg.connect(dsn,schema)) as db,pg.write(db):
         require_schema(db)
-        for value,maximum in ((f'{action}:peer:{peer}',60),(f'{action}:email:{mailbox}',8)):
-            bucket=hashlib.sha256((company+':'+value).encode()).hexdigest()
+        for bucket,maximum in zip(buckets,(60,8)):
             row=pg.one(db,'''INSERT INTO commerce_auth_limits(company,bucket,window_start,attempts)
                 VALUES (%s,%s,%s,1) ON CONFLICT(company,bucket,window_start)
                 DO UPDATE SET attempts=LEAST(commerce_auth_limits.attempts+1,10000) RETURNING attempts''',company,bucket,window)
@@ -53,10 +61,12 @@ def registration(data):
     return {'name':core.field(data,'name'),'email':email,'password':password,'phone':phone,'address':address.strip(),'kind':kind}
 
 
-def register(dsn,schema,company,service_actor,data,peer):
+def register(dsn,schema,company,service_actor,data,peer,*,writer=None):
     _scope(dsn,schema)
-    throttle(dsn,schema,company,peer,data.get('email') if isinstance(data,dict) else None,'register')
+    throttle(dsn,schema,company,peer,data.get('email') if isinstance(data,dict) else None,'register',writer=writer)
     v=registration(data)
+    if writer is not None:
+        return writer.register(service_actor,v)
     with closing(pg.connect(dsn,schema)) as db,pg.write(db):
         tx._lock_runtime(db,schema);require_schema(db);_owner(db,company,service_actor)
         if not policy(db,company)['signup_enabled']:raise core.Problem(403,'commerce_signup_disabled')
