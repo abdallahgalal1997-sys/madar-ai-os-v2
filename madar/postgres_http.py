@@ -47,7 +47,7 @@ class StagingRuntime:
         except pg.DatabaseError:
             raise ValueError('PostgreSQL staging database is unavailable.') from None
         if not ready:
-            raise ValueError('PostgreSQL staging schema 035–039 is unavailable.')
+            raise ValueError('PostgreSQL staging schema 035–040 is unavailable.')
         self.blanca_company=None
         self.account_reader = AccountReader(self.dsn, schema, account_read_config) if account_read_config is not None else None
 
@@ -63,7 +63,7 @@ class StagingRuntime:
     def ready(self):
         with closing(self.connect()) as db, pg.read(db):
             versions = pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')
-            if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40))):
+            if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41))):
                 return False
         if self.auth.restricted:
             with self.auth.connection():
@@ -121,6 +121,9 @@ class StagingRuntime:
             postgres_activation.require_ready(db,company,self.sales_writer)
             if action=='/live-state': return postgres_live_http.live_state(db,company,user,token)
             if action=='/mobile/field-access':return postgres_live_http.mobile_field_access(db,company,user)
+            if action=='/mobile/native-push':
+                from madar import postgres_native_push
+                return postgres_native_push.status(db,company,actor,core.digest(token))
             if action=='/mobile/business-context':
                 from madar import postgres_mobile_business
                 if self.sales_writer is None or company not in self.sales_writer.dsns:
@@ -562,6 +565,12 @@ class StagingRuntime:
             with closing(self.connect()) as db,pg.read(db):
                 postgres_write._require_member(db,company,actor,'owner','accountant','rep')
                 postgres_activation.require_ready(db,company,self.sales_writer)
+            if action in ('/mobile/native-push/register','/mobile/native-push/revoke','/mobile/native-push/ack'):
+                from madar import postgres_native_push
+                with closing(self.connect()) as db,pg.write(db):
+                    transactions._lock_runtime(db,self.schema)
+                    handler={'/mobile/native-push/register':postgres_native_push.register,'/mobile/native-push/revoke':postgres_native_push.revoke,'/mobile/native-push/ack':postgres_native_push.acknowledge}[action]
+                    return handler(db,company,actor,core.digest(token),data)
             if action=='/mobile/business-command':
                 from madar import postgres_mobile_business
                 return postgres_mobile_business.command(self.sales_writer,company,actor,key,data)

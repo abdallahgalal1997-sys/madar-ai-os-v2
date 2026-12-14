@@ -20,8 +20,8 @@ def bind(dsn, schema, principal):
         raise ValueError('Authentication binding requires the isolated C14 staging schema.')
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
         pg.lock_schema_migrations(db, schema)
-        if [row['version'] for row in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40))):
-            raise ValueError('Authentication binding requires PostgreSQL migration 035–039.')
+        if [row['version'] for row in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41))):
+            raise ValueError('Authentication binding requires PostgreSQL migration 035–040.')
         if postgres_tenant.eligible_role(db, schema, principal) is None:
             raise ValueError('Use a dedicated unprivileged authentication login.')
         if pg.one(db, """
