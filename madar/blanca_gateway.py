@@ -24,7 +24,7 @@ def checkout_intent(data):
 
 
 class BlancaGateway:
-    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=()):
+    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None):
         # Check before importing the optional driver; default runtime never needs it.
         if (os.environ.get('MADAR_ENV')!='test' or not dsn or
                 dsn!=os.environ.get('MADAR_TEST_POSTGRES_DSN') or
@@ -39,6 +39,7 @@ class BlancaGateway:
         self.identity_enabled=False
         self.finance_enabled=False
         self.finance_writer=None
+        self.public_reader=None
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
         self.partner_identities=frozenset(partner_identities)
@@ -59,6 +60,12 @@ class BlancaGateway:
                 for customer in self.bindings.values():
                     if not pg.one(db,'SELECT id FROM customers WHERE company=%s AND id=%s',company,customer):
                         raise ValueError('Customer binding must belong to the configured company.')
+
+        if public_read_config is not None:
+            if not self.current_snapshot or not self.identity_enabled or self.bindings:
+                raise ValueError('Scoped public reader requires reviewed commerce identities without fixture customer bindings.')
+            from madar.postgres_public_commerce import PublicReader
+            self.public_reader=PublicReader(dsn,schema,company,public_read_config)
 
     def _db(self):
         from madar import postgres_storage as pg
@@ -136,6 +143,10 @@ class BlancaGateway:
     def dispatch(self, method, path, token, key, data):
         from madar import postgres_online_commerce as commerce
         if method=='GET' and path=='/catalog':
+            if self.public_reader is not None:
+                result=self.public_reader.catalog()
+                if self.finance_enabled:result['finance_enabled']=True
+                return result
             base=(self.dsn,self.schema,self.company)
             result={'mode':'TEST_ONLY','products':commerce.catalog(*base),'offers':commerce.offers(*base)}
             if self.identity_enabled:
@@ -148,6 +159,9 @@ class BlancaGateway:
         with closing(db),pg.transaction(db,'SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY'):
             pg.lock_session(db,core.digest(token),shared=True)
             actor=self._actor(db,core.identity(db,token,backend=pg))
+            if self.public_reader is not None and method=='GET' and path=='/orders':
+                self._customer(actor)
+                return self.public_reader.orders(token)
             return self._dispatch(method,path,actor,key,data)
 
     def _dispatch(self,method,path,actor,key,data):
@@ -179,12 +193,8 @@ class BlancaGateway:
             customer=self._customer(actor)
             pg,db=self._db()
             with closing(db),pg.read(db):
-                return {'orders':pg.rows(db,'''SELECT d.id, SUM(o.total)::BIGINT AS total,
-                    CASE WHEN COUNT(DISTINCT COALESCE(o.stage,o.status))=1 THEN MIN(COALESCE(o.stage,o.status)) ELSE 'mixed' END AS status
-                    FROM online_orders x JOIN sales_documents d ON d.company=x.company AND d.id=x.document
-                    JOIN sales_document_lines l ON l.company=d.company AND l.document=d.id
-                    JOIN orders o ON o.company=l.company AND o.id=l.order_id
-                    WHERE d.company=%s AND d.customer=%s GROUP BY d.id,d.created ORDER BY d.created DESC,d.id''',self.company,customer)}
+                from madar.postgres_public_commerce import ORDER_HISTORY
+                return {'orders':pg.rows(db,ORDER_HISTORY.format(company='%s',customer='%s'),self.company,customer)}
         if method=='GET' and path=='/affiliate':
             return partners.dashboard(*base,actor)
         if method=='POST' and path=='/affiliate/apply':
