@@ -1092,6 +1092,11 @@ class MadarServer(ThreadingHTTPServer):
                 from madar import postgres_dispatch_overdue
                 workers.append(Thread(target=postgres_dispatch_overdue.run,args=(runtime.dsn,runtime.schema,stop),
                                       name='madar-pg-staging-dispatch-overdue',daemon=True))
+            if self.native_push_transport is not None:
+                from madar import postgres_native_push
+                workers.append(Thread(target=postgres_native_push.run,
+                    args=(runtime.dsn,runtime.schema,self.native_push_transport,stop),
+                    name='madar-pg-staging-native-push',daemon=True))
             gateway=self.blanca_pilot
             if (gateway is not None and gateway.finance_enabled and
                     os.environ.get('MADAR_STAGING_AFFILIATE_AUTO')=='1'):
@@ -1159,11 +1164,18 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
             raise ValueError('Install the optional PostgreSQL driver for the read pilot.') from None
         pilot = SalesReadPilot.load(postgres_read_config)
     origin = configured_origin(public_origin, bind)
+    native_push_transport=None
+    if os.environ.get('MADAR_STAGING_NATIVE_FCM_PILOT')=='yes':
+        if postgres_runtime is None:
+            raise ValueError('Native FCM pilot requires isolated PostgreSQL HTTP staging.')
+        from madar import postgres_native_push
+        native_push_transport=postgres_native_push.configured_transport(postgres_runtime.dsn,postgres_runtime.schema)
     if postgres_runtime is None:
         core.initialize(database)
     server = MadarServer((bind, port), Handler)
     server.database = database if postgres_runtime is None else None
     server.postgres_runtime = postgres_runtime
+    server.native_push_transport = native_push_transport
     server.postgres_read_pilot = pilot
     server.blanca_pilot = blanca_pilot
     server.origin = origin or f'http://{bind}:{server.server_port}'

@@ -1,5 +1,13 @@
 buildscript {
     if (gradle.startParameter.projectProperties.get('madarFcm') == 'true') {
+        def config = new File(projectDir, 'google-services.json')
+        if (!config.exists()) throw new GradleException('Matching google-services.json is required (not committed).')
+        def firebase = new groovy.json.JsonSlurper().parse(config)
+        def approvedProject = System.getenv('MADAR_FCM_PROJECT_ID')
+        if (!approvedProject || firebase.project_info?.project_id != approvedProject ||
+                !firebase.client?.any { it.client_info?.android_client_info?.package_name == 'com.madar.field' }) {
+            throw new GradleException('FCM package or approved project mismatch.')
+        }
         repositories { google(); mavenCentral() }
         dependencies { classpath 'com.google.gms:google-services:4.4.2' }
     }

@@ -102,3 +102,34 @@ class NativePushTests(unittest.TestCase):
                 self.assertEqual(expected,c.pg.rows(db,'SELECT company,device,revision,event_id,status,attempts FROM native_push_deliveries ORDER BY company,device,revision,event_id'))
                 self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM native_push_tokens')['n'])
                 self.assertEqual(0,c.pg.one(db,'SELECT count(*) AS n FROM sessions')['n'])
+
+
+    def test_automatic_worker_and_explicit_pilot_gate(self):
+        from threading import Event,Thread
+        from madar import server
+        c=self.c
+        with patch.dict(os.environ,{'MADAR_STAGING_NATIVE_FCM_PILOT':'no'}):
+            self.assertIsNone(push.configured_transport(c.dsn,c.schema))
+        with patch.dict(os.environ,{'MADAR_STAGING_NATIVE_FCM_PILOT':'yes'}):
+            with self.assertRaisesRegex(ValueError,'isolated PostgreSQL'):
+                server.make_server(None,0)
+            with patch('madar.fcm_transport.FCMTransport.from_environment',return_value=lambda t,p: None) as factory:
+                self.assertTrue(callable(push.configured_transport(c.dsn,c.schema)))
+                factory.assert_called_once()
+        base=self.path+'/mobile/native-push'
+        token='synthetic:'+uuid4().hex
+        device=c.request(base+'/register',self.rep,data={'installation':str(uuid4()),'token':token})[0]
+        c.request(self.path+'/followups',self.owner,data={'customer':c.rep_customer,'date':fieldwork.today().isoformat(),'reason':'general','note':'Automatic worker synthetic alert'},key=uuid4())
+        calls=[];stop=Event()
+        def accept(tok,payload):
+            calls.append((tok,payload));stop.set()
+            return {'status':'accepted','id':'synthetic/automatic'}
+        worker=Thread(target=push.run,args=(c.dsn,c.schema,accept,stop),kwargs={'interval':0.05})
+        try:
+            worker.start();self.assertTrue(stop.wait(10))
+        finally:
+            stop.set();worker.join(10)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(1,len(calls))
+        self.assertEqual((token,device['device']),(calls[0][0],calls[0][1]['device']))
+        self.assertEqual('accepted',c.request(base,self.rep)[0]['deliveries'][0]['status'])

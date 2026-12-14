@@ -2,6 +2,7 @@
 No real provider is started here. Accepted by transport is NOT device delivery.
 """
 import base64
+import logging
 import os
 import re
 from contextlib import closing
@@ -26,14 +27,14 @@ def _scope(dsn,schema):
 
 def _cipher():
     # The key is an external secret, never committed or exported with a backup.
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     raw=os.environ.get('MADAR_NATIVE_PUSH_KEY','')
     try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         if not re.fullmatch(r'[A-Za-z0-9_-]{43}',raw):raise ValueError()
         key=base64.urlsafe_b64decode(raw+'=')
         if len(key)!=32:raise ValueError()
         return AESGCM(key)
-    except (ValueError,TypeError):
+    except (ImportError,ValueError,TypeError):
         raise core.Problem(503,'native_push_key_unavailable') from None
 
 
@@ -160,7 +161,7 @@ def _eligible(db,row,now):
     except core.Problem:return None
 
 
-def collect_due(dsn,schema,send,*,clock=time):
+def collect_due(dsn,schema,send,*,clock=time,stop=None):
     """Execute a bounded isolated pass. send is deliberately injected.
     Returns counts; never calls a default provider or reports a device shown.
     Holding the session lock during send prevents post-revocation sends.
@@ -172,8 +173,9 @@ def collect_due(dsn,schema,send,*,clock=time):
         _require(db)
         rows=pg.rows(db,'''SELECT d.company,d.id,t.session_hash FROM native_push_devices d
             JOIN native_push_tokens t ON t.company=d.company AND t.device=d.id
-            WHERE d.revoked_at IS NULL ORDER BY d.created,d.id LIMIT 100''')
+            WHERE d.revoked_at IS NULL ORDER BY d.created,d.id''')
     for candidate in rows:
+        if stop is not None and stop.is_set():break
         with closing(pg.connect(dsn,schema)) as db,pg.write(db):
             pg.lock_session(db,candidate['session_hash'],shared=True)
             tx._lock_runtime(db,schema);_lock(db)
@@ -199,6 +201,7 @@ def collect_due(dsn,schema,send,*,clock=time):
                   VALUES (%s,%s,%s,%s,'pending',%s) ON CONFLICT DO NOTHING""",(company,device,rev,event['id'],now))
             due=pg.rows(db,"SELECT event_id,attempts FROM native_push_deliveries WHERE company=%s AND device=%s AND revision=%s AND status='pending' AND retry_at<=%s ORDER BY event_id LIMIT %s",company,device,rev,now,BATCH)
             for task in due:
+                if stop is not None and stop.is_set():break
                 event_id=task['event_id'];args=(company,device,rev,event_id)
                 try:current=notifications.event(db,company,{'id':actor},role,event_id,postgres=True)
                 except core.Problem:current=None
@@ -224,3 +227,28 @@ def collect_due(dsn,schema,send,*,clock=time):
                     if type(retry_after) is not int or not 0<=retry_after<=3600:retry_after=0
                     db.execute("UPDATE native_push_deliveries SET attempts=%s,retry_at=%s WHERE company=%s AND device=%s AND revision=%s AND event_id=%s",(attempts,now+max(retry_after,min(3600,30*2**(attempts-1))),*args));totals['retried']+=1
     return totals
+
+
+def configured_transport(dsn,schema):
+    """Fail closed before binding a pilot listener; disabled unless explicitly selected."""
+    if os.environ.get('MADAR_STAGING_NATIVE_FCM_PILOT')!='yes':
+        return None
+    _scope(dsn,schema)
+    _cipher()
+    with closing(pg.connect(dsn,schema)) as db,pg.read(db):
+        _require(db)
+    from madar.fcm_transport import FCMTransport
+    return FCMTransport.from_environment()
+
+
+def run(dsn,schema,send,stop,*,interval=5):
+    """Opt-in isolated worker. No provider configuration is inferred here."""
+    _scope(dsn,schema)
+    if not callable(send):raise ValueError('Explicit isolated transport required')
+    while not stop.is_set():
+        try:
+            collect_due(dsn,schema,send,stop=stop)
+        except (core.Problem,pg.DatabaseError,RuntimeError):
+            # No exception details, URLs, payloads or tokens in worker logs.
+            logging.getLogger(__name__).warning('Native push staging pass failed')
+        stop.wait(interval)
