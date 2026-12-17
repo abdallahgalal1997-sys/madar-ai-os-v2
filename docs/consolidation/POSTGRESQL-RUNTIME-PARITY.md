@@ -2,6 +2,16 @@
 
 **Commercial release: BLOCKED (M280).** Application version remains `0.120.0-dev.27` on local branch `release/v11.1-final-completion`. Source baseline is the verified C14 archive, SHA-256 `5285441aaa5834d91b0012a98a15345167d2f4a0ed3e3fa8dfae8b931f4bacbc`. Baseline Git import `f779361e4fff307dcd7fbcc84432e298453a3972`. Use `git rev-parse HEAD` in the delivered bundle for the latest work, and the evidence's commit field for the particular full run.
 
+## Scoped PostgreSQL platform directory and configuration — 2026-12-17
+
+Commit 609e84846f486dd74d93c7f34d91166d8770b91b passed 11 unique targeted Python cases on independent PostgreSQL clusters and Chromium, including native restoration and the C14 snapshot rehearsal. Twelve JavaScript cases passed. Evidence MADAR-V11.1-Staging-Evidence-609e848.zip. This is targeted regression evidence.
+
+Bind a fresh unprivileged staging role with `python -m madar.postgres_platform_reader SCHEMA LOGIN` and start the disposable loopback runtime with `--postgres-staging-platform-read-config` pointing to a private JSON file containing `user` and `password`. The role handles both company directory routes and the workflow, workspace, branding, member access, location policy and event automation read routes. Existing views and result shapes are reused. PostgreSQL checks a current master session before returning any rows, applies company scope for configuration reads, and restricts the directory to the columns and activation evidence it needs. A fixed member lookup returns only permitted staff IDs, account emails and roles. The dedicated connection acquires a shared session lock before its repeatable-read snapshot. The database has no direct credential or session table grants for this role, and platform writes continue through the independently authorized staging path.
+
+Verified matched results with a pending tenant and a completed automation run, rejected owner and representative requests, denied an unscoped database read and a foreign company member read within a selected-company transaction, and denied a revoked master session. Revoking a required reader grant caused a 503 while staff routes still worked. A fresh reader was bound after independent restore and read the retained directory and workflow after master re-authentication. An initial diagnostic run identified the two self-visible tenant-binding columns required by PostgreSQL to evaluate existing RLS policies, which are included in the verified role contract.
+
+Next executable task: migrate the PostgreSQL overdue-dispatch worker off the shared staging DSN to company-bound worker execution, then apply equivalent isolation to remaining background jobs and staff reads. M280, production runtime and external live acceptance remain open. M281 and M282 remain excluded.
+
 ## Scoped staff customer and order data — 2026-12-17
 
 Commit d9c200a5667109b0a104e94cf97f6395bcc12eb4 passed 11 unique targeted Python cases on independent PostgreSQL clusters and Chromium, including a restored runtime and the C14 snapshot rehearsal. Twelve JavaScript cases passed. No skips or failed cases in the accepted targeted group. Evidence MADAR-V11.1-Staging-Evidence-d9c200a.zip. This change was verified with targeted regression.
