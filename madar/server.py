@@ -1116,7 +1116,7 @@ class MadarServer(ThreadingHTTPServer):
 def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgres_read_config=None,
                 blanca_pilot=None, postgres_staging_schema=None, postgres_staging_account_read_config=None,
                 postgres_staging_auth_config=None, postgres_staging_receipt_write_config=None,
-                postgres_staging_sales_write_config=None):
+                postgres_staging_sales_write_config=None, postgres_staging_workspace_read_config=None):
     environment = os.environ.get('MADAR_ENV', 'development')
     cloud_connectivity.require_runtime(environment, engine=os.environ.get('MADAR_DATABASE_ENGINE', 'sqlite'),
                                        pilot=postgres_read_config is not None)
@@ -1124,7 +1124,8 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
     if (postgres_staging_schema is None and (postgres_staging_account_read_config is not None
                                             or postgres_staging_auth_config is not None
                                             or postgres_staging_receipt_write_config is not None
-                                            or postgres_staging_sales_write_config is not None)):
+                                            or postgres_staging_sales_write_config is not None
+                                            or postgres_staging_workspace_read_config is not None)):
         raise ValueError('Dedicated PostgreSQL credentials require PostgreSQL HTTP staging.')
     if postgres_staging_schema is not None:
         if blanca_pilot is not None and (not isinstance(blanca_pilot,blanca_gateway.BlancaGateway) or not blanca_pilot.current_snapshot):
@@ -1140,7 +1141,8 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
             raise ValueError('Install the optional PostgreSQL driver for HTTP staging.') from None
         postgres_runtime = StagingRuntime(postgres_staging_schema, postgres_staging_account_read_config,
                                           postgres_staging_auth_config, postgres_staging_receipt_write_config,
-                                          postgres_staging_sales_write_config)
+                                          postgres_staging_sales_write_config,
+                                          workspace_read_config=postgres_staging_workspace_read_config)
         if blanca_pilot is not None:
             if (not isinstance(blanca_pilot,blanca_gateway.BlancaGateway) or not blanca_pilot.current_snapshot
                     or blanca_pilot.schema!=postgres_runtime.schema or blanca_pilot.dsn!=postgres_runtime.dsn
@@ -1196,6 +1198,8 @@ def main():
                         help='Run the PostgreSQL-only HTTP rehearsal on a disposable C14 schema.')
     parser.add_argument('--postgres-staging-account-read-config', metavar='PRIVATE_JSON',
                         help='Use dedicated company-bound logins for customer account, statement and print reads.')
+    parser.add_argument('--postgres-staging-workspace-read-config', metavar='PRIVATE_JSON',
+                        help='Use dedicated company-bound logins for staff customer, order and statement projections.')
     parser.add_argument('--postgres-staging-auth-config', metavar='PRIVATE_JSON',
                         help='Separate PostgreSQL authentication and session permissions in staging.')
     parser.add_argument('--postgres-staging-receipt-write-config', metavar='PRIVATE_JSON',
@@ -1207,7 +1211,8 @@ def main():
         if (args.postgres_staging_schema is not None or args.postgres_staging_account_read_config is not None
                 or args.postgres_staging_auth_config is not None
                 or args.postgres_staging_receipt_write_config is not None
-                or args.postgres_staging_sales_write_config is not None):
+                or args.postgres_staging_sales_write_config is not None
+                or args.postgres_staging_workspace_read_config is not None):
             parser.error('--create-master is unavailable in PostgreSQL HTTP staging.')
         try:
             cloud_connectivity.require_runtime(os.environ.get('MADAR_ENV', 'development'),
@@ -1230,7 +1235,8 @@ def main():
                              postgres_staging_account_read_config=args.postgres_staging_account_read_config,
                              postgres_staging_auth_config=args.postgres_staging_auth_config,
                              postgres_staging_receipt_write_config=args.postgres_staging_receipt_write_config,
-                             postgres_staging_sales_write_config=args.postgres_staging_sales_write_config)
+                             postgres_staging_sales_write_config=args.postgres_staging_sales_write_config,
+                             postgres_staging_workspace_read_config=args.postgres_staging_workspace_read_config)
     except ValueError as error:
         parser.exit(1, str(error) + '\n')
     with server:

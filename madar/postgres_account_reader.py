@@ -30,13 +30,25 @@ PROJECTIONS = {
 
 
 OPENING_PROJECTION={'customer_opening_entries':('company','id','customer','amount','previous_amount')}
+WORKSPACE_PROJECTIONS = {
+    'access_releases': ('company','version','config'),
+    'commercial_customers': ('company','customer','price_tier'),
+    'sales_documents': ('company','id','number','customer','kind','created'),
+    'sales_document_lines': ('company','document','order_id','position'),
+    'online_orders': ('company','document','channel','acquisition_source'),
+    'flows': ('company','version','approval','fulfillment'),
+    'sales_returns': (*PROJECTIONS['sales_returns'],'qty','status'),
+    'orders': (*PROJECTIONS['orders'],'version'),
+}
+WORKSPACE_POLICY_TABLES = ('access_releases','commercial_customers','sales_documents',
+                           'sales_document_lines','online_orders')
 
 
 def opening_projection(db):
     return OPENING_PROJECTION if pg.opening_balances_available(db) else {}
 
 
-def bind(dsn, schema, principal, company):
+def bind(dsn, schema, principal, company, *, workspace=False):
     from tools.run_staging_acceptance import preflight
 
     preflight()
@@ -64,9 +76,23 @@ def bind(dsn, schema, principal, company):
         db.execute('INSERT INTO tenant_bindings(principal,company) VALUES (%s,%s)', (role['oid'],company))
         login = sql.Identifier(principal)
         db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(schema),login))
-        for relation, fields in (PROJECTIONS|opening_projection(db)).items():
+        projections = PROJECTIONS | opening_projection(db)
+        if workspace:
+            projections.update(WORKSPACE_PROJECTIONS)
+        for relation, fields in projections.items():
             db.execute(sql.SQL('GRANT SELECT ({}) ON {} TO {}').format(
                 sql.SQL(', ').join(map(sql.Identifier,fields)),sql.Identifier(schema,relation),login))
+        if workspace:
+            for relation in WORKSPACE_POLICY_TABLES:
+                scope = sql.SQL("""
+                    company=current_setting('madar.company',true)
+                    AND EXISTS (SELECT 1 FROM {} b WHERE b.company={}.company
+                        AND b.principal=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=SESSION_USER))
+                """).format(sql.Identifier(schema,'tenant_bindings'),sql.Identifier(relation))
+                for mode in ('PERMISSIVE','RESTRICTIVE'):
+                    name = sql.Identifier(f"staff_workspace_{mode.lower()}_{role['oid']}")
+                    db.execute(sql.SQL('CREATE POLICY {} ON {} AS {} FOR SELECT TO {} USING ({})').format(
+                        name,sql.Identifier(schema,relation),sql.SQL(mode),login,scope))
 
 
 def load_company_dsns(dsn, filename):
@@ -81,6 +107,8 @@ def load_company_dsns(dsn, filename):
 
 
 class AccountReader:
+    workspace = False
+
     def __init__(self, dsn, schema, filename):
         self.schema = schema
         try:
@@ -99,6 +127,22 @@ class AccountReader:
         with closing(pg.connect(dsn,self.schema)) as db:
             db.execute("SET statement_timeout = '5s'")
             with postgres_tenant.tenant_transaction(db,self.schema,company):
+                if self.workspace:
+                    from madar.postgres_public_execution import require_role
+                    require_role(db,self.schema,db.info.user,
+                                 reads=PROJECTIONS | opening_projection(db) | WORKSPACE_PROJECTIONS,
+                                 inserts={}, helpers={}, functions={}, invoker_views={'sales_account_entries'})
+                    registered = pg.one(db, """
+                        SELECT COUNT(*) AS count FROM pg_policies
+                        WHERE schemaname=%s AND tablename=ANY(%s::text[]) AND cmd='SELECT'
+                          AND roles=ARRAY[current_user::name]
+                          AND policyname='staff_workspace_'||lower(permissive)||'_'||
+                              (SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user)
+                    """,self.schema,list(WORKSPACE_POLICY_TABLES))['count']
+                    if registered != 2*len(WORKSPACE_POLICY_TABLES):
+                        raise PermissionError('Workspace reader policies are incomplete.')
+                    yield db
+                    return
                 tables = [name for name in PROJECTIONS|opening_projection(db) if name != 'sales_account_entries']
                 if opening_projection(db) and not pg.one(db,"SELECT has_column_privilege('customer_opening_entries','customer','SELECT') AS ok")['ok']:
                     raise PermissionError('Migration 036 needs a fresh account reader binding.')
@@ -120,14 +164,19 @@ class AccountReader:
                 yield db
 
 
+class WorkspaceReader(AccountReader):
+    workspace = True
+
+
 def main():
     parser = argparse.ArgumentParser(description='Bind a dedicated read-only login to one staging company.')
     parser.add_argument('schema')
     parser.add_argument('login')
     parser.add_argument('company')
+    parser.add_argument('--workspace', action='store_true', help='Include staff customer and order projections.')
     args = parser.parse_args()
     try:
-        bind(os.environ.get('MADAR_TEST_POSTGRES_DSN'),args.schema,args.login,args.company)
+        bind(os.environ.get('MADAR_TEST_POSTGRES_DSN'),args.schema,args.login,args.company,workspace=args.workspace)
     except (ValueError, pg.DatabaseError):
         parser.exit(1,'Unable to bind the staging account reader. Check the schema, company and dedicated login.\n')
 

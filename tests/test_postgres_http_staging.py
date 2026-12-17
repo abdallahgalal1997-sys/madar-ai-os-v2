@@ -29,6 +29,7 @@ class PostgresHTTPGuardTests(unittest.TestCase):
             ('test', {'blanca_pilot':object()}),
             ('production', {'postgres_staging_account_read_config':'unused'}),
             ('development', {'postgres_staging_auth_config':'unused'}),
+            ('production', {'postgres_staging_workspace_read_config':'unused'}),
         ]
         for environment, options in cases:
             with self.subTest(environment=environment, options=options), patch.dict(
@@ -143,12 +144,14 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start()
         self.addCleanup(self.stop)
 
-    def start(self, account_read_config=None, auth_config=None, receipt_write_config=None, sales_write_config=None, blanca_pilot=None):
+    def start(self, account_read_config=None, auth_config=None, receipt_write_config=None,
+              sales_write_config=None, blanca_pilot=None, *, workspace_read_config=None):
         self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
                                   postgres_staging_account_read_config=account_read_config,
                                   postgres_staging_auth_config=auth_config,
                                   postgres_staging_receipt_write_config=receipt_write_config,
-                                  postgres_staging_sales_write_config=sales_write_config,blanca_pilot=blanca_pilot)
+                                  postgres_staging_sales_write_config=sales_write_config,blanca_pilot=blanca_pilot,
+                                  postgres_staging_workspace_read_config=workspace_read_config)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 
@@ -340,6 +343,58 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 sql.SQL(', ').join(map(sql.Identifier,postgres_account_reader.PROJECTIONS['customer_contacts'])),
                 sql.Identifier(self.schema,'customer_contacts'),principal))
         self.request(path+'/account',owner,status=503)
+
+    def test_workspace_read_projection_preserves_staff_scope_and_rejects_privilege_drift(self):
+        from psycopg import sql
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_tenant
+
+        owner = self.login('approval')
+        documents = self.company_b+'/sales-documents/orders'
+        for customer in (self.rep_customer,self.office_customer):
+            self.request(documents,owner,data={'customer':customer,'lines':[
+                {'product':self.rep_product,'qty':1,'expected_unit_price':4750}]},key=uuid4())
+        rep = self.login('rep')
+        baseline = self.request(self.company_b,rep)[0]
+        self.assertEqual([self.rep_customer],[doc['customer'] for doc in baseline['order_documents']])
+        config, readers = self.workspace_readers()
+        company_b = self.company_b.rsplit('/',1)[-1]
+        self.stop()
+        self.start(workspace_read_config=config)
+        actual = self.request(self.company_b,rep)[0]
+        for field in ('customers','order_documents'):
+            self.assertEqual(baseline[field],actual[field])
+        self.assertEqual(2,len(self.request(self.company_b,owner)[0]['order_documents']))
+        self.assertEqual(1,len(self.request(self.company_b+'/live-summary',rep)[0]['orders']))
+        self.assertEqual(actual['customers'],self.request(self.company_b+'/customers',rep)[0])
+        self.request(self.company_b+'/customers/'+self.office_customer+'/account',rep,status=404)
+        self.request(self.company_b+'/customers/'+self.customer+'/account',owner,status=404)
+        self.request(self.company_a+'/customers/'+self.customer+'/account',rep,status=404)
+        self.request(self.company_b+'/customers/'+self.rep_customer+'/print',rep,api=False)
+        direct = self.login('direct')
+        self.assertEqual(20900,self.request(self.company_a+'/customers/'+self.customer+'/statement',direct)[0]['balance'])
+        with closing(self.pg.connect(make_conninfo(self.dsn,**readers[company_b]),self.schema)) as db:
+            with postgres_tenant.tenant_transaction(db,self.schema,company_b):
+                self.assertEqual([],self.pg.rows(db,'SELECT id FROM sales_documents WHERE company=%s',self.company))
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('REVOKE SELECT (number) ON sales_documents FROM {}').format(
+                sql.Identifier(readers[company_b]['user'])))
+        self.request(self.company_b,owner,status=503)
+        self.request(self.company_b+'/live-summary',rep,status=503)
+        self.request(self.company_b+'/customers/'+self.rep_customer+'/statement',owner,status=503)
+        self.request(self.company_a,direct)
+
+    def workspace_readers(self):
+        from functools import partial
+        from madar import postgres_account_reader
+
+        bind = partial(postgres_account_reader.bind, workspace=True)
+        company_b = self.company_b.rsplit('/',1)[-1]
+        readers = {company:self.provision_company_writer(bind,company) for company in (self.company,company_b)}
+        config = self.database.parent/'workspace-readers.json'
+        config.touch(mode=0o600)
+        config.write_text(json.dumps(readers))
+        return config, readers
 
     def test_dedicated_authentication_role_serializes_revocation_and_denies_business_access(self):
         from psycopg import errors, sql
@@ -682,6 +737,9 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
     def test_browser_sales_approval_delivery_and_customer_statement(self):
         from playwright.sync_api import expect, sync_playwright
 
+        config, _ = self.workspace_readers()
+        self.stop()
+        self.start(workspace_read_config=config)
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),
                                                    args=['--no-sandbox','--no-proxy-server'])

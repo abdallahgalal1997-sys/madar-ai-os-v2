@@ -232,11 +232,12 @@ class ScopedMutationTests(ScopedCommerceTests):
             self.assertEqual([],c.pg.rows(db,'SELECT product FROM online_products'))
 
     def test_fresh_roles_and_checkout_on_restored_database(self):
+        from functools import partial
         from tempfile import TemporaryDirectory
         from pathlib import Path
         from unittest.mock import patch
         import psycopg
-        from madar import postgres_recovery, postgres_sales_writer
+        from madar import postgres_account_reader, postgres_recovery, postgres_sales_writer
 
         c=self.c
         owner=self.login('approval@example.test')
@@ -269,7 +270,8 @@ class ScopedMutationTests(ScopedCommerceTests):
             with patch.dict(os.environ,{'MADAR_TEST_POSTGRES_DSN':restored_source,'MADAR_TEST_POSTGRES_RESTORE_DSN':reverse_restore}):
                 configs={}
                 binders={'sales':postgres_sales_writer.bind,'read':public.bind,'identity':identity.bind,
-                    'mutation':mutation.bind,'execution':execution.bind,'auth':auth.bind,'owner':owner_management.bind}
+                    'mutation':mutation.bind,'execution':execution.bind,'auth':auth.bind,'owner':owner_management.bind,
+                    'staff_read':partial(postgres_account_reader.bind, workspace=True)}
                 for name,binder in binders.items():
                     principal='restore_'+uuid4().hex
                     password=uuid4().hex
@@ -285,13 +287,20 @@ class ScopedMutationTests(ScopedCommerceTests):
                     public_read_config=configs['read'],public_identity_config=configs['identity'],
                     public_mutation_config=configs['mutation'],public_execution_config=configs['execution'],
                     public_auth_config=configs['auth'],commerce_owner_config=configs['owner'])
-                c.start(sales_write_config=configs['sales'],blanca_pilot=gateway)
+                c.start(sales_write_config=configs['sales'],blanca_pilot=gateway,
+                        workspace_read_config=configs['staff_read'])
                 try:
                     self.req('/account',cookie=buyer,status=401)
                     self.req('/management',cookie=owner,status=401)
                     restored_owner=self.login('approval@example.test')
                     restored_buyer=self.login('restore-buyer@example.test')
                     self.assertEqual(order['id'],self.req('/management',cookie=restored_owner)[0]['orders'][0]['id'])
+                    staff = c.login('approval')
+                    workspace = c.request(c.company_b,staff)[0]
+                    restored_order = next(row for row in workspace['order_documents'] if row['id']==order['id'])
+                    self.assertEqual('ONLINE_STORE',restored_order['channel'])
+                    c.request(c.company_b+'/customers/'+restored_order['customer']+'/statement',staff)
+                    c.request(c.company_b+'/customers/'+c.customer+'/statement',staff,status=404)
                     self.assertEqual(order,self.req('/checkout',payload,cookie=restored_buyer,key=key)[0])
                     self.assertEqual(7,self.req('/catalog')[0]['products'][0]['available'])
                     self.req('/checkout',payload,cookie=restored_buyer,key=uuid4())

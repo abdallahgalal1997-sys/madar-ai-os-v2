@@ -7,7 +7,7 @@ from contextlib import closing, contextmanager
 from madar import appearance, branding, core, customer_profiles, customer_statements, master_workspace, paper, postgres_branding, postgres_contacts, postgres_quotations, postgres_statements, postgres_storage as pg
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
 from madar import postgres_activation, postgres_tenant, postgres_sales_documents, postgres_live_http, master_access, restricted_views, automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
-from madar.postgres_account_reader import AccountReader
+from madar.postgres_account_reader import AccountReader, WorkspaceReader
 from madar.postgres_auth import Authentication, revoke_company_sessions
 from madar.postgres_receipt_writer import ReceiptWriter
 from madar.postgres_sales_writer import SalesWriter
@@ -34,7 +34,8 @@ CUSTODY_COUNT = re.compile(r'/stock-custody/([a-f0-9-]+)/products/([a-f0-9-]+)/c
 class StagingRuntime:
     database_error = pg.DatabaseError
 
-    def __init__(self, schema, account_read_config=None, auth_config=None, receipt_write_config=None, sales_write_config=None):
+    def __init__(self, schema, account_read_config=None, auth_config=None, receipt_write_config=None,
+                 sales_write_config=None, *, workspace_read_config=None):
         if not isinstance(schema, str) or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
             raise ValueError('Use a dedicated C14 PostgreSQL staging schema.')
         from tools.run_staging_acceptance import preflight
@@ -50,6 +51,8 @@ class StagingRuntime:
             raise ValueError('PostgreSQL staging schema 035–041 is unavailable.')
         self.blanca_company=None
         self.account_reader = AccountReader(self.dsn, schema, account_read_config) if account_read_config is not None else None
+        self.workspace_reader = (WorkspaceReader(self.dsn, schema, workspace_read_config)
+                                 if workspace_read_config is not None else None)
 
         self.receipt_writer = (ReceiptWriter(self.dsn, schema, receipt_write_config)
                                if receipt_write_config is not None else None)
@@ -140,7 +143,10 @@ class StagingRuntime:
                 raise core.Problem(403,'profile_read_denied')
             rep = actor if role == 'rep' else None
             if action is None:
-                result=self.company_workspace(db, company, role, access, rep)
+                with self.workspace_read(db, company, user, role, access) as data_db:
+                    customers = self.customers(data_db, company, rep)
+                    orders = self.order_documents(data_db, company, rep, role, access)
+                result=self.company_workspace(db, company, role, access, rep, customers, orders)
                 result['live_revisions']=postgres_live_http.live_state(db,company,user,token).get('revisions')
                 return result
             module=master_access.module_for(action)
@@ -149,7 +155,8 @@ class StagingRuntime:
                 core.require_role(role,'owner')
                 return master_access.members(db,company,postgres=True)
             if action=='/live-summary':
-                records=self.order_documents(db,company,rep,role,access)[:10]
+                with self.workspace_read(db, company, user, role, access) as data_db:
+                    records=self.order_documents(data_db,company,rep,role,access)[:10]
                 inventory=[]
                 if access['write'] is None or {'sales','inventory','procurement'}.intersection(access['write']):
                     if rep is None:
@@ -174,7 +181,8 @@ class StagingRuntime:
             if action == '/products':
                 return postgres_catalog.management(db,company,role)
             if action == '/customers':
-                return self.customers(db, company, rep)
+                with self.workspace_read(db, company, user, role, access) as data_db:
+                    return self.customers(data_db, company, rep)
             ledger = re.fullmatch(r'/products/([a-f0-9-]+)/inventory-ledger',action)
             if ledger:
                 return inventory_ledger.report(db,company,role,ledger[1],query,user,postgres=True)
@@ -203,7 +211,7 @@ class StagingRuntime:
                 return postgres_dispatch_incidents.read(db,company,actor,role,*incident.groups(),query)
             customer_path = CUSTOMER_ROUTE.fullmatch(action)
             if customer_path and customer_path[2] != 'receipts':
-                with self.account_read(db, company, actor, role) as data_db:
+                with self.customer_read(db, company, user, role, access) as data_db:
                     customer = self.customer(data_db, company, customer_path[1], rep)
                     if customer_path[2] == 'statement':
                         return self.statement(data_db, company, customer, query)
@@ -246,6 +254,24 @@ class StagingRuntime:
             if image is None:
                 raise core.Problem(404, 'logo_not_found')
             return image, mime
+
+    @contextmanager
+    def workspace_read(self, db, company, user, role, access):
+        if self.workspace_reader is None:
+            yield db
+            return
+        try:
+            with self.workspace_reader.transaction(company) as data_db:
+                if postgres_live_http.access(data_db, company, user) != (role, access):
+                    raise core.Problem(403, 'forbidden')
+                yield data_db
+        except PermissionError:
+            raise core.Problem(503,'postgres_staging_unavailable') from None
+
+    def customer_read(self, db, company, user, role, access):
+        if self.workspace_reader is not None:
+            return self.workspace_read(db, company, user, role, access)
+        return self.account_read(db, company, user['id'], role)
 
     @contextmanager
     def account_read(self, db, company, actor, role):
@@ -316,8 +342,8 @@ class StagingRuntime:
     def statement_print(self, token, company, customer_id, query):
         user = self.auth.identity(token)
         with closing(self.connect()) as db, pg.read(db):
-            role, _ = self.company_access(db, company, user)
-            with self.account_read(db, company, user['id'], role) as data_db:
+            role, access = self.company_access(db, company, user)
+            with self.customer_read(db, company, user, role, access) as data_db:
                 customer = self.customer(data_db, company, customer_id, user['id'] if role == 'rep' else None)
                 account = self.statement(data_db, company, customer, query)
             return self.branded_print(db, company, 'كشف حساب عميل', print_documents.statement_content(account))
@@ -366,7 +392,7 @@ class StagingRuntime:
             ORDER BY c.name,c.id
         """, company, rep, rep)
 
-    def company_workspace(self, db, company, role, access, rep):
+    def company_workspace(self, db, company, role, access, rep, customers, orders):
         identity = postgres_branding.settings(db, company)
         flow = pg.one(db, """
             SELECT version,approval,fulfillment FROM flows
@@ -404,7 +430,7 @@ class StagingRuntime:
             'branding': identity, 'role': role, 'access_config': access, 'flow': flow,
             'treasury':treasury.workspace(db,company,{'id':rep},role,postgres=True),
             'expenses':expenses.workspace(db,company,{'id':rep},role,postgres=True),
-            'customers': self.customers(db, company, rep), 'products': products,
+            'customers': customers, 'products': products,
             'members':master_access.members(db,company,postgres=True) if role=='owner' else [],
             'required_contact':master_workspace.settings(db,company,postgres=True)['required_contact'],
             'product_categories': categories, 'commercial_policy': policy,
@@ -417,7 +443,7 @@ class StagingRuntime:
                 WHERE m.company=%s AND m.role='rep' AND (%s::text IS NULL OR m.user_id=%s)
                 ORDER BY u.email,m.user_id
             """, company, rep, rep),
-            'order_documents': self.order_documents(db, company, rep, role, access),
+            'order_documents': orders,
             'quote_documents': postgres_quotations.documents(db, company, rep),
             'sales_returns': pg.rows(db, """
                 SELECT r.id,r.order_id,r.qty,r.amount,r.status,r.sellable_qty,
