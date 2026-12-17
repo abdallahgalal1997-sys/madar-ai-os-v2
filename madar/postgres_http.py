@@ -8,10 +8,13 @@ from madar import appearance, branding, core, customer_profiles, customer_statem
 from madar import postgres_transactions as transactions, postgres_write, print_documents, sales_documents
 from madar import postgres_activation, postgres_tenant, postgres_sales_documents, postgres_live_http, master_access, restricted_views, automation, followups, visit_location, location, postgres_tracking, postgres_field, postgres_catalog, postgres_finance, treasury, expenses, postgres_procurement, postgres_stock_custody, postgres_dispatch_incidents, postgres_inventory_counts, inventory_valuation, stock_reconciliation, inventory_ledger, stock_custody
 from madar.postgres_account_reader import AccountReader, WorkspaceReader
+from madar.postgres_platform_reader import PlatformReader
 from madar.postgres_auth import Authentication, revoke_company_sessions
 from madar.postgres_receipt_writer import ReceiptWriter
 from madar.postgres_sales_writer import SalesWriter
 
+PLATFORM_DIRECTORY = ('/api/v1/master/automation-companies','/api/v1/master/companies')
+PLATFORM_CONFIG = re.compile(r'/api/v1/master/companies/([a-f0-9-]+)/(workflow|workspace|branding|access|location-policy|event-automation)')
 COMPANY_ROUTE = re.compile(r'/api/v1/companies/([a-f0-9-]+)(/.*)?')
 CUSTOMER_ROUTE = re.compile(r'/customers/([a-f0-9-]+)(?:/(account|statement|receipts))?')
 ORDER_ACTION = re.compile(r'/orders/([a-f0-9-]+)/(approve|ready|ship|deliver|cancel)')
@@ -35,7 +38,7 @@ class StagingRuntime:
     database_error = pg.DatabaseError
 
     def __init__(self, schema, account_read_config=None, auth_config=None, receipt_write_config=None,
-                 sales_write_config=None, *, workspace_read_config=None):
+                 sales_write_config=None, *, workspace_read_config=None, platform_read_config=None):
         if not isinstance(schema, str) or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
             raise ValueError('Use a dedicated C14 PostgreSQL staging schema.')
         from tools.run_staging_acceptance import preflight
@@ -53,6 +56,9 @@ class StagingRuntime:
         self.account_reader = AccountReader(self.dsn, schema, account_read_config) if account_read_config is not None else None
         self.workspace_reader = (WorkspaceReader(self.dsn, schema, workspace_read_config)
                                  if workspace_read_config is not None else None)
+
+        self.platform_reader = (PlatformReader(self.dsn, schema, platform_read_config)
+                                if platform_read_config is not None else None)
 
         self.receipt_writer = (ReceiptWriter(self.dsn, schema, receipt_write_config)
                                if receipt_write_config is not None else None)
@@ -83,6 +89,12 @@ class StagingRuntime:
         if query and not (re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/restricted-view/[a-z]+',path) or path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups','/notifications','/field-performance','/delivery-performance','/delivery-performance/orders','/reports','/business-intelligence','/location/sessions'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
+        platform = PLATFORM_CONFIG.fullmatch(path)
+        if path in PLATFORM_DIRECTORY or platform:
+            core.require_master(user)
+            company, kind = platform.groups() if platform else (None,None)
+            with self.platform_connection(token,company) as db:
+                return self.platform_projection(db,user,company,kind)
         with closing(self.connect()) as db, pg.read(db):
             if path=='/api/v1/connectivity':return postgres_live_http.connection()
             if path=='/api/v1/mobile/status':
@@ -96,25 +108,6 @@ class StagingRuntime:
                 return result
             if path == '/api/v1/me':
                 return self.me(db, user)
-            master_config=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/(workflow|workspace|branding)',path)
-            if master_config:
-                core.require_master(user)
-                company,kind=master_config.groups()
-                if kind=='branding':return postgres_branding.settings(db,company)
-                handler=core.workflow_details if kind=='workflow' else master_workspace.state
-                return handler(db,company,user,postgres=True)
-            access_path=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/access',path)
-            if access_path:return master_access.state(db,access_path[1],user,postgres=True)
-            gps_policy=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/location-policy',path)
-            if gps_policy:return location.master_policy(db,gps_policy[1],user,postgres=True)
-            if path in ('/api/v1/master/automation-companies','/api/v1/master/companies'):
-                core.require_master(user)
-                records=pg.rows(db,'''SELECT c.id,c.name,COALESCE(f.enabled,0) AS automatic_followups,COALESCE(v.required,0) AS location_required FROM companies c LEFT JOIN followup_policies f ON f.company=c.id LEFT JOIN visit_location_policies v ON v.company=c.id ORDER BY c.name,c.id''')
-                for record in records: record['activation_state']=postgres_activation.state(db,record['id'],self.sales_writer)
-                return records
-            auto=re.fullmatch(r'/api/v1/master/companies/([a-f0-9-]+)/event-automation',path)
-            if auto:
-                return automation.state(db,auto[1],user,postgres=True)
             route = COMPANY_ROUTE.fullmatch(path)
             if route is None:
                 raise core.Problem(404, 'not_found')
@@ -227,6 +220,36 @@ class StagingRuntime:
                     raise core.Problem(404, 'quotation_not_found')
                 return rows[0]
             raise core.Problem(404, 'not_found')
+
+    @contextmanager
+    def platform_connection(self, token, company):
+        if self.platform_reader is not None:
+            with self.platform_reader.transaction(token,company) as db:
+                yield db
+        else:
+            with closing(self.connect()) as db, pg.read(db):
+                yield db
+
+    def platform_projection(self, db, user, company, kind):
+        if company is None:
+            records = pg.rows(db, """
+                SELECT c.id,c.name,COALESCE(f.enabled,0) AS automatic_followups,
+                       COALESCE(v.required,0) AS location_required
+                FROM companies c LEFT JOIN followup_policies f ON f.company=c.id
+                LEFT JOIN visit_location_policies v ON v.company=c.id
+                ORDER BY c.name,c.id
+            """)
+            for record in records:
+                record['activation_state'] = postgres_activation.state(db,record['id'],self.sales_writer)
+            return records
+        if kind=='branding':
+            return postgres_branding.settings(db,company)
+        if kind=='access':
+            member_reader = self.platform_reader.members if self.platform_reader is not None else None
+            return master_access.state(db,company,user,postgres=True,member_reader=member_reader)
+        handler = {'workflow':core.workflow_details,'workspace':master_workspace.state,
+                   'location-policy':location.master_policy,'event-automation':automation.state}[kind]
+        return handler(db,company,user,postgres=True)
 
     def company_access(self, db, company, user):
         actor = user['id']

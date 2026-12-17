@@ -30,6 +30,7 @@ class PostgresHTTPGuardTests(unittest.TestCase):
             ('production', {'postgres_staging_account_read_config':'unused'}),
             ('development', {'postgres_staging_auth_config':'unused'}),
             ('production', {'postgres_staging_workspace_read_config':'unused'}),
+            ('production', {'postgres_staging_platform_read_config':'unused'}),
         ]
         for environment, options in cases:
             with self.subTest(environment=environment, options=options), patch.dict(
@@ -145,13 +146,14 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.addCleanup(self.stop)
 
     def start(self, account_read_config=None, auth_config=None, receipt_write_config=None,
-              sales_write_config=None, blanca_pilot=None, *, workspace_read_config=None):
+              sales_write_config=None, blanca_pilot=None, *, workspace_read_config=None, platform_read_config=None):
         self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
                                   postgres_staging_account_read_config=account_read_config,
                                   postgres_staging_auth_config=auth_config,
                                   postgres_staging_receipt_write_config=receipt_write_config,
                                   postgres_staging_sales_write_config=sales_write_config,blanca_pilot=blanca_pilot,
-                                  postgres_staging_workspace_read_config=workspace_read_config)
+                                  postgres_staging_workspace_read_config=workspace_read_config,
+                                  postgres_staging_platform_read_config=platform_read_config)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 
@@ -383,6 +385,70 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.request(self.company_b+'/live-summary',rep,status=503)
         self.request(self.company_b+'/customers/'+self.rep_customer+'/statement',owner,status=503)
         self.request(self.company_a,direct)
+
+    def test_platform_reader_preserves_master_projections_and_fails_closed(self):
+        from psycopg import errors, sql
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_platform_reader
+
+        master, owner, rep = (self.login(account) for account in ('master','approval','rep'))
+        master_token = master.split('=',1)[1]
+        company_b = self.company_b.rsplit('/',1)[-1]
+        pending = self.request('/master/companies',master,data={
+            'name':'Synthetic pending tenant','email':'platform-pending@example.test',
+            'password':PASSWORD,'approval':False})[0]['id']
+        automation_path = '/master'+self.company_b+'/event-automation'
+        self.request(automation_path+'/rules',master,data={'event':'receipt.posted','assigned_only':True,
+                     'due_days':0,'reason':'collection','note':'Synthetic platform reader rule'})
+        self.request(self.company_b+'/customers/'+self.rep_customer+'/receipts',owner,
+                     data={'amount':100},key=uuid4())
+        self.assertEqual(1,self.request(automation_path+'/run',master,data={'confirm':True})[0]['created'])
+        paths = ['/master/companies','/master/automation-companies']
+        paths.extend('/master'+self.company_b+'/'+kind for kind in
+                     ('workflow','workspace','branding','access','location-policy','event-automation'))
+        baseline = {path:self.request(path,master)[0] for path in paths}
+        self.assertEqual('PENDING_WRITER',next(row['activation_state'] for row in baseline[paths[0]]
+                                              if row['id']==pending))
+        self.assertEqual(1,len(baseline[automation_path]['runs']))
+        credentials = self.provision_company_writer(
+            lambda dsn,schema,login,_: postgres_platform_reader.bind(dsn,schema,login),self.company)
+        config = self.database.parent/'platform-read.json'
+        config.touch(mode=0o600)
+        config.write_text(json.dumps(credentials))
+        self.stop()
+        self.start(platform_read_config=config)
+        with patch('madar.postgres_http.StagingRuntime.connect',side_effect=AssertionError('privileged platform read')):
+            for path,expected in baseline.items():
+                self.assertEqual(expected,self.request(path,master)[0])
+                self.request(path,owner,status=403)
+                self.request(path,rep,status=403)
+            self.request('/master/companies/'+str(uuid4())+'/workspace',master,status=404)
+        runtime_dsn = make_conninfo(self.dsn,**credentials)
+        with closing(self.pg.connect(runtime_dsn,self.schema)) as db:
+            with self.pg.read(db):
+                db.execute("SELECT set_config('madar.platform_company',%s,true)",(company_b,))
+                self.assertEqual([],self.pg.rows(db,'SELECT id FROM companies'))
+                self.assertEqual([],self.pg.rows(db,'SELECT * FROM platform_reader_members(%s)',company_b))
+            with self.pg.read(db):
+                db.execute("SELECT set_config('madar.platform_company',%s,true), "
+                           "set_config('madar.platform_session',%s,true)",(company_b,core.digest(master_token)))
+                self.assertEqual([{'id':company_b}],self.pg.rows(db,'SELECT id FROM companies'))
+                self.assertEqual([],self.pg.rows(db,'SELECT * FROM platform_reader_members(%s)',self.company))
+            with self.assertRaises(errors.InsufficientPrivilege), self.pg.read(db):
+                db.execute('SELECT password FROM users')
+            with self.assertRaises(errors.InsufficientPrivilege), self.pg.write(db):
+                db.execute("UPDATE companies SET name='unauthorized'")
+        self.request('/logout',master,data={})
+        self.request('/master/companies',master,status=401)
+        with self.assertRaises(core.Problem) as revoked:
+            with postgres_platform_reader.PlatformReader(self.dsn,self.schema,config).transaction(master_token,company_b):
+                self.fail('The reader accepted a revoked master session.')
+        self.assertEqual(403,revoked.exception.status)
+        fresh_master = self.login('master')
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute(sql.SQL('REVOKE SELECT (name) ON companies FROM {}').format(sql.Identifier(credentials['user'])))
+        self.request('/master/companies',fresh_master,status=503)
+        self.request(self.company_b,rep)
 
     def workspace_readers(self):
         from functools import partial

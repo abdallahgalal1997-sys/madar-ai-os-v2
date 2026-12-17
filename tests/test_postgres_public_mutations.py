@@ -237,7 +237,7 @@ class ScopedMutationTests(ScopedCommerceTests):
         from pathlib import Path
         from unittest.mock import patch
         import psycopg
-        from madar import postgres_account_reader, postgres_recovery, postgres_sales_writer
+        from madar import postgres_account_reader, postgres_platform_reader, postgres_recovery, postgres_sales_writer
 
         c=self.c
         owner=self.login('approval@example.test')
@@ -246,6 +246,9 @@ class ScopedMutationTests(ScopedCommerceTests):
         payload={'lines':[{'product':self.product,'qty':1,'expected_unit_price':900}]}
         key=uuid4()
         order=self.req('/checkout',payload,cookie=buyer,key=key)[0]
+        master = c.login('master')
+        master_workflow = '/master'+c.company_b+'/workflow'
+        expected_workflow = c.request(master_workflow,master)[0]
         source=c.dsn
         destination=os.environ['MADAR_TEST_POSTGRES_RESTORE_DSN']
         schema=c.schema
@@ -271,7 +274,8 @@ class ScopedMutationTests(ScopedCommerceTests):
                 configs={}
                 binders={'sales':postgres_sales_writer.bind,'read':public.bind,'identity':identity.bind,
                     'mutation':mutation.bind,'execution':execution.bind,'auth':auth.bind,'owner':owner_management.bind,
-                    'staff_read':partial(postgres_account_reader.bind, workspace=True)}
+                    'staff_read':partial(postgres_account_reader.bind, workspace=True),
+                    'platform':lambda dsn,schema,principal,_: postgres_platform_reader.bind(dsn,schema,principal)}
                 for name,binder in binders.items():
                     principal='restore_'+uuid4().hex
                     password=uuid4().hex
@@ -281,17 +285,23 @@ class ScopedMutationTests(ScopedCommerceTests):
                     binder(restored_source,schema,principal,self.company)
                     config=c.database.parent/('restore-'+name+'.json')
                     config.touch(mode=0o600)
-                    config.write_text(json.dumps({self.company:{'user':principal,'password':password}}))
+                    credentials = {'user':principal,'password':password}
+                    config.write_text(json.dumps(credentials if name=='platform' else {self.company:credentials}))
                     configs[name]=config
                 gateway=blanca_gateway.BlancaGateway(restored_source,schema,self.company,self.service,{},
                     public_read_config=configs['read'],public_identity_config=configs['identity'],
                     public_mutation_config=configs['mutation'],public_execution_config=configs['execution'],
                     public_auth_config=configs['auth'],commerce_owner_config=configs['owner'])
                 c.start(sales_write_config=configs['sales'],blanca_pilot=gateway,
-                        workspace_read_config=configs['staff_read'])
+                        workspace_read_config=configs['staff_read'],platform_read_config=configs['platform'])
                 try:
                     self.req('/account',cookie=buyer,status=401)
                     self.req('/management',cookie=owner,status=401)
+                    c.request(master_workflow,master,status=401)
+                    restored_master = c.login('master')
+                    self.assertEqual(expected_workflow,c.request(master_workflow,restored_master)[0])
+                    company_ids = {record['id'] for record in c.request('/master/companies',restored_master)[0]}
+                    self.assertEqual({c.company,self.company},company_ids)
                     restored_owner=self.login('approval@example.test')
                     restored_buyer=self.login('restore-buyer@example.test')
                     self.assertEqual(order['id'],self.req('/management',cookie=restored_owner)[0]['orders'][0]['id'])

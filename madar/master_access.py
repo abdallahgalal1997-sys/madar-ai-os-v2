@@ -11,8 +11,11 @@ READ_VIEWS=('customers','catalog','orders','receivables')
 def defaults():
     return {'modules':{k:True for k in MODULES},'profiles':{},'assignments':{}}
 
+MEMBERS_QUERY = """SELECT u.id,u.email,m.role FROM members m JOIN users u ON u.id=m.user_id
+                   WHERE m.company={company} AND m.role IN ('rep','accountant') ORDER BY u.email"""
+
 def members(db,company,*,postgres=False):
-    return st.rows(db,"SELECT u.id,u.email,m.role FROM members m JOIN users u ON u.id=m.user_id WHERE m.company=? AND m.role IN ('rep','accountant') ORDER BY u.email",(company,),postgres=postgres)
+    return st.rows(db,MEMBERS_QUERY.format(company='?'),(company,),postgres=postgres)
 
 def active(db,company,*,postgres=False):
     if not st.one(db,'SELECT id FROM companies WHERE id=?',(company,),postgres=postgres): raise core.Problem(404,'company_not_found')
@@ -38,11 +41,12 @@ def validate(db,company,c,*,postgres=False):
         if not isinstance(k,str) or k not in p or known.get(uid)!=p[k]['base']: invalid()
     return c
 
-def state(db,company,user,*,postgres=False):
+def state(db,company,user,*,postgres=False,member_reader=None):
     core.require_master(user)
     cur=active(db,company,postgres=postgres)
     row=st.one(db,'SELECT id,base_version,config FROM access_drafts WHERE company=?',(company,),postgres=postgres)
-    return {'active':cur,'draft':{'id':row['id'],'base_version':row['base_version'],'config':json.loads(row['config'])} if row else None,'members':members(db,company,postgres=postgres),'history':st.rows(db,'SELECT version,created FROM access_releases WHERE company=? ORDER BY version DESC',(company,),postgres=postgres)}
+    records = members(db,company,postgres=postgres) if member_reader is None else member_reader(db,company)
+    return {'active':cur,'draft':{'id':row['id'],'base_version':row['base_version'],'config':json.loads(row['config'])} if row else None,'members':records,'history':st.rows(db,'SELECT version,created FROM access_releases WHERE company=? ORDER BY version DESC',(company,),postgres=postgres)}
 
 def save(db,company,user,data,*,postgres=False):
     s=state(db,company,user,postgres=postgres); v=s['active']['version']; draft=s['draft']
