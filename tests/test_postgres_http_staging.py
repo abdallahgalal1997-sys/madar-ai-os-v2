@@ -692,9 +692,15 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             page.goto(f'http://127.0.0.1:{self.server.server_port}/')
 
             def login(account):
-                page.locator('input[name=email]').fill(account+'@example.test')
-                page.locator('input[name=password]').fill(PASSWORD)
-                page.get_by_role('button',name='دخول',exact=True).click()
+                sign_in = page.locator('form').filter(
+                    has=page.get_by_role('button', name='دخول', exact=True))
+                sign_in.locator('input[name=email]').fill(account+'@example.test')
+                sign_in.locator('input[name=password]').fill(PASSWORD)
+                expect(sign_in.locator('input[name=email]')).to_have_value(account+'@example.test')
+                with page.expect_response(lambda r: r.url.endswith('/api/v1/login')
+                                          and r.request.method=='POST') as response:
+                    sign_in.get_by_role('button',name='دخول',exact=True).click()
+                self.assertTrue(response.value.ok, response.value.text())
                 expect(page.get_by_role('heading',name='طلب جديد',exact=True)).to_be_visible()
 
             def sale(company, customer):
@@ -708,14 +714,18 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 self.assertTrue(response.value.ok, response.value.text())
                 return response.value.json()
 
-            def statement(company, customer, balance):
+            def statement(company, customer, balance, receipt_amount=None):
                 account = page.locator('section').filter(
                     has=page.get_by_role('heading',name='كشف حساب العميل',exact=True))
                 account.locator('select').select_option(customer)
                 with page.expect_response(lambda r: r.url.endswith(company+'/customers/'+customer+'/account')) as response:
                     account.get_by_role('button',name='عرض كشف الحساب',exact=True).click()
                 self.assertTrue(response.value.ok, response.value.text())
-                self.assertEqual(balance,response.value.json()['account']['balance'])
+                ledger = response.value.json()['account']
+                self.assertEqual(balance, ledger['balance'])
+                if receipt_amount is not None:
+                    self.assertEqual([receipt_amount], [
+                        entry['credit'] for entry in ledger['entries'] if entry['kind']=='receipt'])
                 expect(account.locator('.account-balance')).to_be_visible()
                 expect(account.get_by_text('Synthetic office account' if company==self.company_a
                                            else 'Synthetic assigned account',exact=True)).to_be_visible()
@@ -727,25 +737,37 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 expect(printed.get_by_role('heading',name='كشف حساب عميل',exact=True)).to_be_visible()
                 expect(printed.get_by_text(f'{balance/100:.2f} ج.م. على العميل',exact=True).first).to_be_visible()
                 printed.close()
+                page.bring_to_front()
+
+            def order_row(document):
+                orders = page.get_by_role('table').filter(
+                    has=page.get_by_role('columnheader', name='رقم الطلب', exact=True))
+                number_cell = page.get_by_role(
+                    'cell', name=str(document['number']), exact=True).and_(page.locator('td:first-child'))
+                row = orders.get_by_role('row').filter(has=number_cell)
+                expect(row).to_have_count(1)
+                return row
 
             login('direct')
             direct = sale(self.company_a, self.customer)
             self.assertEqual(('invoiced',4000),(direct['status'],direct['total']))
             expect(page.get_by_text('تم حفظ المستند الموحد بنجاح.',exact=True)).to_be_visible()
             statement(self.company_a,self.customer,24900)
-            page.get_by_role('button',name='خروج',exact=True).click()
+            with page.expect_response(lambda r: r.url.endswith('/api/v1/logout')
+                                      and r.request.method=='POST') as response:
+                page.get_by_role('button',name='خروج',exact=True).click()
+            self.assertTrue(response.value.ok, response.value.text())
 
             login('approval')
             voidable = sale(self.company_b,self.rep_customer)
-            void_row = page.get_by_role('row').filter(
-                has=page.get_by_role('cell',name=str(voidable['number']),exact=True))
+            void_row = order_row(voidable)
             void_row.get_by_role('button',name='اعتماد',exact=True).click()
             expect(void_row.get_by_role('cell',name='قيد التجهيز',exact=True)).to_be_visible()
             void_row.get_by_role('button',name='إلغاء الطلب',exact=True).click()
             expect(void_row.get_by_role('cell',name='ملغى',exact=True)).to_be_visible()
             pending = sale(self.company_b,self.rep_customer)
             self.assertEqual(('waiting',4750),(pending['status'],pending['total']))
-            row = page.get_by_role('row').filter(has=page.get_by_role('cell',name=str(pending['number']),exact=True))
+            row = order_row(pending)
             for button, next_state in (('اعتماد','قيد التجهيز'),('تم التجهيز','جاهز للشحن'),
                                        ('تسجيل الشحن','تم الشحن')):
                 row.get_by_role('button',name=button,exact=True).click()
@@ -754,8 +776,9 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
             row.locator('input[name=receipt_amount]').fill('10.00')
             row.get_by_role('button',name='تأكيد التسليم',exact=True).click()
             expect(row.get_by_role('cell',name='تم التسليم',exact=True)).to_be_visible()
-            statement(self.company_b,self.rep_customer,3750)
-            expect(page.get_by_role('cell',name='تحصيل',exact=True)).to_be_visible()
+            statement(self.company_b,self.rep_customer,3750,receipt_amount=1000)
+            transactions = page.get_by_role('table', name='الحركات الأصلية', exact=True)
+            expect(transactions.get_by_role('cell',name='تحصيل',exact=True)).to_be_visible()
             self.assertEqual([],errors)
 
     def configure_sales_writers(self):
