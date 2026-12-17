@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
+from madar import postgres_commerce_owner as owner_management
 from madar import blanca_gateway,core,postgres_online_commerce as commerce,postgres_public_commerce as public
 from madar import postgres_public_identity as identity,postgres_public_mutations as mutation,postgres_public_execution as execution,postgres_public_auth as auth,postgres_tenant
 from test_postgres_public_commerce import ScopedCommerceTests
@@ -15,7 +16,7 @@ def scoped_start(self):
     c=self.c
     if not hasattr(self,'scoped_configs'):
         self.scoped_configs={}
-        for name,binder in (('public',public.bind),('identity',identity.bind),('mutation',mutation.bind),('execution',execution.bind),('auth',auth.bind)):
+        for name,binder in (('public',public.bind),('identity',identity.bind),('mutation',mutation.bind),('execution',execution.bind),('auth',auth.bind),('owner',owner_management.bind)):
             credentials=c.provision_company_writer(binder,self.company)
             setattr(self,name+'_credentials',credentials)
             config=c.database.parent/('scoped-'+name+'.json')
@@ -23,7 +24,7 @@ def scoped_start(self):
             self.scoped_configs[name]=config
     gateway=blanca_gateway.BlancaGateway(c.dsn,c.schema,self.company,self.service,{},
         public_read_config=self.scoped_configs['public'],public_identity_config=self.scoped_configs['identity'],
-        public_mutation_config=self.scoped_configs['mutation'],public_execution_config=self.scoped_configs['execution'],public_auth_config=self.scoped_configs['auth'])
+        public_mutation_config=self.scoped_configs['mutation'],public_execution_config=self.scoped_configs['execution'],public_auth_config=self.scoped_configs['auth'],commerce_owner_config=self.scoped_configs['owner'])
     c.start(sales_write_config=self.config,blanca_pilot=gateway)
 
 
@@ -203,6 +204,112 @@ class ScopedMutationTests(ScopedCommerceTests):
         with closing(c.pg.connect(c.dsn,c.schema)) as db,c.pg.write(db):
             db.execute(sql.SQL('GRANT SELECT ON users TO {}').format(sql.Identifier(self.execution_credentials['user'])))
         self.req('/affiliate',cookie=second,status=503)
+
+
+    def test_owner_role_denials_and_offer_publication(self):
+        c=self.c
+        owner=self.login('approval@example.test')
+        self.publish(owner)
+        buyer,_=self.buyer(owner,'owner-test@example.test','01011117000')
+        self.req('/management',cookie=buyer,status=403)
+        self.req('/management',cookie=owner)
+        offer={'published':True,'title':'Bundle','quantity':2,'fixed_total':1500,'collection':'TEST','expected_revision':0}
+        key=uuid4()
+        result=self.req('/management/offers/bundle',offer,cookie=owner,key=key)[0]
+        self.assertEqual(result,self.req('/management/offers/bundle',offer,cookie=owner,key=key)[0])
+        self.assertEqual('bundle',self.req('/catalog')[0]['offers'][0]['code'])
+        dsn=make_conninfo(c.dsn,**self.owner_credentials)
+        with closing(c.pg.connect(dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company):
+            self.assertEqual([],c.pg.rows(db,'SELECT product FROM online_products'))
+        for query in ('SELECT password FROM users','SELECT token_hash FROM sessions','UPDATE products SET reserved=0'):
+            with closing(c.pg.connect(dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company,writable=True):
+                with self.assertRaises(c.pg.DatabaseError):db.execute(query)
+        token=owner.split('=',1)[1]
+        with closing(c.pg.connect(dsn,c.schema)) as db,postgres_tenant.tenant_transaction(db,c.schema,self.company):
+            db.execute("SELECT set_config('madar.owner_session',%s,true)",(core.digest(token),))
+            self.assertEqual(1,len(c.pg.rows(db,'SELECT product FROM online_products')))
+            db.execute("SELECT set_config('madar.company',%s,true)",(c.company_a.rsplit('/',1)[-1],))
+            self.assertEqual([],c.pg.rows(db,'SELECT product FROM online_products'))
+
+    def test_fresh_roles_and_checkout_on_restored_database(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from unittest.mock import patch
+        import psycopg
+        from madar import postgres_recovery, postgres_sales_writer
+
+        c=self.c
+        owner=self.login('approval@example.test')
+        self.publish(owner)
+        buyer,_=self.buyer(owner,'restore-buyer@example.test','01011118000')
+        payload={'lines':[{'product':self.product,'qty':1,'expected_unit_price':900}]}
+        key=uuid4()
+        order=self.req('/checkout',payload,cookie=buyer,key=key)[0]
+        source=c.dsn
+        destination=os.environ['MADAR_TEST_POSTGRES_RESTORE_DSN']
+        schema=c.schema
+        with TemporaryDirectory() as directory:
+            archive=Path(directory)/'owner-restore.dump'
+            with closing(c.pg.connect(source,schema)) as db:
+                excluded=('sessions','tenant_bindings','native_push_tokens','public_mutation_intents')
+                postgres_recovery._native(db,'pg_dump','--format=custom','--no-owner','--no-privileges',
+                    '--schema='+schema,*('--exclude-table-data='+schema+'.'+name for name in excluded),'--file='+str(archive))
+            self.assertGreater(postgres_recovery.restore_unbound_staging_snapshot(source,destination,schema,archive),0)
+
+        # Exercise normal preflight with two fresh database names on the same two disposable clusters.
+        restored_source=make_conninfo(destination,dbname='madar_ci_source')
+        reverse_restore=make_conninfo(source,dbname='madar_ci_restore')
+        roles=[]
+        c.stop()
+        try:
+            with psycopg.connect(make_conninfo(destination,dbname='postgres'),autocommit=True) as db:
+                db.execute('CREATE DATABASE madar_ci_source TEMPLATE madar_ci_restore')
+            with psycopg.connect(make_conninfo(source,dbname='postgres'),autocommit=True) as db:
+                db.execute('CREATE DATABASE madar_ci_restore')
+            with patch.dict(os.environ,{'MADAR_TEST_POSTGRES_DSN':restored_source,'MADAR_TEST_POSTGRES_RESTORE_DSN':reverse_restore}):
+                configs={}
+                binders={'sales':postgres_sales_writer.bind,'read':public.bind,'identity':identity.bind,
+                    'mutation':mutation.bind,'execution':execution.bind,'auth':auth.bind,'owner':owner_management.bind}
+                for name,binder in binders.items():
+                    principal='restore_'+uuid4().hex
+                    password=uuid4().hex
+                    with closing(c.pg.connect(restored_source,schema)) as db,c.pg.write(db):
+                        db.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(sql.Identifier(principal),sql.Literal(password)))
+                    roles.append(principal)
+                    binder(restored_source,schema,principal,self.company)
+                    config=c.database.parent/('restore-'+name+'.json')
+                    config.touch(mode=0o600)
+                    config.write_text(json.dumps({self.company:{'user':principal,'password':password}}))
+                    configs[name]=config
+                gateway=blanca_gateway.BlancaGateway(restored_source,schema,self.company,self.service,{},
+                    public_read_config=configs['read'],public_identity_config=configs['identity'],
+                    public_mutation_config=configs['mutation'],public_execution_config=configs['execution'],
+                    public_auth_config=configs['auth'],commerce_owner_config=configs['owner'])
+                c.start(sales_write_config=configs['sales'],blanca_pilot=gateway)
+                try:
+                    self.req('/account',cookie=buyer,status=401)
+                    self.req('/management',cookie=owner,status=401)
+                    restored_owner=self.login('approval@example.test')
+                    restored_buyer=self.login('restore-buyer@example.test')
+                    self.assertEqual(order['id'],self.req('/management',cookie=restored_owner)[0]['orders'][0]['id'])
+                    self.assertEqual(order,self.req('/checkout',payload,cookie=restored_buyer,key=key)[0])
+                    self.assertEqual(7,self.req('/catalog')[0]['products'][0]['available'])
+                    self.req('/checkout',payload,cookie=restored_buyer,key=uuid4())
+                    self.assertEqual(6,self.req('/catalog')[0]['products'][0]['available'])
+                finally:
+                    c.stop()
+        finally:
+            try:
+                with psycopg.connect(make_conninfo(destination,dbname='postgres'),autocommit=True) as db:
+                    db.execute('DROP DATABASE IF EXISTS madar_ci_source')
+                    for principal in roles:
+                        db.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(principal)))
+                with psycopg.connect(make_conninfo(source,dbname='postgres'),autocommit=True) as db:
+                    db.execute('DROP DATABASE IF EXISTS madar_ci_restore')
+                with closing(c.pg.connect(destination,schema)) as db,c.pg.write(db):
+                    db.execute(sql.SQL('DROP SCHEMA IF EXISTS {} CASCADE').format(sql.Identifier(schema)))
+            finally:
+                self.start()
 
 
 class ScopedMutationFinanceTests(AffiliateAutomationTests):

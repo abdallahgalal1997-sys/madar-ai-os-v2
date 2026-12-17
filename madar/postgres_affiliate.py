@@ -21,10 +21,11 @@ def _require_reviewed_partner(db,company,actor):
         raise core.Problem(403,'blanca_identity_unavailable')
 
 
-def _run(dsn,schema,company,actor,key,route,data,op,*,staff=False,reviewed=False,admission_token=None,executor=None):
-    _scope(dsn,schema)
-    from madar.postgres_online_commerce import _execution
-    with _execution(dsn,schema,company,admission_token,executor) as db:
+def _run(dsn,schema,company,actor,key,route,data,op,*,staff=False,reviewed=False,admission_token=None,executor=None,owner_db=None):
+    if owner_db is None:_scope(dsn,schema)
+    from madar.postgres_online_commerce import _execution,owner_connection
+    connection=owner_connection(dsn,schema,company,actor,owner_db) if owner_db is not None else _execution(dsn,schema,company,admission_token,executor)
+    with connection as db:
         scoped=executor is not None
         if pg.public_intents_available(db) and route in ('/affiliate/apply','/affiliate/payouts') and (admission_token is None or not scoped):
             raise core.Problem(403,'public_mutation_admission_required')
@@ -56,7 +57,7 @@ def apply(dsn,schema,company,actor,key,data,*,reviewed=False,admission_token=Non
     return _run(dsn,schema,company,actor,key,'/affiliate/apply',data,op,reviewed=reviewed,admission_token=admission_token,executor=executor)
 
 
-def configure(dsn,schema,company,actor,partner,key,data):
+def configure(dsn,schema,company,actor,partner,key,data,*,owner_db=None):
     data=affiliate.partner_policy(data)
     def op(db):
         if data['status']=='active' and pg.commerce_identity_available(db):
@@ -67,7 +68,7 @@ def configure(dsn,schema,company,actor,partner,key,data):
             raise core.Problem(409,'affiliate_policy_changed')
         core.audit(db,company,actor,'affiliate.policy.updated',partner,{'partner':partner},backend=pg)
         return {'status':data['status'],'revision':data['expected_revision']+1}
-    return _run(dsn,schema,company,actor,key,f'/affiliate/{partner}/policy',data,op,staff=True)
+    return _run(dsn,schema,company,actor,key,f'/affiliate/{partner}/policy',data,op,staff=True,owner_db=owner_db)
 
 
 def resolve(db,company,code):
@@ -174,19 +175,20 @@ def request_payout(dsn,schema,company,actor,key,data,*,reviewed=False,admission_
     return _run(dsn,schema,company,actor,key,'/affiliate/payouts',data,op,reviewed=reviewed,admission_token=admission_token,executor=executor)
 
 
-def reject_payout(dsn,schema,company,actor,request,key):
+def reject_payout(dsn,schema,company,actor,request,key,*,owner_db=None):
     def op(db):
         if db.execute("UPDATE affiliate_payout_requests SET status='rejected' WHERE company=%s AND id=%s AND status='pending'",(company,request)).rowcount!=1:
             raise core.Problem(409,'affiliate_payout_not_pending')
         core.audit(db,company,actor,'affiliate.payout.rejected',request,{'request':request},backend=pg)
         return {'id':request,'status':'rejected'}
-    return _run(dsn,schema,company,actor,key,f'/affiliate/payouts/{request}/reject',{},op,staff=True)
+    return _run(dsn,schema,company,actor,key,f'/affiliate/payouts/{request}/reject',{},op,staff=True,owner_db=owner_db)
 
 
-def management(dsn,schema,company,actor):
+def management(dsn,schema,company,actor,*,owner_db=None):
     """Owner-only review projection; no partner customer data or payout execution."""
-    _scope(dsn,schema)
-    with closing(pg.connect(dsn,schema)) as db,pg.read(db):
+    if owner_db is None:_scope(dsn,schema)
+    from madar.postgres_online_commerce import owner_read
+    with owner_read(dsn,schema,owner_db) as db:
         from madar.postgres_online_commerce import _owner
         _owner(db,company,actor)
         result=[]

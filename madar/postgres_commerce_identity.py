@@ -1,5 +1,5 @@
 """Owner-reviewed identities in isolated staging, without public production activation."""
-from contextlib import closing
+from contextlib import closing,contextmanager
 import hashlib
 import re
 import secrets
@@ -81,11 +81,12 @@ def register(dsn,schema,company,service_actor,data,peer,*,writer=None):
         return {'status':'received'}
 
 
-def configure(dsn,schema,company,actor,data):
+def configure(dsn,schema,company,actor,data,*,owner_db=None):
     if not isinstance(data,dict) or set(data)!={'signup_enabled','expected_revision'} or type(data['signup_enabled']) is not bool or type(data['expected_revision']) is not int:raise core.Problem(400,'invalid_commerce_policy')
-    _scope(dsn,schema)
-    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
-        tx._lock_runtime(db,schema);require_schema(db);_owner(db,company,actor)
+    from madar.postgres_online_commerce import owner_connection
+    if owner_db is None:_scope(dsn,schema)
+    with owner_connection(dsn,schema,company,actor,owner_db) as db:
+        require_schema(db)
         old=policy(db,company)
         if old['revision']!=data['expected_revision']:raise core.Problem(409,'commerce_policy_changed')
         db.execute('''INSERT INTO commerce_store_policies(company,signup_enabled,revision,actor) VALUES (%s,%s,%s,%s)
@@ -95,30 +96,56 @@ def configure(dsn,schema,company,actor,data):
         return policy(db,company)
 
 
-def management(db,company):
+def management(db,company,*,scoped=False):
     require_schema(db)
+    if scoped:
+        return {'policy':policy(db,company),'identities':pg.rows(db,"""SELECT i.user_id,i.kind,i.status,i.name,i.phone,i.address,i.customer,i.revision,
+          (SELECT email FROM commerce_owner_email(i.company,i.user_id)) AS email
+          FROM commerce_identities i WHERE i.company=%s ORDER BY i.created,i.user_id LIMIT 200""",company)}
     return {'policy':policy(db,company),'identities':pg.rows(db,'''SELECT i.user_id,i.kind,i.status,i.name,i.phone,i.address,i.customer,i.revision,u.email
           FROM commerce_identities i JOIN users u ON u.id=i.user_id WHERE i.company=%s ORDER BY i.created,i.user_id LIMIT 200''',company)}
 
 
-def review(dsn,schema,company,actor,target,data,fixture_customers=()):
+@contextmanager
+def review_connection(dsn,schema,db):
+    if db is not None:
+        yield db
+    else:
+        with closing(pg.connect(dsn,schema)) as connection,pg.write(connection):
+            yield connection
+
+
+def review(dsn,schema,company,actor,target,data,fixture_customers=(),*,owner_db=None):
     if (not isinstance(data,dict) or set(data) not in ({'action','expected_revision','confirm'},{'action','expected_revision','confirm','customer'})
         or data.get('action') not in ('approve_new','link_existing','disable') or data.get('confirm') is not True
         or type(data.get('expected_revision')) is not int or (('customer' in data)!=(data['action']=='link_existing'))):
         raise core.Problem(400,'invalid_identity_review')
-    _scope(dsn,schema)
-    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
+    if owner_db is None:_scope(dsn,schema)
+    with review_connection(dsn,schema,owner_db) as db:
         require_schema(db);_owner(db,company,actor)
         if not known(db,company,target):raise core.Problem(404,'commerce_identity_not_found')
-        pg.lock_user_sessions(db,target)
-        for session in pg.rows(db,'SELECT token_hash FROM sessions WHERE user_id=%s ORDER BY token_hash',target):pg.lock_session(db,session['token_hash'])
-        tx._lock_runtime(db,schema);_owner(db,company,actor)
-        row=pg.one(db,'SELECT * FROM commerce_identities WHERE company=%s AND user_id=%s FOR UPDATE',company,target)
+        if owner_db is None:
+            pg.lock_user_sessions(db,target)
+            for session in pg.rows(db,'SELECT token_hash FROM sessions WHERE user_id=%s ORDER BY token_hash',target):
+                pg.lock_session(db,session['token_hash'])
+            tx._lock_runtime(db,schema)
+        else:
+            if not pg.one(db,'SELECT * FROM commerce_owner_review_session(%s,%s,false)',company,target)['allowed']:
+                raise core.Problem(403,'blanca_identity_unavailable')
+            db.execute('SELECT lock_staff_sale(%s)',(company,))
+            if not pg.one(db,'SELECT * FROM commerce_owner_review_session(%s,%s,false)',company,target)['allowed']:
+                raise core.Problem(403,'blanca_identity_unavailable')
+        _owner(db,company,actor)
+        row=pg.one(db,'SELECT user_id,kind,status,name,phone,address,customer,revision FROM commerce_identities WHERE company=%s AND user_id=%s FOR UPDATE',company,target)
         if row['revision']!=data['expected_revision']:raise core.Problem(409,'commerce_identity_changed')
-        if pg.one(db,'SELECT 1 FROM members WHERE user_id=%s LIMIT 1',target) or pg.one(db,'SELECT 1 FROM users WHERE id=%s AND master<>0',target):raise core.Problem(403,'blanca_identity_unavailable')
+        if owner_db is None and (pg.one(db,'SELECT 1 FROM members WHERE user_id=%s LIMIT 1',target) or pg.one(db,'SELECT 1 FROM users WHERE id=%s AND master<>0',target)):
+            raise core.Problem(403,'blanca_identity_unavailable')
         customer=row['customer']
         if data['action']=='disable':
-            status='disabled';db.execute('DELETE FROM sessions WHERE user_id=%s',(target,))
+            status='disabled'
+            if owner_db is None:db.execute('DELETE FROM sessions WHERE user_id=%s',(target,))
+            elif not pg.one(db,'SELECT * FROM commerce_owner_review_session(%s,%s,true)',company,target)['allowed']:
+                raise core.Problem(403,'blanca_identity_unavailable')
         else:
             if row['status']!='pending':raise core.Problem(409,'commerce_identity_not_pending')
             status='active'

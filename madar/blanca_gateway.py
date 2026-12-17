@@ -24,7 +24,7 @@ def checkout_intent(data):
 
 
 class BlancaGateway:
-    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None, public_identity_config=None,public_mutation_config=None,public_execution_config=None,public_auth_config=None):
+    def __init__(self, dsn, schema, company, service_actor, customer_bindings, *, partner_identities=(), public_read_config=None, public_identity_config=None,public_mutation_config=None,public_execution_config=None,public_auth_config=None,commerce_owner_config=None):
         # Check before importing the optional driver; default runtime never needs it.
         if (os.environ.get('MADAR_ENV')!='test' or not dsn or
                 dsn!=os.environ.get('MADAR_TEST_POSTGRES_DSN') or
@@ -44,6 +44,7 @@ class BlancaGateway:
         self.intent_writer=None
         self.public_executor=None
         self.public_auth=None
+        self.commerce_owner=None
         self.mutation_scope_required=False
         if not isinstance(partner_identities,(tuple,list,frozenset)) or any(not isinstance(i,str) or not i for i in partner_identities):
             raise ValueError('Explicit partner fixture identities required.')
@@ -78,8 +79,8 @@ class BlancaGateway:
             from madar.postgres_public_identity import IdentityWriter
             self.identity_writer=IdentityWriter(dsn,schema,company,public_identity_config)
 
-        if self.mutation_scope_required and any(config is None for config in (public_read_config,public_identity_config,public_mutation_config,public_execution_config,public_auth_config)):
-            raise ValueError('Migration 041 requires all five scoped public service credentials.')
+        if self.mutation_scope_required and any(config is None for config in (public_read_config,public_identity_config,public_mutation_config,public_execution_config,public_auth_config,commerce_owner_config)):
+            raise ValueError('Migration 041 requires all six scoped commerce service credentials.')
         if public_mutation_config is not None:
             if not self.current_snapshot or not self.identity_enabled or self.bindings or self.partner_identities:
                 raise ValueError('Scoped mutations require reviewed identities without fixture bindings.')
@@ -95,6 +96,11 @@ class BlancaGateway:
             if not self.mutation_scope_required:raise ValueError('Scoped authentication requires migration 041.')
             from madar.postgres_public_auth import Authentication
             self.public_auth=Authentication(dsn,schema,company,public_auth_config)
+
+        if commerce_owner_config is not None:
+            if not self.mutation_scope_required:raise ValueError('Scoped commerce owner requires migration 041.')
+            from madar.postgres_commerce_owner import OwnerExecutor
+            self.commerce_owner=OwnerExecutor(dsn,schema,company,commerce_owner_config)
 
     def _db(self):
         from madar import postgres_storage as pg
@@ -217,6 +223,12 @@ class BlancaGateway:
                     operation='affiliate.payout';command=partners.request_payout
                 actor=self.intent_writer.admit(token,key,operation,data)
                 return command(*base,actor['actor'],key,data,reviewed=True,admission_token=token,executor=self.public_executor)
+        if self.commerce_owner is not None and (path=='/management' or path.startswith('/management/')):
+            account=self.public_auth.account(token)
+            if path.startswith('/management/finance') and account['identity_status'] is not None:
+                raise core.Problem(404,'company_not_found')
+            with self.commerce_owner.owner_transaction(token,writable=method=='POST') as (db,actor):
+                return self._dispatch(method,path,actor,key,data,owner_db=db)
         pg,db=self._db()
         with closing(db),pg.transaction(db,'SET TRANSACTION ISOLATION LEVEL READ COMMITTED READ ONLY'):
             pg.lock_session(db,core.digest(token),shared=True)
@@ -226,10 +238,10 @@ class BlancaGateway:
                 return self.public_reader.orders(token)
             return self._dispatch(method,path,actor,key,data)
 
-    def _dispatch(self,method,path,actor,key,data):
+    def _dispatch(self,method,path,actor,key,data,*,owner_db=None):
         from madar import postgres_online_commerce as commerce, postgres_affiliate as partners
         base=(self.dsn,self.schema,self.company)
-        record=self.identity(actor) if self.identity_enabled else None
+        record=self.identity(actor) if self.identity_enabled and owner_db is None else None
         if method=='GET' and path=='/account':
             account={'customer_linked':actor in self.bindings,'mode':'TEST_ONLY'}
             if record:
@@ -276,18 +288,18 @@ class BlancaGateway:
         if self.identity_enabled and path.startswith('/management/identity'):
             from madar import postgres_commerce_identity as identity
             if method=='GET' and path=='/management/identity':
-                pg,db=self._db()
-                with closing(db),pg.read(db):
+                from madar import postgres_storage as pg
+                with commerce.owner_read(self.dsn,self.schema,owner_db) as db:
                     self._owner(db,actor)
-                    return identity.management(db,self.company)
+                    return identity.management(db,self.company,scoped=owner_db is not None)
             if method=='POST' and path=='/management/identity/policy':
-                return identity.configure(*base,actor,data)
+                return identity.configure(*base,actor,data,owner_db=owner_db)
             match=re.fullmatch(r'/management/identity/([a-f0-9-]{36})/review',path)
             if method=='POST' and match:
-                return identity.review(*base,actor,match[1],data,tuple(self.bindings.values()))
+                return identity.review(*base,actor,match[1],data,tuple(self.bindings.values()),owner_db=owner_db)
         if method=='GET' and path=='/management':
-            pg,db=self._db()
-            with closing(db),pg.read(db):
+            from madar import postgres_storage as pg
+            with commerce.owner_read(self.dsn,self.schema,owner_db) as db:
                 self._owner(db,actor)
                 products=pg.rows(db,'''SELECT p.id,p.name,COALESCE(s.active,1) AS active,
                     COALESCE(o.published,false) AS published,o.online_price,COALESCE(o.collection,'') AS collection,
@@ -301,17 +313,17 @@ class BlancaGateway:
                     JOIN sales_document_lines l ON l.company=d.company AND l.document=d.id
                     JOIN orders o ON o.company=l.company AND o.id=l.order_id WHERE d.company=%s
                     GROUP BY d.id,x.acquisition_source,x.channel,d.created ORDER BY d.created DESC,d.id''',self.company)
-            return {'products':products,'offers':offers,'orders':orders,'partners':partners.management(*base,actor)}
+            return {'products':products,'offers':offers,'orders':orders,'partners':partners.management(*base,actor,owner_db=owner_db)}
         match=re.fullmatch(r'/management/products/([a-zA-Z0-9_-]{1,80})',path)
         if method=='POST' and match:
-            return commerce.publish(*base,actor,match[1],key,data)
+            return commerce.publish(*base,actor,match[1],key,data,owner_db=owner_db)
         match=re.fullmatch(r'/management/offers/([a-zA-Z0-9_-]{1,80})',path)
         if method=='POST' and match:
-            return commerce.publish_offer(*base,actor,match[1],key,data)
+            return commerce.publish_offer(*base,actor,match[1],key,data,owner_db=owner_db)
         match=re.fullmatch(r'/management/partners/([a-zA-Z0-9_-]{1,80})',path)
         if method=='POST' and match:
-            return partners.configure(*base,actor,match[1],key,data)
+            return partners.configure(*base,actor,match[1],key,data,owner_db=owner_db)
         match=re.fullmatch(r'/management/payouts/([a-zA-Z0-9_-]{1,80})/reject',path)
         if method=='POST' and match and not data:
-            return partners.reject_payout(*base,actor,match[1],key)
+            return partners.reject_payout(*base,actor,match[1],key,owner_db=owner_db)
         raise core.Problem(404,'blanca_route_not_found')

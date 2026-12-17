@@ -41,10 +41,32 @@ def _owner(db,company,actor):
         raise core.Problem(409,'postgres_custom_permissions_unsupported')
 
 
-def publish(dsn,schema,company,actor,product,key,data):
-    _scope(dsn,schema); data=online.publication(data)
-    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
-        tx._lock_runtime(db,schema); _owner(db,company,actor)
+@contextmanager
+def owner_connection(dsn,schema,company,actor,db):
+    if db is None:
+        with closing(pg.connect(dsn,schema)) as connection,pg.write(connection):
+            tx._lock_runtime(connection,schema)
+            _owner(connection,company,actor)
+            yield connection
+    else:
+        db.execute('SELECT lock_staff_sale(%s)',(company,))
+        _owner(db,company,actor)
+        yield db
+
+
+@contextmanager
+def owner_read(dsn,schema,db):
+    if db is not None:
+        yield db
+    else:
+        with closing(pg.connect(dsn,schema)) as connection,pg.read(connection):
+            yield connection
+
+
+def publish(dsn,schema,company,actor,product,key,data,*,owner_db=None):
+    if owner_db is None:_scope(dsn,schema)
+    data=online.publication(data)
+    with owner_connection(dsn,schema,company,actor,owner_db) as db:
         def operation():
             item=pg.one(db,'''SELECT p.id,COALESCE(s.active,1) AS active FROM products p
                               LEFT JOIN product_settings s ON s.company=p.company AND s.product=p.id
@@ -85,10 +107,10 @@ def catalog(dsn,schema,company):
         return result
 
 
-def publish_offer(dsn,schema,company,actor,code,key,data):
-    _scope(dsn,schema); core.field({'code':code},'code',80); data=online.offer_publication(data)
-    with closing(pg.connect(dsn,schema)) as db,pg.write(db):
-        tx._lock_runtime(db,schema); _owner(db,company,actor)
+def publish_offer(dsn,schema,company,actor,code,key,data,*,owner_db=None):
+    if owner_db is None:_scope(dsn,schema)
+    core.field({'code':code},'code',80); data=online.offer_publication(data)
+    with owner_connection(dsn,schema,company,actor,owner_db) as db:
         def operation():
             prior=pg.one(db,'SELECT revision FROM online_offers WHERE company=%s AND code=%s',company,code)
             revision=prior['revision'] if prior else 0

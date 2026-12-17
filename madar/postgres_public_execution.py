@@ -174,24 +174,28 @@ FUNCTIONS={
 }
 # The role has no table-level privileges, UPDATE, DELETE, direct sequence or
 # credential grants. Compare exact allowed column / routine signatures.
-def require_role(db,schema,principal):
+def require_role(db,schema,principal,*,reads=READ,inserts=INSERT,updates=None,helpers=HELPERS,functions=FUNCTIONS):
+    updates = updates or {}
     if postgres_tenant.eligible_role(db,schema,principal) is None:raise PermissionError('Ineligible execution login')
     rows=pg.rows(db,"""SELECT c.relname,a.attname,
         has_column_privilege(c.oid,a.attnum,'SELECT') AS r,
         has_column_privilege(c.oid,a.attnum,'INSERT') AS w,
-        has_column_privilege(c.oid,a.attnum,'UPDATE,REFERENCES') AS unsafe,
+        has_column_privilege(c.oid,a.attnum,'UPDATE') AS u,
+        has_column_privilege(c.oid,a.attnum,'REFERENCES') AS unsafe,
         row_security_active(c.oid) AS rls
         FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
         WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f') AND a.attnum>0 AND NOT a.attisdropped""",schema)
-    expected_r={(t,c) for t,cs in READ.items() for c in cs};expected_w={(t,c) for t,cs in INSERT.items() for c in cs}
+    expected_r={(t,c) for t,cs in reads.items() for c in cs};expected_w={(t,c) for t,cs in inserts.items() for c in cs}
+    expected_u={(t,c) for t,cs in updates.items() for c in cs}
     if ({(r['relname'],r['attname']) for r in rows if r['r']}!=expected_r or
-        {(r['relname'],r['attname']) for r in rows if r['w']}!=expected_w or any(r['unsafe'] or ((r['r'] or r['w']) and not r['rls']) for r in rows)):
+        {(r['relname'],r['attname']) for r in rows if r['w']}!=expected_w or {(r['relname'],r['attname']) for r in rows if r['u']}!=expected_u
+        or any(r['unsafe'] or ((r['r'] or r['w'] or r['u']) and not r['rls']) for r in rows)):
         raise PermissionError('Unexpected execution column privileges')
     if pg.one(db,"""SELECT EXISTS(SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
         WHERE n.nspname=%s AND CASE WHEN c.relkind='S' THEN has_sequence_privilege(c.oid,'USAGE,SELECT,UPDATE')
-        WHEN c.relkind IN ('r','p','v','m','f') THEN has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER,REFERENCES,UPDATE') ELSE false END) AS unsafe""",schema)['unsafe']:
+        WHEN c.relkind IN ('r','p','v','m','f') THEN has_table_privilege(c.oid,'DELETE,TRUNCATE,TRIGGER,REFERENCES') ELSE false END) AS unsafe""",schema)['unsafe']:
         raise PermissionError('Unexpected execution relation privileges')
-    routines=[name+'('+sig+')' for name,sig in HELPERS.items()]+[name+'('+sig+')' for name,(_,sig,_,_) in FUNCTIONS.items()]
+    routines=[name+'('+sig+')' for name,sig in helpers.items()]+[name+'('+sig+')' for name,(_,sig,_,_) in functions.items()]
     if not pg.one(db,"""SELECT bool_and(has_function_privilege(f,'EXECUTE')) AND
      NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=%s
      AND p.prosecdef AND has_function_privilege(p.oid,'EXECUTE')
@@ -288,11 +292,14 @@ class Executor:
         except (OSError,ValueError,KeyError,core.Problem,pg.DatabaseError):
             raise ValueError('Invalid restricted public execution configuration') from None
 
+    def check_role(self,db):
+        require_role(db,self.schema,db.info.user)
+
     @contextmanager
     def transaction(self,*,writable=True):
         try:
             with closing(pg.connect(self.dsn,self.schema)) as db,postgres_tenant.tenant_transaction(db,self.schema,self.company,writable=writable):
-                require_role(db,self.schema,db.info.user)
+                self.check_role(db)
                 yield db
         except (PermissionError,pg.DatabaseError):
             raise core.Problem(503,'commerce_execution_scope_unavailable') from None
