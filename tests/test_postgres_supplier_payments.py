@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, server, supplier_accounts
+from madar import core, postgres_sales_migration as sales, server, supplier_accounts
 from test_postgres_purchases import PurchaseFixture
 
 
@@ -32,7 +32,7 @@ class SupplierPaymentFixture(PurchaseFixture):
                     self.assertEqual(first,core.command(db,company,owner,key,'supplier-payment',data,pay))
                     identifiers.append(first['id'])
                 self.supplier_payment_ids[company] = identifiers
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class SupplierPaymentSourceTests(SupplierPaymentFixture,unittest.TestCase):

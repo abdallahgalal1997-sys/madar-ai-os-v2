@@ -9,7 +9,7 @@ from threading import Barrier, Thread
 from uuid import uuid4
 
 import test_postgres_workflow as workflow_fixture
-from madar import core, item_reports, operations, postgres_sales_migration as sales, reports, sales_returns, server, teams
+from madar import core, item_reports, postgres_sales_migration as sales, reports, sales_returns, server, teams
 
 
 class SalesTeamsFixture(workflow_fixture.WorkflowFixture):
@@ -50,7 +50,7 @@ class SalesTeamsFixture(workflow_fixture.WorkflowFixture):
             core.add_member(db,self.a,self.owner_a,{
                 'email':'team-accountant@example.test','password':'synthetic-fixture-only','role':'accountant',
             })
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
     def period(self,company,*,selected=True):
         day = datetime.now(reports.CAIRO).date()

@@ -6,7 +6,7 @@ from contextlib import closing
 from threading import Barrier
 from uuid import uuid4
 
-from madar import core, inventory_counts, operations, postgres_sales_migration as sales, stock_custody
+from madar import core, inventory_counts, postgres_sales_migration as sales, stock_custody
 from test_postgres_cash_periods import CashPeriodFixture
 
 
@@ -51,7 +51,7 @@ class StockCustodyFixture(CashPeriodFixture):
             position.pop('reserved')
             position.update(counted=21,note='Synthetic main recount after transfers')
             self.recount = inventory_counts.record(db,self.a,self.owner_a,self.product_a,position)['id']
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class StockCustodySourceTests(StockCustodyFixture,unittest.TestCase):

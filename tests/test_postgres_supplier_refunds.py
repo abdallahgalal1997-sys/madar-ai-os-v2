@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, server, supplier_accounts, supplier_returns, treasury
+from madar import core, postgres_sales_migration as sales, server, supplier_accounts, supplier_returns, treasury
 from test_postgres_supplier_returns import SupplierReturnFixture
 
 
@@ -41,7 +41,7 @@ class SupplierRefundFixture(SupplierReturnFixture):
                 self.assertEqual(cash_before+amount,treasury.cash_balance(db,company))
                 self.assertEqual(due_before+amount,supplier_accounts.balance(db,company,supplier))
                 self.assertEqual(stock_before,core.rows(db,'SELECT id,stock,reserved FROM products WHERE company=?',company))
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class SupplierRefundSourceTests(SupplierRefundFixture,unittest.TestCase):

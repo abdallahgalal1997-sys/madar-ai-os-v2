@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, procurement, server, supplier_accounts
+from madar import core, postgres_sales_migration as sales, procurement, server, supplier_accounts
 from test_postgres_expenses import ExpenseFixture
 
 
@@ -53,7 +53,7 @@ class PurchaseFixture(ExpenseFixture):
                     invoice = core.command(db,company,owner,key,'recognize-invoice',data,issue)
                     self.assertEqual(received[0],invoice['id'])
                 self.assertEqual(mid_stock,core.one(db,'SELECT stock FROM products WHERE company=? AND id=?',company,product))
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class PurchaseSourceTests(PurchaseFixture,unittest.TestCase):
@@ -102,12 +102,13 @@ class PurchaseSourceTests(PurchaseFixture,unittest.TestCase):
             db.execute("UPDATE journal SET amount=amount+1 WHERE company=? AND kind='supplier_invoice'",(self.a,))
         with self.assertRaisesRegex(ValueError,'dry run requires review'):
             sales.preflight(self.snapshot,include_purchases=True)
-        with closing(core.connect(self.snapshot)) as db,core.write(db):
-            db.execute("UPDATE journal SET amount=amount-1 WHERE company=? AND kind='supplier_invoice'",(self.a,))
+        with closing(core.connect(self.live)) as db,core.write(db):
             owner = core.one(db,"SELECT id,master FROM users WHERE email='a@example.test'")
             supplier_accounts.pay(db,self.a,owner,self.suppliers[self.a],{'amount':10})
+        paid = self.snapshot.with_name('paid-purchases.sqlite3')
+        self.capture_legacy_snapshot(paid)
         with self.assertRaisesRegex(ValueError,'populated tables: supplier_payments'):
-            sales.preflight(self.snapshot,include_purchases=True)
+            sales.preflight(paid,include_purchases=True)
 
 
 @unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN'),'PostgreSQL source DSN is required')

@@ -12,7 +12,7 @@ from uuid import uuid4
 from zlib import compress, crc32
 
 import test_postgres_product_catalog as catalog_fixture
-from madar import branding, core, operations, postgres_sales_migration as sales, print_documents, server
+from madar import branding, core, postgres_sales_migration as sales, print_documents, server
 
 
 def png(red, green, blue):
@@ -40,7 +40,7 @@ class BrandingFixture(catalog_fixture.ProductCatalogFixture):
                 branding.update(db,company,master,{
                     'display_name':self.names[company],'footer':self.footers[company],'accent':accent,'revision':1,
                 })
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class BrandingSourceTests(BrandingFixture,unittest.TestCase):

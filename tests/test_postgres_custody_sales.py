@@ -6,7 +6,7 @@ from contextlib import closing
 from threading import Barrier
 from uuid import uuid4
 
-from madar import core, inventory_counts, operations, postgres_sales_migration as sales, posting_periods, sales_returns
+from madar import core, inventory_counts, postgres_sales_migration as sales, posting_periods, sales_returns
 from test_postgres_stock_dispatch import StockDispatchFixture
 
 
@@ -64,7 +64,7 @@ class CustodySaleFixture(StockDispatchFixture):
             self.direct_order_b = order(self.b,self.owner_b,self.product_b,self.customer_b,1)
             self.main_return_b = request(self.b,self.owner_b,self.direct_order_b,1)
             receive(self.b,self.owner_b,self.main_return_b,1,'main')
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class CustodySaleSourceTests(CustodySaleFixture,unittest.TestCase):

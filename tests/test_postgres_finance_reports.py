@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import account_ledger, chart_accounts, core, operations, postgres_sales_migration as sales, server, trial_balance
+from madar import account_ledger, chart_accounts, core, postgres_sales_migration as sales, server, trial_balance
 from test_postgres_custody_sales import CustodySaleFixture
 
 
@@ -24,7 +24,7 @@ class FinanceReportFixture(CustodySaleFixture):
             # Use canonical UTC for the period-boundary example while retaining the original journal ID and amount.
             db.execute("UPDATE journal SET posted_at='2026-12-01 21:45:00' WHERE company=? AND ref=?",
                        (self.a,self.receipt))
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class FinanceReportSourceTests(FinanceReportFixture,unittest.TestCase):

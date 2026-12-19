@@ -1,6 +1,6 @@
 """Opt-in V2 relational migration candidate and read-only schema-55 preflight.
 
-No runtime switch, tenant grants, row import, or production cutover is authorized.
+Also supports an isolated synthetic data rehearsal without switching the runtime.
 """
 import argparse
 import json
@@ -8,7 +8,7 @@ import os
 import re
 from contextlib import closing
 
-from madar import postgres_migration as legacy, storage
+from madar import operational_preflight, postgres_migration as legacy, postgres_sales_migration as sales, storage
 from madar.migration_readiness import identifier
 from madar.postgres_migration import Table
 
@@ -35,6 +35,33 @@ TABLES = (
     Table('quotations', ('company','id','number','customer','product','actor','qty','unit_price','issued_date','valid_until','status','order_id','commercial_total'), ('company','id'), integers=('number','qty','unit_price','commercial_total'), dates=('issued_date','valid_until'), nullable=('valid_until','order_id','commercial_total')),
 )
 CANDIDATE_TABLES = frozenset(t.name for t in TABLES if t.name != 'quotations') | {'sessions'}
+# Replace the legacy quotation mapping in place so its new field is copied
+# without changing the established foreign-key order for the older tables.
+IMPORT_TABLES = tuple({t.name: t for t in (*sales.PUSH_HISTORY_TABLES, *TABLES)}.values())
+TRACKING_TABLES = (
+    Table('location_policies', ('company','version','settings'), ('company','version'),
+          integers=('version',), json_columns=('settings',)),
+    Table('location_devices', ('company','id','rep','credential_hash','revoked_at'), ('company','id'),
+          integers=('revoked_at',),
+          # An inert, per-device marker replaces the secret. Zero marks a
+          # previously active device retired by the archival import.
+          source_projection=('company','id','rep',"'archived:' || id",'COALESCE(revoked_at,0)')),
+    Table('tracking_sessions', ('company','id','rep','device','policy_version','started_at','expires_at','ended_at'),
+          ('company','id'), integers=('policy_version','started_at','expires_at','ended_at'),
+          source_projection=('company','id','rep','device','policy_version','started_at','expires_at',
+              """COALESCE(ended_at, MAX(started_at, MIN(expires_at, COALESCE(
+                  (SELECT MAX(MIN(e.captured_at,tracking_sessions.expires_at-1))+1 FROM location_events e
+                   WHERE e.company=tracking_sessions.company AND e.session=tracking_sessions.id),
+                  started_at))))""")),
+    Table('location_events', ('company','id','session','captured_at','received_at','elapsed_ms','kind',
+                              'latitude','longitude','accuracy','mock'), ('company','id'),
+          integers=('captured_at','received_at','elapsed_ms','mock'), reals=('latitude','longitude','accuracy'),
+          nullable=('elapsed_ms','latitude','longitude','accuracy','mock')),
+    Table('customer_tracking_sites', ('company','customer','id','version','label','latitude','longitude',
+                                      'active','actor','changed_at','reason'), ('company','customer','id','version'),
+          integers=('version','active','changed_at'), reals=('latitude','longitude')),
+)
+EXCLUDED_SOURCE = ('sessions', *legacy.FIELD_LOCATION_TABLES)
 
 
 def require_schema(schema):
@@ -61,6 +88,50 @@ def preflight(source):
         return {'source_schema': SOURCE_VERSION, 'source_table_count': len(catalog),
                 'validated_tables': checked, 'sessions_excluded': True,
                 'operational_postgres_supported': False, 'import_performed': False}
+
+
+def import_synthetic(source, dsn, schema, *, include_tracking=False):
+    """Import a synthetic schema-55 snapshot into an isolated 031 candidate."""
+    require_schema(schema)
+    from madar import postgres_storage as pg
+
+    tables = (*IMPORT_TABLES, *TRACKING_TABLES) if include_tracking else IMPORT_TABLES
+    excluded_target = ('sessions', 'tenant_bindings') if include_tracking else (*EXCLUDED_SOURCE, 'tenant_bindings')
+
+    def verify_target(db):
+        db.execute('LOCK TABLE ' + ','.join(excluded_target) + ' IN SHARE ROW EXCLUSIVE MODE')
+        if any(pg.one(db, f'SELECT 1 FROM {table} LIMIT 1') for table in excluded_target):
+            raise ValueError('The rehearsal target contains sessions, tracking data or tenant bindings.')
+        if include_tracking:
+            protected = pg.one(db, """
+                SELECT count(*) AS n FROM pg_catalog.pg_class c
+                JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname=%s AND c.relname=ANY(%s::text[]) AND c.relkind='r'
+                  AND c.relrowsecurity
+                  AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p WHERE p.polrelid=c.oid)
+                  AND NOT EXISTS (SELECT 1 FROM pg_catalog.aclexplode(c.relacl) a WHERE a.grantee<>c.relowner)
+            """, schema, list(legacy.FIELD_LOCATION_TABLES))
+            if protected['n'] != len(TRACKING_TABLES):
+                raise ValueError('Tracking archive tables must use default-deny isolation without grants.')
+
+    with legacy.open_snapshot(source, tables, supported_versions=(SOURCE_VERSION,)) as db:
+        if set(source_catalog(db)) != {t.name for t in IMPORT_TABLES}.union(EXCLUDED_SOURCE):
+            raise ValueError('Unexpected tables in the schema-55 rehearsal source.')
+        if not include_tracking:
+            legacy.require_no_unmapped_location(db)
+        reconciliation = operational_preflight.snapshot_report(db)
+        if reconciliation['status'] != 'consistent':
+            raise ValueError('The source finance and inventory reconciliation requires review.')
+        try:
+            report = legacy.import_tables(db, dsn, schema, tables=tables,
+                                          target_version=TARGET_VERSION, verify=verify_target,
+                                          copy_tables=('sales_documents',), allow_field_location=include_tracking)
+        except pg.DatabaseError as error:
+            raise ValueError(f'Candidate import failed ({pg.error_kind(error)}).') from None
+    return {**report, 'sessions_excluded': True, 'tracking_archived': include_tracking,
+            'operational_postgres_supported': False,
+            'source_reconciliation': {'status': reconciliation['status'],
+                                      'companies': len(reconciliation['companies'])}}
 
 
 def initialize(dsn, schema):
@@ -141,17 +212,27 @@ def main():
     sub.add_parser('initialize')
     sub.add_parser('preflight').add_argument('source')
     sub.add_parser('compare').add_argument('source')
+    rehearsal = sub.add_parser('import-synthetic')
+    rehearsal.add_argument('source')
+    rehearsal.add_argument('--synthetic', action='store_true',
+                           help='Confirm this snapshot contains synthetic data only.')
+    rehearsal.add_argument('--include-tracking', action='store_true',
+                           help='Archive synthetic tracking history and retire its device credentials.')
     args = parser.parse_args()
+    if args.action == 'import-synthetic' and not args.synthetic:
+        rehearsal.error('--synthetic is required for a disposable rehearsal')
     dsn, schema = os.getenv('MADAR_POSTGRES_DSN'), os.getenv('MADAR_POSTGRES_SCHEMA')
     try:
         if args.action == 'initialize':
             result = {'target_schema': initialize(dsn, schema), 'operational_postgres_supported': False}
         elif args.action == 'preflight':
             result = preflight(args.source)
+        elif args.action == 'import-synthetic':
+            result = import_synthetic(args.source, dsn, schema, include_tracking=args.include_tracking)
         else:
             result = compare(args.source, dsn, schema)
     except (ImportError, OSError, ValueError, RuntimeError, storage.DatabaseError):
-        parser.exit(1, 'V2 preflight or candidate initialization failed; verify isolated configuration, schema and dependencies.\n')
+        parser.exit(1, 'V2 candidate operation failed; verify isolated configuration, schema and source.\n')
     print(json.dumps(result, indent=2, ensure_ascii=True))
 
 

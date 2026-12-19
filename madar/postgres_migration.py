@@ -41,6 +41,7 @@ class Table:
     binary_columns: tuple = ()
     reals: tuple = ()
     source_columns: tuple | None = None
+    source_projection: tuple | None = None
 
     @property
     def sqlite_columns(self):
@@ -122,7 +123,7 @@ def canonical_rows(db, table, *, postgres=False):
     collation = '"C"' if postgres else 'BINARY'
     order_by = ','.join(column if column in (*table.integers,*table.reals) else f'{column} COLLATE {collation}'
                         for column in table.key)
-    columns = ','.join(table.columns if postgres else table.sqlite_columns)
+    columns = ','.join(table.columns if postgres else (table.source_projection or table.sqlite_columns))
     if table.source_rowid and not postgres:
         columns += ',rowid AS source_sequence'
     cursor = db.execute(f'SELECT {columns} FROM {table.name} ORDER BY {order_by}')
@@ -173,10 +174,12 @@ def require_no_unmapped_location(db):
         raise ValueError('Field location data is outside the PostgreSQL import pilot scope.')
 
 
-def import_tables(original, dsn, schema, *, tables, target_version, verify=None, max_target_version=None):
+def import_tables(original, dsn, schema, *, tables, target_version, verify=None, max_target_version=None,
+                  copy_tables=(), allow_field_location=False):
     from madar import postgres_storage as postgres
 
-    require_no_unmapped_location(original)
+    if not allow_field_location:
+        require_no_unmapped_location(original)
     expected = manifest(original,tables=tables)
     with closing(postgres.connect(dsn,schema)) as target, postgres.write(target):
         versions = postgres.rows(target, 'SELECT version FROM storage_migrations ORDER BY version')
@@ -204,8 +207,15 @@ def import_tables(original, dsn, schema, *, tables, target_version, verify=None,
             columns = ','.join(table.columns)
             bind = ','.join(['%s']*len(table.columns))
             with target.cursor() as cursor:
-                cursor.executemany(f'INSERT INTO {table.name} ({columns}) VALUES ({bind})',
-                                   canonical_rows(original,table))
+                rows = canonical_rows(original, table)
+                if table.name in copy_tables:
+                    # A single statement checks self-referential keys after
+                    # all rows have arrived, regardless of identifier order.
+                    with cursor.copy(f'COPY {table.name} ({columns}) FROM STDIN') as copy:
+                        for row in rows:
+                            copy.write_row(row)
+                else:
+                    cursor.executemany(f'INSERT INTO {table.name} ({columns}) VALUES ({bind})', rows)
         if manifest(target,postgres=True,tables=tables) != expected:
             raise ValueError('Post-import verification found differences.')
         if verify is not None:

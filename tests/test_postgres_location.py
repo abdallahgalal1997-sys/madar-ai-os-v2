@@ -33,7 +33,7 @@ class LocationFixture(followup_fixture.FollowupFixture):
                 })['id']
             visit_location.set_policy(db,self.b,self.master,{'required':False})
             fieldwork.record_visit(db,self.b,{'id':self.reps[self.b]},{'customer':self.customers[self.b]['own']})
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
     def location(self,company,adjustment=0,*,accuracy=14.75):
         lat,lon = self.coordinates[company]

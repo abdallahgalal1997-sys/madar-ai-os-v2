@@ -6,22 +6,7 @@ permissions:
 jobs:
   candidate:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_DB: madar_test
-          POSTGRES_USER: madar_test
-          POSTGRES_PASSWORD: local_ci_only
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd 'pg_isready -U madar_test -d madar_test'
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
-      MADAR_TEST_POSTGRES_DSN: postgresql://madar_test:local_ci_only@127.0.0.1:5432/madar_test
       PYTHONPATH: tests:.
     steps:
       - uses: actions/checkout@v4
@@ -29,12 +14,33 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-postgres.txt
-      - name: Candidate preflight and real migration 30 to 31
+      - name: Candidate migration and legacy storage regression
         run: |
           set -o pipefail
-          python -m unittest test_postgres_v2_candidate -v 2>&1 | tee postgres-v2-candidate.log
+          (
+            set -e
+            postgres=$(docker run --rm -d --publish 127.0.0.1::5432 \
+              --env POSTGRES_DB=madar_test --env POSTGRES_USER=madar_test \
+              --env POSTGRES_PASSWORD=local_ci_only postgres:17)
+            trap 'docker stop "$postgres" >/dev/null' EXIT
+            for attempt in {1..30}; do
+              if docker exec "$postgres" pg_isready -h 127.0.0.1 -U madar_test -d madar_test; then
+                break
+              fi
+              sleep 1
+            done
+            docker exec "$postgres" pg_isready -h 127.0.0.1 -U madar_test -d madar_test
+            address=$(docker port "$postgres" 5432/tcp)
+            export MADAR_TEST_POSTGRES_DSN="postgresql://madar_test:local_ci_only@$address/madar_test"
+            python -m unittest -v \
+              test_postgres_v2_candidate \
+              test_postgres_migration \
+              test_postgres_sales_migration \
+              test_postgres_tenant \
+              test_command_storage_contract
+          ) 2>&1 | tee postgres-v2-candidate.log
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && hashFiles('postgres-v2-candidate.log') != ''
         with:
           name: postgres-v2-candidate-evidence
           path: postgres-v2-candidate.log

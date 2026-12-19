@@ -12,7 +12,7 @@ from psycopg import sql
 
 import test_postgres_cash_receipt as cash
 import test_postgres_cutover_rehearsal as cutover
-from madar import core, operations, postgres_write, treasury
+from madar import core, postgres_write, treasury
 from madar import postgres_storage as pg, postgres_tenant as tenant
 
 
@@ -59,7 +59,7 @@ class CustodyWriteTests(cutover.CutoverFixture,unittest.TestCase):
 
     def test_collection_request_and_approval_match_sqlite_and_leave_other_company_intact(self):
         reference = self.snapshot.with_name('custody-sqlite-reference.sqlite3')
-        operations.snapshot(self.snapshot,reference)
+        self.copy_for_runtime(reference)
         other = self.ledger(self.b)
         opening = self.ledger()
         tables_before = self.manifest()['tables']

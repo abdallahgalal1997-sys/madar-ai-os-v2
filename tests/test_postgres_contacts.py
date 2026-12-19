@@ -43,7 +43,7 @@ class ContactsFixture(teams_fixture.SalesTeamsFixture):
             customer_profiles.update_contact(db,self.a,self.owner_a,self.unassigned,{
                 'phone':'0012025550144','address':'عنوان عميل غير معيّن','revision':0,
             })
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class ContactSourceTests(ContactsFixture,unittest.TestCase):
@@ -61,7 +61,7 @@ class ContactSourceTests(ContactsFixture,unittest.TestCase):
             self.assertEqual(64,len(metrics['sha256']))
             self.assertNotIn(self.addresses[company],report_text)
             self.assertNotIn('+1202555010',report_text)
-            with closing(core.connect(self.snapshot)) as db:
+            with closing(core.connect(self.live)) as db:
                 for kind,rev in (('missing',0),('cleared',2)):
                     profile = customer_profiles.workspace(db,company,owner,'owner',self.customers[company][kind])
                     self.assertEqual(('', '',rev),tuple(profile['contact'][key] for key in ('phone','address','revision')))

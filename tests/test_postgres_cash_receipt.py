@@ -13,7 +13,7 @@ from psycopg import sql
 
 import test_postgres_cutover_rehearsal as cutover
 import test_postgres_write as atomic
-from madar import core, operations, postgres_write, treasury
+from madar import core, postgres_write, treasury
 from madar import postgres_recovery as recovery, postgres_sales_migration as sales
 from madar import postgres_storage as pg, postgres_tenant as tenant
 
@@ -76,7 +76,7 @@ class CashReceiptTests(cutover.CutoverFixture,unittest.TestCase):
         before_tables = self.manifest()['tables']
         other_before = self.pg_state(self.b,self.foreign_customer)
         reference = self.snapshot.with_name('cash-sqlite-reference.sqlite3')
-        operations.snapshot(self.snapshot,reference)
+        self.copy_for_runtime(reference)
         with closing(core.connect(reference)) as db,core.write(db):
             initial = core.customer_balance(db,self.a,self.customer)
             self.assertGreater(initial,1)

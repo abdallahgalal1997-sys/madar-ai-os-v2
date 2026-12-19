@@ -8,7 +8,7 @@ from threading import Barrier, Thread
 from uuid import uuid4
 
 import test_postgres_finance_reports as finance_fixture
-from madar import catalog, core, operations, postgres_sales_migration as sales, server, storage
+from madar import catalog, commercial, core, postgres_sales_migration as sales, server, storage
 
 
 class ProductCatalogFixture(finance_fixture.FinanceReportFixture):
@@ -34,7 +34,7 @@ class ProductCatalogFixture(finance_fixture.FinanceReportFixture):
             catalog.update_product(db,self.b,self.owner_b,self.product_b,{
                 'active':True,'revision':0,'price':8900,'category':self.category_b,
             })
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class ProductCatalogSourceTests(ProductCatalogFixture,unittest.TestCase):
@@ -192,6 +192,10 @@ class ProductCatalogPostgreSQLTests(ProductCatalogFixture,unittest.TestCase):
         config = self.snapshot.with_name('private-config.json')
         config.touch(mode=0o600)
         config.write_text(json.dumps({'schema':self.schema,'companies':{c:v[1] for c,v in principals.items()}}))
+        with closing(core.connect(self.live)) as db, core.write(db):
+            commercial.configure_product(db, self.a, self.owner_a, 'owner', self.product_a, {
+                'pack_size': 6, 'wholesale_price': 250, 'retail_price': 450, 'revision': 0,
+            })
 
         with server.make_server(self.live,0,postgres_read_config=config) as http:
             thread = Thread(target=http.serve_forever)

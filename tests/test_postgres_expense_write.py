@@ -11,7 +11,7 @@ from uuid import uuid4
 
 import test_postgres_custody_write as custody
 import test_postgres_cutover_rehearsal as cutover
-from madar import core, expenses, operations, postgres_write
+from madar import core, expenses, postgres_write
 from madar import postgres_storage as pg, postgres_tenant as tenant
 
 
@@ -56,7 +56,7 @@ class ExpenseWriteTests(cutover.CutoverFixture,unittest.TestCase):
         other = self.ledger(self.b)
         before = self.manifest()['tables']
         reference = self.snapshot.with_name('expense-sqlite-reference.sqlite3')
-        operations.snapshot(self.snapshot,reference)
+        self.copy_for_runtime(reference)
         with closing(core.connect(reference)) as db,core.write(db):
             category = self.expense_ids[self.a][4]
             for actor,role,amount,decision,delta in (

@@ -32,7 +32,7 @@ class WorkflowFixture(branding_fixture.BrandingFixture):
                     'expected_version':3,'expected_draft':first['id'],'from_version':2,
                 })['draft']
 
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
     def publish(self,db,company,version,**flags):
         draft = core.save_draft(db,company,self.master,{'expected_version':version,**flags})['draft']

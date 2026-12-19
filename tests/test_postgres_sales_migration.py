@@ -9,7 +9,8 @@ from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
 
-from madar import core, operations, postgres_sales_migration as sales, procurement
+from madar import core, operations, postgres_sales_migration as sales, procurement, storage
+from madar.migration_readiness import identifier
 
 
 class SalesFixture:
@@ -41,7 +42,40 @@ class SalesFixture:
                               {'customer':self.customer_b,'product':self.product_b,'qty':1})
             db.execute("""UPDATE journal SET rowid=150,posted_at='2026-12-01T23:45:00+02:00'
                           WHERE company=? AND ref=? AND kind='receipt'""", (self.a,self.receipt))
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
+
+    def capture_legacy_snapshot(self, destination):
+        # The current business engine seeds the fixture; the legacy pilot
+        # consumes a real schema-47 backup with the original row ordering.
+        legacy = destination.with_suffix('.working.sqlite3')
+        storage.migrate(legacy, tuple(Path(core.__file__).with_name(name)
+                                      for name in core.MIGRATIONS[:47]))
+        with (closing(storage.open_readonly(self.live)) as source, storage.read(source),
+              closing(storage.connect(legacy)) as copy, storage.write(copy)):
+            copy.execute('PRAGMA defer_foreign_keys=ON')
+            tables_query = "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            tables = {row[0] for row in copy.execute(tables_query)}
+            for (name,) in source.execute(tables_query):
+                table = identifier(name)
+                if name not in tables:
+                    self.assertIsNone(source.execute(f'SELECT 1 FROM {table} LIMIT 1').fetchone(), name)
+                    continue
+                columns = [row[1] for row in copy.execute(f'PRAGMA table_info({table})')]
+                source_columns = {row[1] for row in source.execute(f'PRAGMA table_info({table})')}
+                for extra in source_columns.difference(columns):
+                    self.assertIsNone(source.execute(
+                        f'SELECT 1 FROM {table} WHERE {identifier(extra)} IS NOT NULL LIMIT 1'
+                    ).fetchone(), (name, extra))
+                fields = ','.join(['rowid', *(identifier(column) for column in columns)])
+                placeholders = ','.join(['?'] * (len(columns) + 1))
+                copy.execute(f'DELETE FROM {table}')
+                copy.executemany(f'INSERT INTO {table} ({fields}) VALUES ({placeholders})',
+                                 source.execute(f'SELECT {fields} FROM {table}'))
+        operations.snapshot(legacy, destination)
+
+    def copy_for_runtime(self, destination, *, restore=False):
+        operations.snapshot(self.snapshot, destination, restore=restore)
+        core.initialize(destination)
 
     def company(self, db, master, suffix, fulfillment):
         email = suffix+'@example.test'

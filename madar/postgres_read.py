@@ -199,8 +199,15 @@ class SalesReadPilot:
             if not enabled:
                 return reference
             actual = postgres_product_catalog.projection(db,company,rep=user['id'] if role == 'rep' else None)
-            _match(actual,reference)
-            return actual
+            # The pilot projects the original catalog fields. The commercial
+            # configuration is still served by the SQLite runtime.
+            commercial_fields = {'pack_size', 'wholesale_price', 'retail_price', 'commercial_revision'}
+            comparable = {**reference, 'products': [
+                {key: value for key, value in item.items() if key not in commercial_fields}
+                for item in reference['products']
+            ]}
+            _match(actual, comparable)
+            return reference
 
     def company_branding(self, company, user, role, reference, *, logo=False):
         if company not in self.companies:

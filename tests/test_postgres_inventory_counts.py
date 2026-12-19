@@ -7,7 +7,7 @@ from http.client import HTTPConnection
 from threading import Barrier, Thread
 from uuid import uuid4
 
-from madar import core, inventory_counts, operations, postgres_sales_migration as sales, server
+from madar import core, inventory_counts, postgres_sales_migration as sales, server
 from test_postgres_purchase_orders import PurchaseOrderFixture
 
 
@@ -43,7 +43,7 @@ class InventoryCountFixture(PurchaseOrderFixture):
             self.closed = count(self.b,owner_b,self.product_b,18)
             inventory_counts.review(db,self.b,owner_b,self.product_b,self.closed,'close',review_data)
             self.pending_count = count(self.b,owner_b,self.product_b,12)
-        operations.snapshot(self.live,self.snapshot)
+        self.capture_legacy_snapshot(self.snapshot)
 
 
 class InventoryCountSourceTests(InventoryCountFixture,unittest.TestCase):
