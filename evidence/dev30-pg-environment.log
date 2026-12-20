@@ -1,7 +1,0 @@
-Traceback (most recent call last):
-  File "<string>", line 1, in <module>
-    import psycopg
-ModuleNotFoundError: No module named 'psycopg'
-WARNING: The directory '/home/oai/.cache/pip' or its parent directory is not owned or is not writable by the current user. The cache has been disabled. Check the permissions and owner of that directory. If executing pip with sudo, you should use sudo's -H flag.
-ERROR: Could not find a version that satisfies the requirement psycopg==3.2.6 (from versions: none)
-ERROR: No matching distribution found for psycopg==3.2.6

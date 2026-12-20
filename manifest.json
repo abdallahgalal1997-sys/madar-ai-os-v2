@@ -1,0 +1,11 @@
+{
+  "format": "git-bundle-split-v1",
+  "sha256": "a7e2800eb03c1b400091d9cb8c029965afadf0daa8c22d986894759e04888653",
+  "bytes": 4878175,
+  "chunk_bytes": 262144,
+  "parts": 19,
+  "source_ref": "refs/heads/release/v11.1-final-completion",
+  "head": "5b075f0e1486cccf5f024d0bb865d98443b92e2e",
+  "commits": 84,
+  "files": 1046
+}

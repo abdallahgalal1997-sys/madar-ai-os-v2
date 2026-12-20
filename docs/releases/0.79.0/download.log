@@ -1,6 +1,0 @@
-Get:1 https://deb.debian.org/debian trixie/main amd64 liburing2 amd64 2.9-1 [26.4 kB]
-Get:2 https://deb.debian.org/debian trixie/main amd64 postgresql-17 amd64 17.12-0+deb13u1 [16.8 MB]
-Get:3 https://deb.debian.org/debian trixie/main amd64 postgresql-client-17 amd64 17.12-0+deb13u1 [2067 kB]
-Get:4 https://deb.debian.org/debian trixie/main amd64 python3-psycopg all 3.2.6-1 [124 kB]
-Fetched 19.0 MB in 8s (2460 kB/s)
-W: Unable to read /etc/apt/apt.conf.d/80-applied-apt-retries - open (13: Permission denied)

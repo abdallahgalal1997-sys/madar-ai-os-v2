@@ -1,9 +1,0 @@
-test_default_main_alternate_rep_and_all_damaged_match_sqlite (test_postgres_custody_return_write.CustodyReturnTests.test_default_main_alternate_rep_and_all_damaged_match_sqlite) ... ok
-test_rejection_and_concurrent_requests_reserve_at_most_invoice_quantity (test_postgres_custody_return_write.CustodyReturnTests.test_rejection_and_concurrent_requests_reserve_at_most_invoice_quantity) ... ok
-test_roles_destinations_stock_source_and_isolated_target (test_postgres_custody_return_write.CustodyReturnTests.test_roles_destinations_stock_source_and_isolated_target) ... ok
-test_rollback_inventory_and_journal_after_outbox_failure_then_retry (test_postgres_custody_return_write.CustodyReturnTests.test_rollback_inventory_and_journal_after_outbox_failure_then_retry) ... ok
-
-----------------------------------------------------------------------
-Ran 4 tests in 8.201s
-
-OK
