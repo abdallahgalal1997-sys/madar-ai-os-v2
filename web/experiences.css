@@ -72,7 +72,7 @@
 :root[data-ui=luxe][data-experience]:not([data-experience=luxe]){--luxe-panel:var(--surface);--luxe-highlight:none;--luxe-hairline:var(--line);--luxe-control:var(--surface);--luxe-active-surface:var(--v2-active);--luxe-active-text:var(--v2-active-ink)}
 @media(max-width:740px){
   :root[data-experience=command] .experience-mobile-groups,:root[data-experience=productivity] .experience-mobile-actions:not([hidden]){display:flex;gap:6px;overflow:auto;max-width:100%;margin:0 0 12px;padding:4px 0 8px;scrollbar-width:thin}
-  :root[data-experience=command] .experience-mobile-groups button,:root[data-experience=productivity] .experience-mobile-actions button{flex:0 0 auto;display:flex;align-items:center;gap:5px;min-height:42px;padding:5px 10px;font-size:.77rem;white-space:nowrap}
+  :root[data-experience=command] .experience-mobile-groups button,:root[data-experience=productivity] .experience-mobile-actions button{flex:0 0 auto;display:flex;align-items:center;gap:5px;min-height:44px;padding:5px 10px;font-size:.77rem;white-space:nowrap}
   :root[data-experience=command] .experience-mobile-groups button[aria-pressed=true]{background:var(--v2-active);color:var(--v2-active-ink);border-bottom:2px solid var(--teal)}
   :root[data-ui=luxe] body>header{flex-wrap:wrap;gap:5px}
   :root[data-ui=luxe] body>header #session{max-width:100%}
