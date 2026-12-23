@@ -1,1 +1,1 @@
-One-shot owner-approved TDD wiring regression for overdue worker company scope. No real data, no OpenRouter request, no merge or deployment. Reproduce shared DSN launch before any patch.
+One-shot candidate test after reproduced failures in run 51467280343. Validate 3 launch cases plus existing actual stock dispatch and newly bound role isolation in two disposable PostgreSQL clusters. No production, no merge, no paid model.
