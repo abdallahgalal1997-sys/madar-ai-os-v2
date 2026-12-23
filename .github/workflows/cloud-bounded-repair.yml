@@ -1,0 +1,214 @@
+name: MADAR bounded cloud repair
+on:
+  push:
+    branches: [candidate/cloud-m280-pilot]
+    paths: [docs/cloud-pilot/REPAIR-TASK.json]
+permissions:
+  contents: read
+concurrency:
+  group: madar-cloud-repair
+  cancel-in-progress: false
+jobs:
+  reproduce-propose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      source:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_source
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_restore
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      MADAR_ENV: test
+      MADAR_DATABASE_ENGINE: sqlite
+      MADAR_DISPOSABLE_TEST_CLUSTERS: 'yes'
+      MADAR_TEST_POSTGRES_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55432/madar_ci_source
+      MADAR_TEST_POSTGRES_RESTORE_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55433/madar_ci_restore
+      MADAR_BROWSER_TEST: '1'
+      PYTHONPATH: tests:.
+    outputs:
+      repair_needed: ${{ steps.reproduce.outputs.repair_needed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+
+      - name: Reproduce approved failing case without API credentials
+        id: reproduce
+        run: python tools/cloud_bounded_repair.py reproduce
+      - name: Ask free OpenRouter for a single bounded patch
+        if: steps.reproduce.outputs.repair_needed == 'true'
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: python tools/cloud_bounded_repair.py propose
+      - name: Publish reproduction evidence and proposal
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-repair-proposal
+          path: repair-evidence/
+          if-no-files-found: warn
+          retention-days: 2
+  validate:
+    needs: reproduce-propose
+    if: needs.reproduce-propose.outputs.repair_needed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      source:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_source
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_restore
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      MADAR_ENV: test
+      MADAR_DATABASE_ENGINE: sqlite
+      MADAR_DISPOSABLE_TEST_CLUSTERS: 'yes'
+      MADAR_TEST_POSTGRES_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55432/madar_ci_source
+      MADAR_TEST_POSTGRES_RESTORE_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55433/madar_ci_restore
+      MADAR_BROWSER_TEST: '1'
+      PYTHONPATH: tests:.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cloud-repair-proposal
+          path: repair-evidence/
+      - name: Apply only the exact permitted replacement
+        run: python tools/cloud_bounded_repair.py apply
+      - name: Verify targeted regression without API or write credentials
+        run: python tools/cloud_bounded_repair.py verify
+      - name: Strict full PostgreSQL staging regression
+        run: |
+          mkdir -p acceptance-evidence
+          set -o pipefail
+          python tools/run_staging_acceptance.py --report acceptance-evidence/python.json 2>&1 | tee acceptance-evidence/python.log
+      - name: JavaScript regression
+        run: node --test tests/test*.cjs
+      - name: Android core regression
+        run: bash android/test-core.sh
+      - name: Verify unchanged candidate after full regression
+        run: python tools/cloud_bounded_repair.py integrity
+      - name: Save test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-repair-validation
+          path: |
+            repair-evidence/
+            acceptance-evidence/python.json
+          if-no-files-found: warn
+          retention-days: 3
+  publish-candidate:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: cloud-repair-proposal
+          path: original
+      - uses: actions/download-artifact@v4
+        with:
+          name: cloud-repair-validation
+          path: validated
+      - name: Publish only the tested source on an isolated candidate branch
+        run: |
+          set -eu
+          mkdir -p repair-evidence
+          cp original/{before,model,proposal}.json repair-evidence/
+          cp validated/repair-evidence/after.json repair-evidence/
+          cmp original/proposal.json validated/repair-evidence/proposal.json
+          python tools/cloud_bounded_repair.py apply
+          python - <<'PY'
+          import json, pathlib
+          p=json.loads(pathlib.Path("repair-evidence/proposal.json").read_text())
+          a=json.loads(pathlib.Path("repair-evidence/after.json").read_text())
+          assert a["status"]=="passed" and a["tested_sha256"]==p["after_sha256"]
+          assert a["decision_id"]==p["decision_id"]
+          PY
+          file=$(python -c 'import json; print(json.load(open("repair-evidence/proposal.json"))["file"])')
+          branch="agent/cloud-repair-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$branch"
+          git add -- "$file"
+          git -c user.name="MADAR cloud worker" -c user.email="actions@users.noreply.github.com" commit -m "Bounded verified repair candidate"
+          git push origin "HEAD:refs/heads/$branch"
+          printf 'Candidate branch=%s SHA=%s\n' "$branch" "$(git rev-parse HEAD)"
