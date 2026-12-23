@@ -146,14 +146,15 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.addCleanup(self.stop)
 
     def start(self, account_read_config=None, auth_config=None, receipt_write_config=None,
-              sales_write_config=None, blanca_pilot=None, *, workspace_read_config=None, platform_read_config=None):
+              sales_write_config=None, blanca_pilot=None, *, workspace_read_config=None, platform_read_config=None, overdue_worker_config=None):
         self.server = make_server(self.database, 0, postgres_staging_schema=self.schema,
                                   postgres_staging_account_read_config=account_read_config,
                                   postgres_staging_auth_config=auth_config,
                                   postgres_staging_receipt_write_config=receipt_write_config,
                                   postgres_staging_sales_write_config=sales_write_config,blanca_pilot=blanca_pilot,
                                   postgres_staging_workspace_read_config=workspace_read_config,
-                                  postgres_staging_platform_read_config=platform_read_config)
+                                  postgres_staging_platform_read_config=platform_read_config,
+                                  postgres_staging_overdue_worker_config=overdue_worker_config)
         self.thread = Thread(target=self.server.serve_forever)
         self.thread.start()
 
@@ -1769,8 +1770,26 @@ class PostgresStockTransferTests(unittest.TestCase):
         self.assertNotIn(ref,[r['id'] for r in case.request(path,self.other)[0]['items']])
         case.request(self.path+'/history?page=0',self.owner,status=400)
         before=self.balances()
+        from psycopg.conninfo import make_conninfo
+        from madar import postgres_tenant
+        foreign=case.company_a.rsplit('/',1)[-1]
+        scoped=case.provision_company_writer(postgres_dispatch_overdue.bind,self.company)
+        config=case.database.parent/'overdue-worker.json'
+        config.touch(mode=0o600)
+        config.write_text(json.dumps({self.company:scoped}))
+        worker=postgres_dispatch_overdue.CompanyOverdueWorker(case.dsn,case.schema,self.company,config)
+        login=make_conninfo(case.dsn,**scoped)
+        with closing(case.pg.connect(login,case.schema)) as db:
+            with self.assertRaises(PermissionError):
+                with postgres_tenant.tenant_transaction(db,case.schema,foreign,writable=True):pass
+            for statement,args in (('SELECT id FROM users',()),
+                                   ('SELECT * FROM stock_dispatch_collect_overdue(%s)',(foreign,))):
+                with self.assertRaises(case.pg.DatabaseError) as denied:
+                    with postgres_tenant.tenant_transaction(db,case.schema,self.company,writable=True):
+                        db.execute(statement,args)
+                self.assertEqual('42501',denied.exception.sqlstate)
         with ThreadPoolExecutor(max_workers=2) as pool:
-            outcomes=list(pool.map(lambda _:postgres_dispatch_overdue.collect(case.dsn,case.schema),range(2)))
+            outcomes=list(pool.map(lambda _:worker.collect(),range(2)))
         self.assertEqual(1,sum(outcomes))
         self.assertEqual(before,self.balances())
         with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
@@ -1782,7 +1801,7 @@ class PostgresStockTransferTests(unittest.TestCase):
                      data={'expected_on':changed,'revision':0})
         case.stop()
         with patch.dict(os.environ,{'MADAR_STAGING_DISPATCH_OVERDUE':'1'}):
-            case.start(sales_write_config=case.database.parent/'company-sales.json')
+            case.start(sales_write_config=case.database.parent/'company-sales.json',overdue_worker_config=config)
             deadline=monotonic()+8
             while monotonic()<deadline:
                 with closing(case.pg.connect(case.dsn,case.schema)) as db,case.pg.read(db):
@@ -1801,7 +1820,7 @@ class PostgresStockTransferTests(unittest.TestCase):
         self.assertIn("'=synthetic",csv)
         case.request(self.path+'/'+ref+'/receive',self.rep,key=uuid4(),data={'qty':2})
         self.assertNotIn(ref,[r['id'] for r in case.request(path,self.owner)[0]['items']])
-        self.assertEqual(0,postgres_dispatch_overdue.collect(case.dsn,case.schema))
+        self.assertEqual(0,worker.collect())
 
     @unittest.skipUnless(os.environ.get('MADAR_BROWSER_TEST')=='1','opt-in native Chromium test')
     def test_browser_dispatch_schedule_incident_and_report(self):
