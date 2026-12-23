@@ -1,0 +1,39 @@
+name: MADAR M280 overdue worker scope regression
+on:
+  push:
+    branches: [candidate/cloud-overdue-scope]
+    paths: [docs/cloud-pilot/START-OVERDUE-SCOPE.txt]
+permissions:
+  contents: read
+concurrency:
+  group: madar-overdue-scope
+  cancel-in-progress: false
+jobs:
+  scope-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing dependencies
+        run: python -m pip install -r requirements-postgres.txt -r requirements-excel.txt -r requirements-push.txt
+      - name: Run new company-bound worker launch gate
+        env:
+          MADAR_ENV: test
+          PYTHONPATH: tests:.
+        run: |
+          mkdir -p acceptance-evidence
+          set -o pipefail
+          python -m unittest -v test_postgres_overdue_worker_scope 2>&1 | tee acceptance-evidence/overdue-scope.log
+      - name: Upload synthetic regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: overdue-worker-scope-evidence
+          path: acceptance-evidence/
+          if-no-files-found: warn
+          retention-days: 3
