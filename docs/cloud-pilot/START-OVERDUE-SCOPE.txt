@@ -1,0 +1,1 @@
+One-shot owner-approved TDD wiring regression for overdue worker company scope. No real data, no OpenRouter request, no merge or deployment. Reproduce shared DSN launch before any patch.
