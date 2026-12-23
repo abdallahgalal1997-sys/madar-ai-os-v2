@@ -1,0 +1,1 @@
+Owner confirmed setup 2026-12-24 Africa/Cairo. Run exactly one cloud pilot: free-only synthetic OpenRouter connectivity, then existing isolated M280 staging acceptance. No deploy, no merge, no paid fallback. Stop at evidence for review.
