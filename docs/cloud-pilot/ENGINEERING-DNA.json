@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "MADAR ENGINEERING DNA",
   "source_registry_blob": "313465a76a40c89d725155c6cdf3f095546b8cdc",
   "sources": [
@@ -109,11 +109,11 @@
     ]
   },
   "rules": {
-    "owner-contract": "Preserve owner scope, current features, four distinct experiences and shared engine; exclude Campaign Management and Daily Close, preserve settlements. Simplicity, premium minimal, maintainability and commercial value; no unrelated refactoring, production merge/deploy, paid models or customer data.",
+    "owner-contract": "Preserve owner scope, current features, shared engine and unified original role-aware operating workspace (owner-approved 27 Dec 2026); exclude Campaign Management and Daily Close, preserve settlements. Simplicity, operational usability, maintainability and commercial value; no unrelated refactoring, production merge/deploy, paid models or customer data.",
     "verify": "Fresh target and strict full regression on exact SHA and patch hash; no skips, failures, or reduced test count. Separate candidate acceptance from production approval.",
     "debug": "Identify verified problem, exact failing case, root cause location and evidence; compare existing working patterns and apply one minimal safe fix. If unclear, stop model repair.",
     "tdd": "Reproduce expected behavior failure before changing source, then verify same case passes; do not weaken tests. Preserve decimal precision, transaction atomicity, idempotency, ledger and inventory conservation.",
-    "ux": "One primary task, measured before/after, preserve four experiences and routes; responsive desktop/mobile, RTL/LTR, light/dark, accessible names/focus, contrast, feedback and input retention; real browser evidence for visual claims.",
+    "ux": "One primary task, measured before/after, preserve functionality and routes in one role-aware workspace; no legacy visual themes; responsive desktop/mobile, RTL/LTR, light/dark, accessible names/focus, contrast, feedback and input retention; real browser evidence for visual claims.",
     "tenant": "Server-side tenant/object scope, RBAC, fail closed, revocation, restricted-role PostgreSQL RLS and pooled context isolation; synthetic two-tenant fixtures. Validate transaction and locking behavior; do not introduce Supabase services or blanket RLS changes."
   },
   "review": "Reviewer must inspect actual diff, reproduction, test identity, receipt and full regression, domain-specific evidence and owner locks before accepting. A receipt is traceability, not proof of domain correctness. Next task follows director/EXECUTION-PLAN.md."
