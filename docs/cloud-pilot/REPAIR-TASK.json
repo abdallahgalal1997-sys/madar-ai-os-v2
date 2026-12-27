@@ -1,6 +1,6 @@
 {
   "decision_id": "MADAR-B2B-CATALOG",
-  "base_sha": "1689901a98146ac6ed4a98d806c3c54f2b67228e",
+  "base_sha": "c7f53f7a498017398ef551564fd2557525770633",
   "target": "test_b2b_catalog.PrivateB2BCatalogTests.test_private_catalog_requires_approved_wholesale_customer",
   "file": "madar/postgres_public_commerce.py",
   "start": 21,
@@ -15,9 +15,9 @@
   "expected_behavior": "Implement PublicReader.b2b_catalog(token), using fixed bound SQL routines; active reviewed linked customer/both live session (not staff/master), commercial_customers.price_tier='wholesale'. Return TEST_ONLY products using same published/active/available rules, explicit commercial_products.wholesale_price as price, pack_size, no raw other tier/customer data. No table grants, public catalog unchanged, deny unapproved/expired/revoked tier/session 403. Omit missing wholesale price. Fail stock inconsistency. Read only; no checkout change.",
   "root_cause": "Baseline fixture reaches exact missing b2b_catalog assertion after approved wholesale tier setup and public price check. Existing FUNCTIONS registry and BINDING protect fixed projections; add access and catalog routines to registry plus method in one bounded contiguous replacement at file tail (extend orders without modifying it, append FUNCTIONS.update after class). Reuse public_store_catalog(p_company) joined to commercial_products for same stock scope, live session and approved customer check from public_store_orders. No new direct grants or fallback.",
   "source_review": {
-    "base_sha": "1689901a98146ac6ed4a98d806c3c54f2b67228e",
-    "control_commit": "3649bee2bbd37511eacb214c30ed8a89319da682",
-    "report_sha256": "f9473da8cc5a7574fa4e243e89e68b74bf112e39dabf397e5f9e46c6ecb8c347",
+    "base_sha": "c7f53f7a498017398ef551564fd2557525770633",
+    "control_commit": "6a6d7b786c848b90d581e9e810d7c23613845958",
+    "report_sha256": "8ffc51035c7a784dd3c1f17f0217d41a2e9e55d3f384f57feac21428d345bb80",
     "areas": [
       "backend",
       "database",
