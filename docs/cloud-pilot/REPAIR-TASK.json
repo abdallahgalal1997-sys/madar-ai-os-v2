@@ -1,0 +1,35 @@
+{
+  "decision_id": "MADAR-PG-WORKER-ERROR-01",
+  "base_sha": "613891a249cb9762c6068ad0e6cdc0f6c083ad5d",
+  "target": "test_postgres_worker_errors.PostgresWorkerErrorTests.test_cli_redacts_postgres_failure",
+  "file": "madar/automation_worker.py",
+  "start": 39,
+  "end": 55,
+  "expected_behavior": "PostgreSQL worker database failure exits 1, emits generic Automation failed diagnostic without raw database details or traceback, no successful result. Preserve SQLite-only operation without importing optional PostgreSQL driver unless needed; preserve existing error handling and staging guards.",
+  "source_sha256": "aae55a0a4611698f2f4e928a8b210b9c45f2431e6e5575596f22d17d0ac58531",
+  "evidence_run_id": 52046309800,
+  "domains": [
+    "backend",
+    "postgres",
+    "security"
+  ],
+  "root_cause": "main() catches SQLite storage.DatabaseError but not psycopg DatabaseError from tick_postgres; the CLI propagates the raw exception.",
+  "source_review": {
+    "base_sha": "613891a249cb9762c6068ad0e6cdc0f6c083ad5d",
+    "control_commit": "73c09d3c0940960f5cdf4a348d8705a213c409bb",
+    "report_sha256": "fcc68c5674822e6c5e7d7effd438aaf76205b71bc7af3679e51b143991aad10f",
+    "areas": [
+      "backend",
+      "database",
+      "web",
+      "android",
+      "tests",
+      "ci",
+      "deployment"
+    ]
+  },
+  "director_proposal": {
+    "old": "    try:\n        print(json.dumps(tick(args.database,args.company,args.master_email) if args.sqlite_primary else tick_postgres(args.postgres_staging_schema,args.company,args.master_email)))\n    except (ValueError,core.Problem,storage.DatabaseError) as error:\n        parser.exit(1, f'Automation failed: {getattr(error,\"code\",str(error))}\\n')",
+    "new": "    try:\n        if args.sqlite_primary:\n            result = tick(args.database,args.company,args.master_email)\n        else:\n            from madar.postgres_storage import DatabaseError as PostgresDatabaseError\n            try:\n                result = tick_postgres(args.postgres_staging_schema,args.company,args.master_email)\n            except PostgresDatabaseError:\n                parser.exit(1, 'Automation failed: database operation failed\\n')\n        print(json.dumps(result))\n    except (ValueError,core.Problem,storage.DatabaseError) as error:\n        parser.exit(1, f'Automation failed: {getattr(error,\"code\",str(error))}\\n')"
+  }
+}
