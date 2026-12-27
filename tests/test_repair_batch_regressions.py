@@ -150,3 +150,34 @@ class OverdueLogTests(unittest.TestCase):
         second.collect.assert_called_once_with()
         self.assertNotIn(self.diagnostic, '\n'.join(capture.output))
         stop.wait.assert_called_once_with(0.1)
+
+
+class BindingPreflightTests(unittest.TestCase):
+    company = ConfigTests.company
+    other = ConfigTests.other
+    dsn = ConfigTests.dsn
+    record = ConfigTests.record
+    setUp = ConfigTests.setUp
+
+    def test_reused_login_rejected_before_building_conninfo(self):
+        self.path.write_text(json.dumps({
+            self.company: {'user': 'shared', 'password': 'one'},
+            self.other: {'user': 'shared', 'password': 'two'},
+        }))
+        with patch.object(accounts, 'make_conninfo', side_effect=AssertionError('MADAR-PG-REUSED-LOGIN')) as make:
+            with self.assertRaises(ValueError):
+                accounts.load_company_dsns(self.dsn, self.path)
+            make.assert_not_called()
+
+    def test_activation_rejects_malformed_existing_map_before_connection(self):
+        credentials = self.path.with_name('credentials.json')
+        credentials.touch(mode=0o600)
+        credentials.write_text(self.record)
+        self.path.write_text(json.dumps({self.other: {'user': 'second'}}))
+        with patch('tools.run_staging_acceptance.preflight'), \
+                patch.dict('os.environ', {'MADAR_TEST_POSTGRES_DSN': self.dsn}), \
+                patch.object(activation.pg, 'connect', side_effect=AssertionError('MADAR-PG-ACTIVATION-INVALID-MAP')) as connect:
+            with self.assertRaises(ValueError):
+                activation.bind_configured_writer(self.dsn, 'madar_pilot_c14_' + '0' * 32,
+                                                  self.company, credentials, self.path)
+            connect.assert_not_called()
