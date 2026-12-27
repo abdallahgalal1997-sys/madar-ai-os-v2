@@ -1,76 +1,31 @@
 {
-  "version": 2,
-  "sequence_id": "MADAR-SEQ-20261227-04",
-  "tasks": [
-    {
-      "decision_id": "MADAR-PG-PRIVATE-COMPANY-MAP",
-      "target": "test_repair_batch_regressions.PrivateConfigTests.test_company_map_rejects_public_or_linked_file_before_conninfo",
-      "file": "madar/postgres_account_reader.py",
-      "start": 121,
-      "end": 125,
-      "source_sha256": "93457e7d1a2ebbf29d36c8a5bfa5c69e51ea46592bc06193e8e23a7e35b24ec3",
-      "domains": [
-        "backend",
-        "security",
-        "postgres"
-      ],
-      "expected_behavior": "Reject non-private or symlinked company map before constructing any scoped connection information; keep duplicate field, canonical company ID, and distinct login validation.",
-      "root_cause": "load_company_dsns reads the supplied path directly; the existing activation private-file policy is not applied before building connections.",
-      "director_proposal": {
-        "old": "    config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                        object_pairs_hook=unique_binding_fields)",
-        "new": "    from madar.postgres_activation import _private_file\n    config = json.loads(_private_file(Path(filename)).read_text(encoding='utf-8'),\n                        object_pairs_hook=unique_binding_fields)"
-      },
-      "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
-      "evidence_run_id": 52163097099,
-      "source_review": {
-        "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
-        "control_commit": "010e32b60eeec7590aa5f564b5b3cb9521fb3d06",
-        "report_sha256": "6a8e1ee2edf8c49964b2942106b0cce9b81c3ea3cd1ba2cb979aae7e92ab7bca",
-        "areas": [
-          "backend",
-          "database",
-          "web",
-          "android",
-          "tests",
-          "ci",
-          "deployment"
-        ]
-      }
-    },
-    {
-      "decision_id": "MADAR-PG-PRIVATE-AUTH-CONFIG",
-      "target": "test_repair_batch_regressions.PrivateConfigTests.test_auth_rejects_public_or_linked_file_before_conninfo",
-      "file": "madar/postgres_auth.py",
-      "start": 50,
-      "end": 57,
-      "source_sha256": "cd421bccb006a4f9da2c8bbac3a91ecd71b9126277d3ffc386bfebf30c56a543",
-      "domains": [
-        "backend",
-        "security",
-        "postgres"
-      ],
-      "expected_behavior": "Reject non-private or symlinked authentication configuration before constructing connection information; preserve existing strict parsing, role checks and sanitized configuration failure.",
-      "root_cause": "Authentication reads the supplied configuration path directly without the existing activation private-file guard.",
-      "director_proposal": {
-        "old": "                from madar.postgres_account_reader import unique_binding_fields\n                config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                                    object_pairs_hook=unique_binding_fields)",
-        "new": "                from madar.postgres_account_reader import unique_binding_fields\n                from madar.postgres_activation import _private_file\n                config = json.loads(_private_file(Path(filename)).read_text(encoding='utf-8'),\n                                    object_pairs_hook=unique_binding_fields)"
-      },
-      "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
-      "evidence_run_id": 52163097099,
-      "source_review": {
-        "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
-        "control_commit": "010e32b60eeec7590aa5f564b5b3cb9521fb3d06",
-        "report_sha256": "6a8e1ee2edf8c49964b2942106b0cce9b81c3ea3cd1ba2cb979aae7e92ab7bca",
-        "areas": [
-          "backend",
-          "database",
-          "web",
-          "android",
-          "tests",
-          "ci",
-          "deployment"
-        ]
-      }
-    }
-  ]
+  "decision_id": "MADAR-B2B-CATALOG",
+  "base_sha": "1689901a98146ac6ed4a98d806c3c54f2b67228e",
+  "target": "test_b2b_catalog.PrivateB2BCatalogTests.test_private_catalog_requires_approved_wholesale_customer",
+  "file": "madar/postgres_public_commerce.py",
+  "start": 21,
+  "end": 136,
+  "source_sha256": "1a54d8d3152e472b78960960f04fd4c47fb4f55b741a95fd7592aa8248d768bc",
+  "evidence_run_id": 52184201837,
+  "domains": [
+    "backend",
+    "security",
+    "postgres"
+  ],
+  "expected_behavior": "Implement PublicReader.b2b_catalog(token), using fixed bound SQL routines; active reviewed linked customer/both live session (not staff/master), commercial_customers.price_tier='wholesale'. Return TEST_ONLY products using same published/active/available rules, explicit commercial_products.wholesale_price as price, pack_size, no raw other tier/customer data. No table grants, public catalog unchanged, deny unapproved/expired/revoked tier/session 403. Omit missing wholesale price. Fail stock inconsistency. Read only; no checkout change.",
+  "root_cause": "Baseline fixture reaches exact missing b2b_catalog assertion after approved wholesale tier setup and public price check. Existing FUNCTIONS registry and BINDING protect fixed projections; add access and catalog routines to registry plus method in one bounded contiguous replacement at file tail (extend orders without modifying it, append FUNCTIONS.update after class). Reuse public_store_catalog(p_company) joined to commercial_products for same stock scope, live session and approved customer check from public_store_orders. No new direct grants or fallback.",
+  "source_review": {
+    "base_sha": "1689901a98146ac6ed4a98d806c3c54f2b67228e",
+    "control_commit": "3649bee2bbd37511eacb214c30ed8a89319da682",
+    "report_sha256": "f9473da8cc5a7574fa4e243e89e68b74bf112e39dabf397e5f9e46c6ecb8c347",
+    "areas": [
+      "backend",
+      "database",
+      "web",
+      "android",
+      "tests",
+      "ci",
+      "deployment"
+    ]
+  }
 }

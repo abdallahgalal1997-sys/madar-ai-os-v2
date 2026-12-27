@@ -134,5 +134,55 @@ class RecoveryContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"duplicate_json_key"):
             runner.parse_response(self.model_response('{"old":"a","old":"b","new":"c"}')[0])
 
+
+class OpenRouterRecovery(unittest.TestCase):
+    def test_daily_exhaustion_never_calls_inference(self):
+        with patch.object(runner,"free_quota",return_value="exhausted"), patch.object(runner.urllib.request,"urlopen") as call:
+            with self.assertRaisesRegex(ValueError,"daily quota exhausted"):
+                runner.request_model("synthetic","p","d")
+            call.assert_not_called()
+
+    def test_rate_retry_uses_free_only_and_waits(self):
+        import io
+        def response(value):
+            return io.BytesIO(json.dumps(value).encode())
+        error=runner.urllib.error.HTTPError("https://openrouter.ai/api/v1/chat/completions",429,"rate",
+            {"Retry-After":"30"},response({"error":{"metadata":{"limit_source":"not_trusted","secret":"DO_NOT_LOG"}}}))
+        ok={"usage":{"cost":0},"model":"example/coder:free"}
+        with patch.object(runner,"free_quota",return_value="available"), patch.object(runner,"free_fallback_models",return_value=["example/coder:free"]), patch.object(runner.time,"sleep") as sleep, patch.object(runner.urllib.request,"urlopen",side_effect=[error,response(ok)]) as call:
+            self.assertEqual(runner.request_model("synthetic","p","d"),(ok,"example/coder:free"))
+            sleep.assert_called_once_with(30)
+            self.assertEqual(call.call_count,2)
+            first,second=[json.loads(c.args[0].data) for c in call.call_args_list]
+            self.assertEqual(first["model"],"openrouter/free")
+            self.assertEqual(second["models"],["example/coder:free"])
+            self.assertEqual(second["provider"]["data_collection"],"deny")
+            self.assertEqual(second["provider"]["max_price"]["prompt"],0)
+
+    def test_long_wait_defers_without_second_inference(self):
+        import io
+        error=runner.urllib.error.HTTPError("https://openrouter.ai/api/v1/chat/completions",429,"rate",
+            {"Retry-After":"3600"},io.BytesIO(b"{}"))
+        with patch.object(runner,"free_quota",return_value="available"), patch.object(runner.time,"sleep") as sleep, patch.object(runner.urllib.request,"urlopen",side_effect=error) as call:
+            with self.assertRaisesRegex(ValueError,"deferred"):
+                runner.request_model("synthetic","p","d")
+            self.assertEqual(call.call_count,1)
+            sleep.assert_not_called()
+
+    def test_catalog_excludes_paid_and_nontext_models(self):
+        import io
+        def row(mid,pricing,output=("text",)):
+            return dict(id=mid,pricing=pricing,context_length=32000,architecture=dict(input_modalities=["text"],output_modalities=list(output)))
+        rows=[row("example/coder:free",{"prompt":"0","completion":"0"}),row("example/paid:free",{"prompt":"0","completion":"1"}),row("example/not-free",{"prompt":"0","completion":"0"}),row("example/image:free",{"prompt":"0","completion":"0"},("image",))]
+        with patch.object(runner.urllib.request,"urlopen",return_value=io.BytesIO(json.dumps({"data":rows}).encode())):
+            self.assertEqual(runner.free_fallback_models(),["example/coder:free"])
+
+    def test_paid_response_rejected_without_retry(self):
+        import io
+        with patch.object(runner,"free_quota",return_value="available"), patch.object(runner.urllib.request,"urlopen",return_value=io.BytesIO(b'{"usage":{"cost":0.01}}')) as call:
+            with self.assertRaisesRegex(ValueError,"zero cost not confirmed"):
+                runner.request_model("synthetic","p","d")
+            self.assertEqual(call.call_count,1)
+
 if __name__ == "__main__":
     unittest.main()

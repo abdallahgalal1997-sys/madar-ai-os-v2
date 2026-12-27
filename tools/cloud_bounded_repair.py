@@ -8,6 +8,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -226,18 +227,107 @@ def parse_response(res):
         reject("invalid_json_response")
 
 
+OPENROUTER_BASE = "https://openrouter.ai/api/v1"
+MAX_RATE_WAIT = 90
+MODEL_HTTP_CALLS = 0
+
+def free_quota(key):
+    """Return only coarse quota status to avoid publishing account data."""
+    try:
+        req = urllib.request.Request(OPENROUTER_BASE+"/key",headers={"Authorization":"Bearer "+key})
+        with urllib.request.urlopen(req,timeout=15) as response:
+            row=json.load(response)["data"]["free_model_daily_requests"]
+        remaining=row["remaining"]
+        if type(remaining) is int:
+            return "exhausted" if remaining <= 0 else "available"
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return "unknown"
+
+def free_fallback_models():
+    """Use only catalog-confirmed free text models; no paid fallback."""
+    try:
+        with urllib.request.urlopen(OPENROUTER_BASE+"/models",timeout=15) as response:
+            rows=json.load(response)["data"]
+        ids=[]
+        for row in rows:
+            mid=row.get("id","")
+            pricing=row.get("pricing",{})
+            arch=row.get("architecture",{})
+            if (not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,160}:free",mid)
+                or "text" not in arch.get("input_modalities",[])
+                or "text" not in arch.get("output_modalities",[])
+                or type(row.get("context_length")) is not int or row["context_length"] < 12000
+                or not isinstance(pricing,dict)
+                or not all(str(pricing.get(k)) in ("0","0.0") for k in ("prompt","completion"))
+                or any(str(v) not in ("0","0.0") for v in pricing.values())):
+                continue
+            ids.append(mid)
+        ids.sort(key=lambda mid: (not any(x in mid.lower() for x in ("qwen","deepseek","coder","devstral","poolside")),mid))
+        return list(dict.fromkeys(ids))[:3]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+def rate_wait(error):
+    """Use only allowlisted structured fields; never log raw error bodies."""
+    headers = error.headers or {}
+    retry=headers.get("Retry-After","")
+    reset=headers.get("X-RateLimit-Reset","")
+    try:
+        meta=json.loads(error.read(16384)).get("error",{}).get("metadata",{})
+        source=meta.get("limit_source","")
+    except (OSError, ValueError, TypeError, AttributeError):
+        source=""
+    if source not in {"openrouter_new_account","openrouter_guardrail_rate_limit"}:
+        source="unclassified"
+    if str(headers.get("X-Should-Retry","")).lower()=="false":
+        return source,None
+    delays=[20]
+    if isinstance(retry,str) and retry.isdigit() and len(retry)<=10:
+        delays.append(int(retry))
+    if isinstance(reset,str) and reset.isdigit() and len(reset)<=16:
+        stamp=int(reset)
+        if stamp>10**11:
+            delays.append(max(0,int(stamp/1000-time.time())+1))
+    return source,max(delays)
+
 def request_model(key, prompt, dna_guidance, previous_reason=None):
+    global MODEL_HTTP_CALLS
     user_prompt=prompt
     if previous_reason:
         user_prompt += "\nPrevious proposal rejected: " + previous_reason + ". Return a corrected, exact JSON replacement; do not repeat the rejected format."
-    req=urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",data=json.dumps({"model":"openrouter/free","messages":[{"role":"system","content":GUIDANCE+"\nMandatory MADAR Engineering DNA:\n"+dna_guidance},{"role":"user","content":user_prompt}],"max_tokens":2200,"temperature":0,"provider":{"data_collection":"deny"}}).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
-    try:
-        with urllib.request.urlopen(req,timeout=90) as response:
-            res=json.load(response)
-    except urllib.error.HTTPError as e:
-        fail("OpenRouter HTTP "+str(e.code))
-    except (OSError, ValueError):
-        fail("OpenRouter connection/response failure")
+    quota=free_quota(key)
+    print("OpenRouter free daily quota:",quota)
+    if quota=="exhausted":
+        fail("OpenRouter free daily quota exhausted; defer until reset")
+    payload={"model":"openrouter/free","messages":[{"role":"system","content":GUIDANCE+"\nMandatory MADAR Engineering DNA:\n"+dna_guidance},{"role":"user","content":user_prompt}],"max_tokens":2200,"temperature":0,"provider":{"data_collection":"deny","max_price":{"prompt":0,"completion":0,"request":0}}}
+    for transport in range(2):
+        req=urllib.request.Request(OPENROUTER_BASE+"/chat/completions",data=json.dumps(payload).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+        try:
+            MODEL_HTTP_CALLS+=1
+            with urllib.request.urlopen(req,timeout=90) as response:
+                res=json.load(response)
+            break
+        except urllib.error.HTTPError as e:
+            if e.code!=429:
+                fail("OpenRouter HTTP "+str(e.code))
+            source,wait=rate_wait(e)
+            quota=free_quota(key)
+            print("OpenRouter 429: quota="+quota+" source="+source+" retry_seconds="+str(wait))
+            if quota=="exhausted":
+                fail("OpenRouter free daily quota exhausted; defer until reset")
+            if transport or wait is None or wait>MAX_RATE_WAIT:
+                fail("OpenRouter HTTP 429; deferred; no paid fallback")
+            models=free_fallback_models()
+            if models:
+                payload.pop("model",None)
+                payload["models"]=models
+                print("OpenRouter retry: catalog-verified free models:",len(models))
+            else:
+                print("OpenRouter retry: free router only")
+            time.sleep(wait)
+        except (OSError, ValueError):
+            fail("OpenRouter connection/response failure")
     if not isinstance(res, dict):
         fail("OpenRouter invalid response")
     cost=res.get("usage",{}).get("cost") if isinstance(res.get("usage"),dict) else None
@@ -258,6 +348,8 @@ def publish_proposal(t, text, updated, proposed, receipt):
 
 
 def propose():
+    global MODEL_HTTP_CALLS
+    MODEL_HTTP_CALLS=0
     t,_,text,excerpt=load_task()
     before=json.loads((OUT/"before.json").read_text())
     receipt = verify_before(t, before)
@@ -285,15 +377,15 @@ def propose():
     prompt=json.dumps({"target":t["target"],"failure":{k:before[k] for k in ("tests","failures","errors","exception_types")},"expected_behavior":t["expected_behavior"],"root_cause":t["root_cause"],"file":t["file"],"source_excerpt":excerpt},ensure_ascii=True)
     reason=None
     for attempt in range(1,3):
-        # No retry on billing/unknown cost, HTTP/service errors, or safety rejection.
+        # Transport handles only bounded 429 recovery. Never retry billing/unknown cost or unsafe content.
         try:
             res,model=request_model(key,prompt,dna_guidance,reason)
         except ValueError as e:
             attempts.append({"attempt":attempt,"source":"openrouter","status":"blocked","reason":str(e)})
-            write("model.json",{"model":"unconfirmed","cost":None,"calls":attempt,"source":"openrouter"})
+            write("model.json",{"model":"unconfirmed","cost":None,"calls":attempt,"http_calls":MODEL_HTTP_CALLS,"source":"openrouter"})
             write("attempts.json",attempts)
             raise
-        write("model.json",{"model":model,"cost":0,"calls":attempt,"source":"openrouter"})
+        write("model.json",{"model":model,"cost":0,"calls":attempt,"http_calls":MODEL_HTTP_CALLS,"source":"openrouter"})
         try:
             proposed=parse_response(res)
             updated=proposal_valid(t,text,excerpt,proposed)
