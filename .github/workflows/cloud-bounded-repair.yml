@@ -269,6 +269,8 @@ jobs:
           file=$(python -c 'import json; print(json.load(open("repair-evidence/proposal.json"))["file"])')
           git add -- "$file"
       - name: Publish a single candidate for this trigger only
+        env:
+          REPAIR_MODE: ${{ needs.reproduce-propose.outputs.mode }}
         run: |
           set -euo pipefail
           branch="agent/cloud-repair-${GITHUB_SHA}"
@@ -278,5 +280,45 @@ jobs:
             exit 1
           fi
           git -c user.name="MADAR cloud worker" -c user.email="actions@users.noreply.github.com" commit -m "Bounded verified repair candidate for $GITHUB_SHA"
-          git push origin "HEAD:refs/heads/$branch"
+          candidate=$(git rev-parse HEAD)
+          if [ "$REPAIR_MODE" = sequence ]; then
+            # Record the result on the input branch only. Both refs advance together.
+            # The tested candidate contains only the approved product code.
+            if [[ "$GITHUB_REF" != refs/heads/candidate/cloud-dna-repair-* && "$GITHUB_REF" != refs/heads/candidate/cloud-m280-pilot ]]; then
+              exit 1
+            fi
+            receipt=$(mktemp -d)
+            git worktree add -q --detach "$receipt" "$GITHUB_SHA"
+            python - "$receipt" "$candidate" <<'PY'
+          import json, os, pathlib, sys
+          root = pathlib.Path('validated/repair-evidence')
+          def read(name):
+              return json.loads((root / (name + '.json')).read_text())
+          proof, baseline, check = map(read, ('sequence', 'baseline', 'verified'))
+          sha = os.environ['GITHUB_SHA']
+          if not (proof['trigger_sha'] == baseline['trigger_sha'] == check['trigger_sha'] == sha
+                  and check['status'] == 'staging_passed' and proof['status'] == 'targets_passed'):
+              raise SystemExit('Unverified result')
+          result = dict(schema=1, status='validated_candidate', sequence_id=proof['sequence_id'],
+                        run_id=int(os.environ['GITHUB_RUN_ID']), attempt=int(os.environ['GITHUB_RUN_ATTEMPT']),
+                        trigger_sha=sha, candidate_sha=sys.argv[2], production_approved=False,
+                        marker_sha256=proof['marker_sha256'], sequence_sha256=check['sequence_sha256'],
+                        python_passed=check['passed'], javascript_gate='passed', android_core='passed',
+                        external_model_calls=check['calls'], targets=[])
+          for before, row in zip(baseline['cases'], proof['results'], strict=True):
+              result['targets'].append(dict(decision_id=row['decision_id'], file=row['file'],
+                  before=before['status'], after=row['after']['status'], applied=row['applied'],
+                  tested_sha256=row['tested_sha256']))
+          path = pathlib.Path(sys.argv[1]) / 'docs/cloud-pilot/REPAIR-RESULT.json'
+          if path.is_symlink() or not path.resolve().is_relative_to(pathlib.Path(sys.argv[1]).resolve()):
+              raise SystemExit('Invalid receipt path')
+          path.write_text(json.dumps(result, indent=2) + '\n')
+          PY
+            git -C "$receipt" add -- docs/cloud-pilot/REPAIR-RESULT.json
+            git -C "$receipt" -c user.name="MADAR cloud worker" -c user.email="actions@users.noreply.github.com" commit -q -m "Record staged verification for $GITHUB_SHA"
+            record=$(git -C "$receipt" rev-parse HEAD)
+            git push --atomic origin "HEAD:refs/heads/$branch" "$record:$GITHUB_REF"
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
           printf 'Candidate branch=%s SHA=%s\n' "$branch" "$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
