@@ -181,3 +181,36 @@ class BindingPreflightTests(unittest.TestCase):
                 activation.bind_configured_writer(self.dsn, 'madar_pilot_c14_' + '0' * 32,
                                                   self.company, credentials, self.path)
             connect.assert_not_called()
+
+
+class PrivateConfigTests(unittest.TestCase):
+    company = ConfigTests.company
+    dsn = ConfigTests.dsn
+    record = ConfigTests.record
+    setUp = ConfigTests.setUp
+
+    def test_company_map_rejects_public_or_linked_file_before_conninfo(self):
+        self.path.write_text(json.dumps({self.company: json.loads(self.record)}))
+        self.path.chmod(0o644)
+        with patch.object(accounts, 'make_conninfo', side_effect=AssertionError('MADAR-PG-PRIVATE-COMPANY-MAP')) as make:
+            with self.assertRaises(ValueError):
+                accounts.load_company_dsns(self.dsn, self.path)
+            self.path.chmod(0o600)
+            link = self.path.with_name('linked-map.json')
+            link.symlink_to(self.path)
+            with self.assertRaises(ValueError):
+                accounts.load_company_dsns(self.dsn, link)
+            make.assert_not_called()
+
+    def test_auth_rejects_public_or_linked_file_before_conninfo(self):
+        self.path.write_text(self.record)
+        self.path.chmod(0o644)
+        with patch.object(auth, 'make_conninfo', side_effect=AssertionError('MADAR-PG-PRIVATE-AUTH-CONFIG')) as make:
+            with self.assertRaises(ValueError):
+                auth.Authentication(self.dsn, 'synthetic', self.path)
+            self.path.chmod(0o600)
+            link = self.path.with_name('linked-auth.json')
+            link.symlink_to(self.path)
+            with self.assertRaises(ValueError):
+                auth.Authentication(self.dsn, 'synthetic', link)
+            make.assert_not_called()
