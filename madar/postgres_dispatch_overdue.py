@@ -40,7 +40,7 @@ def run(dsn, schema, stop):
         try:
             count = collect(dsn, schema)
         except (pg.DatabaseError, RuntimeError):
-            logging.exception('Isolated PostgreSQL overdue worker failed')
+            logging.error('Isolated PostgreSQL overdue worker failed')
             count = 0
         stop.wait(0.1 if count == dispatch_overdue.BATCH_SIZE else dispatch_overdue.CHECK_INTERVAL)
 

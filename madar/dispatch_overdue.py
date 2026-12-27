@@ -42,7 +42,7 @@ def run(database, stop):
             with closing(core.connect(database)) as db:
                 count = collect(db)
         except storage.DatabaseError:
-            logging.exception('Could not check overdue stock dispatches')
+            logging.error('Could not check overdue stock dispatches')
             count = 0
         # Catch up in short batches so other writers can use the database.
         stop.wait(0.1 if count == BATCH_SIZE else CHECK_INTERVAL)
