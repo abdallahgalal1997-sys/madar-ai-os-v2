@@ -1,0 +1,5 @@
+MADAR V11.1 closure
+Evidence: run 51475211943; diagnostic run 51485492083
+Prepared workflow commit: 0c9b48b01be6272805d947785623968cda9faf1c
+Owner confirmed Actions allowance and instructed immediate continuation on 2026-12-27.
+Run once; synthetic isolated PostgreSQL only; no paid model, merge or deploy.
