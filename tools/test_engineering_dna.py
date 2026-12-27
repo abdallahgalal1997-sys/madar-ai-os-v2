@@ -119,6 +119,15 @@ class RecoveryContract(unittest.TestCase):
         self.assertIn("replacement_not_unique",error)
         self.assertEqual(len(calls),0)
         self.assertNotIn("proposal.json",files)
+    def test_qualified_exception_names_and_environment_block(self):
+        from subprocess import CompletedProcess
+        for kind,status in (("psycopg.Error","failed"),("psycopg.OperationalError","blocked"),("ModuleNotFoundError","blocked")):
+            synthetic=f"ERROR: case\n{kind}: SYNTHETIC_DETAIL\nRan 1 test in 0.01s\nFAILED (errors=1)\n"
+            with self.subTest(kind=kind),patch.object(runner.subprocess,"run",return_value=CompletedProcess([],1,synthetic)):
+                result=runner.run_target(self.task)
+                self.assertEqual(result["status"],status)
+                self.assertIn(kind,result["exception_types"])
+                self.assertNotIn("SYNTHETIC_DETAIL",json.dumps(result))
     def test_json_fence_and_duplicate_key_handling(self):
         fence=chr(96)*3
         self.assertEqual(runner.parse_response(self.model_response(fence+"json\n"+json.dumps(self.proposal)+"\n"+fence)[0]),self.proposal)
