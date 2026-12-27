@@ -95,8 +95,19 @@ def bind(dsn, schema, principal, company, *, workspace=False):
                         name,sql.Identifier(schema,relation),sql.SQL(mode),login,scope))
 
 
+def unique_binding_fields(pairs):
+    # Validate decoded JSON member names before duplicate entries are lost.
+    values = {}
+    for name, value in pairs:
+        if name in values:
+            raise ValueError('Duplicate PostgreSQL configuration field.')
+        values[name] = value
+    return values
+
+
 def load_company_dsns(dsn, filename):
-    config = json.loads(Path(filename).read_text(encoding='utf-8'))
+    config = json.loads(Path(filename).read_text(encoding='utf-8'),
+                        object_pairs_hook=unique_binding_fields)
     if not isinstance(config, dict) or not config:
         raise ValueError()
     for company, info in config.items():

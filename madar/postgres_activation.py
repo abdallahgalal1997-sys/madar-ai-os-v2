@@ -54,7 +54,9 @@ def _private_file(path):
 
 
 def _read(path):
-    return json.loads(_private_file(path).read_text(encoding='utf-8'))
+    from madar.postgres_account_reader import unique_binding_fields
+    return json.loads(_private_file(path).read_text(encoding='utf-8'),
+                      object_pairs_hook=unique_binding_fields)
 
 
 def bind_configured_writer(dsn, schema, company, credentials_file, config_file):

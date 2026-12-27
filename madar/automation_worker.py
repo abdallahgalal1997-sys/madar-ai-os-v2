@@ -56,7 +56,9 @@ def main():
             except PostgresDatabaseError:
                 parser.exit(1, 'Automation failed: database operation failed\n')
         print(json.dumps(result))
-    except (ValueError,core.Problem,storage.DatabaseError) as error:
+    except storage.DatabaseError:
+        parser.exit(1, 'Automation failed: database operation failed\n')
+    except (ValueError,core.Problem) as error:
         parser.exit(1, f'Automation failed: {getattr(error,"code",str(error))}\n')
 
 

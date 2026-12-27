@@ -48,7 +48,9 @@ class Authentication:
         self.restricted = filename is not None
         if self.restricted:
             try:
-                config = json.loads(Path(filename).read_text(encoding='utf-8'))
+                from madar.postgres_account_reader import unique_binding_fields
+                config = json.loads(Path(filename).read_text(encoding='utf-8'),
+                                    object_pairs_hook=unique_binding_fields)
                 if (not isinstance(config,dict) or set(config) != {'user','password'}
                         or any(not isinstance(value,str) or not value for value in config.values())):
                     raise ValueError()
