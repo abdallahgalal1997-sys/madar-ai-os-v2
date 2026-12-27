@@ -1,0 +1,25 @@
+services:
+  source:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: madar-preview-internal-only
+      POSTGRES_DB: madar_ci_source
+    ports: ["127.0.0.1:55432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "madar_ci_source"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  restore:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: madar-preview-internal-only
+      POSTGRES_DB: madar_ci_restore
+    ports: ["127.0.0.1:55433:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "madar_ci_restore"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
