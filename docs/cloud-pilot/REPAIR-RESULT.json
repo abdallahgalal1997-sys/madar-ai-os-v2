@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "status": "validated_candidate",
+  "sequence_id": "MADAR-SEQ-20261227-04",
+  "run_id": 52163341014,
+  "attempt": 1,
+  "trigger_sha": "4770324eaf20b20f6a585e97b3b9723e155d90d4",
+  "candidate_sha": "5bb217a6bd4cfa810dd8f7389ef848b8f430f1af",
+  "production_approved": false,
+  "marker_sha256": "a20960fdcbf2f509a7e25d634c04ff18fa2fc9ba42bea5098812a01c359a28e6",
+  "sequence_sha256": "daf0a1ed93cdc655e20542893226115e1d6cbd070803d035a46d712e6164556f",
+  "python_passed": 728,
+  "javascript_gate": "passed",
+  "android_core": "passed",
+  "external_model_calls": 0,
+  "targets": [
+    {
+      "decision_id": "MADAR-PG-PRIVATE-COMPANY-MAP",
+      "file": "madar/postgres_account_reader.py",
+      "before": "failed",
+      "after": "passed",
+      "applied": true,
+      "tested_sha256": "5155c66a53e2a6bd109dda9b061a9ead9876b1476f23893ea3b86b79ca045c04"
+    },
+    {
+      "decision_id": "MADAR-PG-PRIVATE-AUTH-CONFIG",
+      "file": "madar/postgres_auth.py",
+      "before": "failed",
+      "after": "passed",
+      "applied": true,
+      "tested_sha256": "c222ebb334a3a70d3d5a1e4472c44bdab68d334bd8bca2008dda71285b123392"
+    }
+  ]
+}
