@@ -20,12 +20,12 @@ SENSITIVE = re.compile(r"(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:or-v
 FORBIDDEN_NAME = re.compile(r"(?i)(credential|secret|migration|config|settings|private_key|production|fixture|backup|snapshot)")
 FORBIDDEN_ADD = re.compile(r"(?i)(\b(?:eval|exec|compile|__import__|breakpoint)\s*\(|\b(?:os\.system|subprocess\.|socket\.|urllib\.|requests\.|os\.environ|os\.getenv|open\s*\(|import\s+(?:os|subprocess|socket|urllib|requests))|https?://|-----BEGIN)")
 DNA_PATH = ROOT / "docs/cloud-pilot/ENGINEERING-DNA.json"
-DNA_SHA256 = "6afd919acf24455e75a32a955d7db07f3ecffc8e983a2e344d5e5f9f084aec55"
+DNA_SHA256 = "35a69688cdd5a6b69faf69da7bdadffaad61212a105f1abfff757d831946a2cb"
 GUIDANCE = """Reviewed MADAR guidance derived from Superpowers (systematic debugging, TDD,
 verification-before-completion), Supabase Postgres best practices and UI/UX Pro Max.
 Reproduce first. Fix cause, not symptoms; smallest change only. Preserve tenant scope,
 RBAC, permissions, financial and inventory invariants, idempotency, existing routes and
-the four distinct UI experiences. Keep Campaign Management and Daily Close excluded.
+the approved unified role-aware operating workspace. Keep Campaign Management and Daily Close excluded.
 Never weaken tests or security, introduce external dependencies, execute shell,
 read secrets or real data, or alter production settings. Return exactly a JSON object
 with old and new strings. old is a unique exact contiguous excerpt from the provided
@@ -80,6 +80,8 @@ def dna_context(t):
                "root_cause_sha256": sha(cause), "evidence_run_id": t["evidence_run_id"],
                "base_sha": t["base_sha"], "source_sha256": t["source_sha256"],
                "source_review": source_review_context(t)}
+    if "director_proposal" in t:
+        receipt["director_proposal_sha256"] = sha(json.dumps(t["director_proposal"], sort_keys=True, ensure_ascii=True))
     guidance = "\n".join(dna["rules"][skill] for skill in ids)
     return receipt, guidance
 
@@ -95,7 +97,8 @@ def verify_before(t, before):
 
 def load_task():
     t = json.loads(TASK.read_text())
-    if set(t) != {"decision_id", "base_sha", "target", "file", "start", "end", "expected_behavior", "source_sha256", "evidence_run_id", "domains", "root_cause", "source_review"}:
+    required = {"decision_id", "base_sha", "target", "file", "start", "end", "expected_behavior", "source_sha256", "evidence_run_id", "domains", "root_cause", "source_review"}
+    if not required <= set(t) or set(t) - required - {"director_proposal"}:
         fail("invalid decision fields")
     if not re.fullmatch(r"MADAR-[A-Za-z0-9-]{1,60}", t["decision_id"]):
         fail("invalid decision id")
@@ -165,31 +168,65 @@ def reproduce():
     if result["status"] == "blocked":
         fail("reproduction blocked; no model call")
 
+class ProposalRejected(ValueError):
+    """Only constant, safe reason codes are ever returned to logs or models."""
+
+
+def reject(reason):
+    raise ProposalRejected(reason)
+
+
 def proposal_valid(t, text, excerpt, p):
     if not isinstance(p,dict) or set(p)!={"old","new"} or not all(isinstance(v,str) for v in p.values()):
-        fail("invalid model response shape")
+        reject("invalid_response_shape")
     old,new = p["old"],p["new"]
-    if not old.strip() or not new.strip() or old==new or old not in excerpt or text.count(old)!=1:
-        fail("replacement must occur exactly once within the approved excerpt")
+    if not old.strip() or not new.strip() or old==new:
+        reject("empty_or_unchanged_replacement")
+    if old not in excerpt or text.count(old)!=1:
+        reject("replacement_not_unique_in_excerpt")
     if len(old)>7000 or len(new)>7000 or old.count("\n")>45 or new.count("\n")>45:
-        fail("replacement exceeds small patch budget")
+        reject("patch_budget_exceeded")
     if SENSITIVE.search(new) or FORBIDDEN_ADD.search(new):
-        fail("unsafe replacement refused")
+        reject("unsafe_replacement")
     updated=text.replace(old,new,1)
-    ast.parse(updated)
+    try:
+        ast.parse(updated)
+    except SyntaxError:
+        reject("invalid_python_syntax")
     return updated
 
-def propose():
-    t,_,text,excerpt=load_task()
-    before=json.loads((OUT/"before.json").read_text())
-    receipt = verify_before(t, before)
-    _, dna_guidance = dna_context(t)
-    key=os.environ.get("OPENROUTER_API_KEY")
-    if not key:
-        fail("missing OpenRouter secret")
-    # Only exact, reviewed excerpt; no raw logs, fixtures, repo-wide files, env, or test data.
-    prompt=json.dumps({"target":t["target"],"failure":{k:before[k] for k in ("tests","failures","errors","exception_types")},"expected_behavior":t["expected_behavior"],"root_cause":t["root_cause"],"file":t["file"],"source_excerpt":excerpt},ensure_ascii=True)
-    req=urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",data=json.dumps({"model":"openrouter/free","messages":[{"role":"system","content":GUIDANCE+"\nMandatory MADAR Engineering DNA:\n"+dna_guidance},{"role":"user","content":prompt}],"max_tokens":2200,"temperature":0,"provider":{"data_collection":"deny"}}).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+
+def strict_object(pairs):
+    obj={}
+    for key,value in pairs:
+        if key in obj:
+            reject("duplicate_json_key")
+        obj[key]=value
+    return obj
+
+
+def parse_response(res):
+    try:
+        content=res["choices"][0]["message"]["content"]
+        if not isinstance(content,str) or len(content)>32000:
+            reject("invalid_response_content")
+        content=content.strip()
+        # Accept a single complete JSON code fence, never arbitrary extracted fragments.
+        fence=re.fullmatch(r"```(?:json)?[ \t]*\r?\n(.*?)\r?\n```", content, re.S|re.I)
+        if fence:
+            content=fence.group(1)
+        return json.loads(content, object_pairs_hook=strict_object)
+    except ProposalRejected:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError):
+        reject("invalid_json_response")
+
+
+def request_model(key, prompt, dna_guidance, previous_reason=None):
+    user_prompt=prompt
+    if previous_reason:
+        user_prompt += "\nPrevious proposal rejected: " + previous_reason + ". Return a corrected, exact JSON replacement; do not repeat the rejected format."
+    req=urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",data=json.dumps({"model":"openrouter/free","messages":[{"role":"system","content":GUIDANCE+"\nMandatory MADAR Engineering DNA:\n"+dna_guidance},{"role":"user","content":user_prompt}],"max_tokens":2200,"temperature":0,"provider":{"data_collection":"deny"}}).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
         with urllib.request.urlopen(req,timeout=90) as response:
             res=json.load(response)
@@ -197,20 +234,80 @@ def propose():
         fail("OpenRouter HTTP "+str(e.code))
     except (OSError, ValueError):
         fail("OpenRouter connection/response failure")
-    cost=res.get("usage",{}).get("cost")
-    if cost is None or float(cost)!=0:
+    if not isinstance(res, dict):
+        fail("OpenRouter invalid response")
+    cost=res.get("usage",{}).get("cost") if isinstance(res.get("usage"),dict) else None
+    try:
+        free=cost is not None and not isinstance(cost,bool) and float(cost)==0
+    except (TypeError, ValueError):
+        free=False
+    if not free:
         fail("zero cost not confirmed")
     model=res.get("model","unknown")
     if not isinstance(model,str) or not re.fullmatch(r"[A-Za-z0-9_.:/-]{1,160}",model):
         model="unreported"
-    write("model.json",{"model":model,"cost":0,"calls":1})
-    try:
-        proposed=json.loads(res["choices"][0]["message"]["content"].strip())
-        updated=proposal_valid(t,text,excerpt,proposed)
-    except (KeyError,IndexError,TypeError,ValueError,SyntaxError):
-        fail("model patch rejected; no source modified")
+    return res,model
+
+
+def publish_proposal(t, text, updated, proposed, receipt):
     write("proposal.json",{"decision_id":t["decision_id"],"file":t["file"],"before_sha256":sha(text),"after_sha256":sha(updated),"replacement":proposed,"dna":receipt})
-    print("Bounded proposal prepared; actual model:",model,"cost: 0")
+
+
+def propose():
+    t,_,text,excerpt=load_task()
+    before=json.loads((OUT/"before.json").read_text())
+    receipt = verify_before(t, before)
+    _, dna_guidance = dna_context(t)
+    attempts=[]
+    # A director-reviewed patch is an explicit task input, not a bypass:
+    # it goes through the identical scope/hash/reproduction/full-regression gates.
+    if "director_proposal" in t:
+        proposed=t["director_proposal"]
+        try:
+            updated=proposal_valid(t,text,excerpt,proposed)
+        except ProposalRejected as e:
+            write("attempts.json",[{"source":"director","status":"rejected","reason":str(e)}])
+            fail("director proposal rejected: "+str(e))
+        write("model.json",{"model":"director-reviewed","cost":0,"calls":0,"source":"director"})
+        write("attempts.json",[{"source":"director","status":"accepted_for_validation"}])
+        publish_proposal(t,text,updated,proposed,receipt)
+        print("Director proposal prepared; external model calls: 0")
+        return
+
+    key=os.environ.get("OPENROUTER_API_KEY")
+    if not key:
+        write("attempts.json",[{"source":"openrouter","status":"blocked","reason":"missing_secret"}])
+        fail("missing OpenRouter secret")
+    prompt=json.dumps({"target":t["target"],"failure":{k:before[k] for k in ("tests","failures","errors","exception_types")},"expected_behavior":t["expected_behavior"],"root_cause":t["root_cause"],"file":t["file"],"source_excerpt":excerpt},ensure_ascii=True)
+    reason=None
+    for attempt in range(1,3):
+        # No retry on billing/unknown cost, HTTP/service errors, or safety rejection.
+        try:
+            res,model=request_model(key,prompt,dna_guidance,reason)
+        except ValueError as e:
+            attempts.append({"attempt":attempt,"source":"openrouter","status":"blocked","reason":str(e)})
+            write("model.json",{"model":"unconfirmed","cost":None,"calls":attempt,"source":"openrouter"})
+            write("attempts.json",attempts)
+            raise
+        write("model.json",{"model":model,"cost":0,"calls":attempt,"source":"openrouter"})
+        try:
+            proposed=parse_response(res)
+            updated=proposal_valid(t,text,excerpt,proposed)
+        except ProposalRejected as e:
+            reason=str(e)
+            attempts.append({"attempt":attempt,"source":"openrouter","model":model,"cost":0,"status":"rejected","reason":reason})
+            write("attempts.json",attempts)
+            print("Proposal rejected:",reason)
+            if reason=="unsafe_replacement":
+                fail("unsafe model replacement; no source modified")
+            continue
+        attempts.append({"attempt":attempt,"source":"openrouter","model":model,"cost":0,"status":"accepted_for_validation"})
+        write("attempts.json",attempts)
+        publish_proposal(t,text,updated,proposed,receipt)
+        print("Bounded proposal prepared; actual model:",model,"cost: 0")
+        return
+    fail("model patch rejected after two attempts; director review required: "+str(reason))
+
 
 def apply():
     t,path,text,excerpt=load_task()
