@@ -1,31 +1,31 @@
 {
   "version": 2,
-  "sequence_id": "MADAR-SEQ-20261227-03",
+  "sequence_id": "MADAR-SEQ-20261227-04",
   "tasks": [
     {
-      "decision_id": "MADAR-PG-REUSED-LOGIN",
-      "target": "test_repair_batch_regressions.BindingPreflightTests.test_reused_login_rejected_before_building_conninfo",
+      "decision_id": "MADAR-PG-PRIVATE-COMPANY-MAP",
+      "target": "test_repair_batch_regressions.PrivateConfigTests.test_company_map_rejects_public_or_linked_file_before_conninfo",
       "file": "madar/postgres_account_reader.py",
-      "start": 108,
-      "end": 117,
-      "source_sha256": "062b143d439a06ddb6f4831a444c9a283bc2f31023d76750919e95dbb8ce9cf0",
+      "start": 121,
+      "end": 125,
+      "source_sha256": "93457e7d1a2ebbf29d36c8a5bfa5c69e51ea46592bc06193e8e23a7e35b24ec3",
       "domains": [
         "backend",
         "security",
         "postgres"
       ],
-      "expected_behavior": "Validate complete company map and require distinct login names before constructing connection info. Preserve UUID and credential shape checks.",
-      "root_cause": "Existing map checks shape independently but allows one login to be listed for multiple company IDs before runtime tenant checks.",
+      "expected_behavior": "Reject non-private or symlinked company map before constructing any scoped connection information; keep duplicate field, canonical company ID, and distinct login validation.",
+      "root_cause": "load_company_dsns reads the supplied path directly; the existing activation private-file policy is not applied before building connections.",
       "director_proposal": {
-        "old": "def load_company_dsns(dsn, filename):\n    config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                        object_pairs_hook=unique_binding_fields)\n    if not isinstance(config, dict) or not config:\n        raise ValueError()\n    for company, info in config.items():\n        if (str(UUID(company)) != company or not isinstance(info,dict) or set(info) != {'user','password'}\n                or any(not isinstance(value,str) or not value for value in info.values())):\n            raise ValueError()\n    return {company:make_conninfo(dsn,**info) for company,info in config.items()}",
-        "new": "def validate_company_bindings(config, *, allow_empty=False):\n    if not isinstance(config, dict) or (not config and not allow_empty):\n        raise ValueError('Invalid company bindings.')\n    users = set()\n    for company, info in config.items():\n        if (str(UUID(company)) != company or not isinstance(info,dict) or set(info) != {'user','password'}\n                or any(not isinstance(value,str) or not value for value in info.values())):\n            raise ValueError('Invalid company binding.')\n        if info['user'] in users:\n            raise ValueError('Use a distinct login for each company.')\n        users.add(info['user'])\n\n\ndef load_company_dsns(dsn, filename):\n    config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                        object_pairs_hook=unique_binding_fields)\n    validate_company_bindings(config)\n    return {company:make_conninfo(dsn,**info) for company,info in config.items()}"
+        "old": "    config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                        object_pairs_hook=unique_binding_fields)",
+        "new": "    from madar.postgres_activation import _private_file\n    config = json.loads(_private_file(Path(filename)).read_text(encoding='utf-8'),\n                        object_pairs_hook=unique_binding_fields)"
       },
-      "base_sha": "145546b6083a78684a5d61316831bd7daa8923ae",
-      "evidence_run_id": 52146222289,
+      "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
+      "evidence_run_id": 52163097099,
       "source_review": {
-        "base_sha": "145546b6083a78684a5d61316831bd7daa8923ae",
-        "control_commit": "b4925364e21936f4fcc7c0af7552bb5fe350fee5",
-        "report_sha256": "41913379615b9b93a56928e6dd43362dec6ca2e1171d9883203584e1dab2ea5a",
+        "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
+        "control_commit": "010e32b60eeec7590aa5f564b5b3cb9521fb3d06",
+        "report_sha256": "6a8e1ee2edf8c49964b2942106b0cce9b81c3ea3cd1ba2cb979aae7e92ab7bca",
         "areas": [
           "backend",
           "database",
@@ -38,29 +38,29 @@
       }
     },
     {
-      "decision_id": "MADAR-PG-ACTIVATION-INVALID-MAP",
-      "target": "test_repair_batch_regressions.BindingPreflightTests.test_activation_rejects_malformed_existing_map_before_connection",
-      "file": "madar/postgres_activation.py",
-      "start": 88,
-      "end": 89,
-      "source_sha256": "50ec891b603f4631802ddc28ec4c85255376760cca602638948fb9cf4780841b",
+      "decision_id": "MADAR-PG-PRIVATE-AUTH-CONFIG",
+      "target": "test_repair_batch_regressions.PrivateConfigTests.test_auth_rejects_public_or_linked_file_before_conninfo",
+      "file": "madar/postgres_auth.py",
+      "start": 50,
+      "end": 57,
+      "source_sha256": "cd421bccb006a4f9da2c8bbac3a91ecd71b9126277d3ffc386bfebf30c56a543",
       "domains": [
         "backend",
         "security",
         "postgres"
       ],
-      "expected_behavior": "Reuse the company map validator before any database operation. Allow initial empty map and retain current role binding and file lock checks.",
-      "root_cause": "Activation checks only top-level map type before connecting and may perform irreversible role binding before invalid existing entries are detected.",
+      "expected_behavior": "Reject non-private or symlinked authentication configuration before constructing connection information; preserve existing strict parsing, role checks and sanitized configuration failure.",
+      "root_cause": "Authentication reads the supplied configuration path directly without the existing activation private-file guard.",
       "director_proposal": {
-        "old": "        if not isinstance(config,dict):\n            raise ValueError('Invalid configured writer map.')",
-        "new": "        from madar.postgres_account_reader import validate_company_bindings\n        validate_company_bindings(config, allow_empty=True)"
+        "old": "                from madar.postgres_account_reader import unique_binding_fields\n                config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                                    object_pairs_hook=unique_binding_fields)",
+        "new": "                from madar.postgres_account_reader import unique_binding_fields\n                from madar.postgres_activation import _private_file\n                config = json.loads(_private_file(Path(filename)).read_text(encoding='utf-8'),\n                                    object_pairs_hook=unique_binding_fields)"
       },
-      "base_sha": "145546b6083a78684a5d61316831bd7daa8923ae",
-      "evidence_run_id": 52146222289,
+      "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
+      "evidence_run_id": 52163097099,
       "source_review": {
-        "base_sha": "145546b6083a78684a5d61316831bd7daa8923ae",
-        "control_commit": "b4925364e21936f4fcc7c0af7552bb5fe350fee5",
-        "report_sha256": "41913379615b9b93a56928e6dd43362dec6ca2e1171d9883203584e1dab2ea5a",
+        "base_sha": "f62bccff155f065ab8101546b9313afcfdc1dc43",
+        "control_commit": "010e32b60eeec7590aa5f564b5b3cb9521fb3d06",
+        "report_sha256": "6a8e1ee2edf8c49964b2942106b0cce9b81c3ea3cd1ba2cb979aae7e92ab7bca",
         "areas": [
           "backend",
           "database",
