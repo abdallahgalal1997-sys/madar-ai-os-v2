@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-preview-5bb217a"]
-    paths: ["preview/closure_gate.py", "preview/owner_journey.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["preview/closure_gate.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -18,8 +18,8 @@ env:
   PYTHONPATH: tests:.
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
-  owner:
-    name: "Closure 3 - owner operations and accounting evidence"
+  field:
+    name: "Closure 5 - field, offline, GPS and synthetic push"
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -53,9 +53,9 @@ jobs:
       - name: Verify exact accepted source and support-only additions
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
-          test "$(git rev-parse HEAD^^)" = "002ebdf66facf92fd1987c7207fe5404b50fd262"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/(closure_gate\.py|owner_journey\.py)|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "8b6ab38f611bd99b1e00c284f7a667225336716a"
+          test "$(git rev-parse HEAD^^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -69,37 +69,37 @@ jobs:
         run: |
           python -m playwright install --with-deps chromium
           echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
-      - name: Verify the previous run completed successfully
+      - name: Verify prior commerce workflow
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52180376214" > /tmp/madar-operations-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52181591572" > /tmp/madar-commerce-run.json
           python - <<'PY'
           import json
-          r=json.load(open('/tmp/madar-operations-run.json'))
-          assert r['head_sha']=='84eb90b042ba8db283a6f5b2de710cb1dbc07f87'
+          r=json.load(open('/tmp/madar-commerce-run.json'))
+          assert r['head_sha']=='8b6ab38f611bd99b1e00c284f7a667225336716a'
           assert r['status']=='completed' and r['conclusion']=='success'
           PY
       - uses: actions/download-artifact@v4
         with:
-          name: madar-closure-operations
-          run-id: 52180376214
+          name: madar-closure-commerce
+          run-id: 52181591572
           github-token: ${{ github.token }}
           path: previous
-      - name: Owner reports, import, reconciliation and a single-runtime business day
-        run: python preview/closure_gate.py owner --previous previous/operations.json --report closure-evidence/owner.json
-      - name: Preserve owner evidence
+      - name: Verify real PostgreSQL field and offline journeys
+        run: python preview/closure_gate.py field --previous previous/commerce.json --report closure-evidence/field.json
+      - name: Preserve field evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-closure-owner
+          name: madar-closure-field
           path: closure-evidence/
           retention-days: 7
           if-no-files-found: warn
-  commerce:
-    name: "Closure 4 - storefront and affiliate workflows"
-    needs: owner
+  recovery:
+    name: "Closure 6 - PostgreSQL migration, restore and rollback rehearsal"
+    needs: field
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -123,8 +123,6 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d madar_ci_restore"
           --health-interval 5s --health-timeout 5s --health-retries 15
-    env:
-      MADAR_BROWSER_TEST: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -133,9 +131,9 @@ jobs:
       - name: Verify exact accepted source and support-only additions
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
-          test "$(git rev-parse HEAD^^)" = "002ebdf66facf92fd1987c7207fe5404b50fd262"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/(closure_gate\.py|owner_journey\.py)|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "8b6ab38f611bd99b1e00c284f7a667225336716a"
+          test "$(git rev-parse HEAD^^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -145,21 +143,92 @@ jobs:
           sudo apt-get install -y postgresql-client-16
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
           python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
-      - name: Install Chromium for real role journeys
-        run: |
-          python -m playwright install --with-deps chromium
-          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          name: madar-closure-owner
+          name: madar-closure-field
           path: previous
-      - name: Automatically continue from verified owner receipt
-        run: python preview/closure_gate.py commerce --previous previous/owner.json --report closure-evidence/commerce.json
-      - name: Preserve commerce evidence
+      - name: Restore and verify the source on an independent disposable cluster
+        run: python preview/closure_gate.py recovery --previous previous/field.json --report closure-evidence/recovery.json
+      - name: Preserve migration evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-closure-commerce
+          name: madar-closure-recovery
           path: closure-evidence/
           retention-days: 7
           if-no-files-found: warn
+  android:
+    name: "Android - build a real debug APK, FCM disabled"
+    needs: field
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact accepted source and support-only additions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "8b6ab38f611bd99b1e00c284f7a667225336716a"
+          test "$(git rev-parse HEAD^^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: madar-closure-field
+          path: previous
+      - name: Check exact field receipt before building Android
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from preview.closure_gate import verify_previous
+          print('VERIFIED_FIELD_RECEIPT', verify_previous(Path('previous/field.json'), {
+              'gate':'recovery','support_sha':os.environ['GITHUB_SHA'],
+              'run_id':os.environ['GITHUB_RUN_ID'],'attempt':os.environ['GITHUB_RUN_ATTEMPT']}))
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+      - name: Install the existing project SDK targets
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Execute existing Java core suites
+        run: bash android/test-core.sh
+      - name: Build existing Android app without FCM or production settings
+        run: bash android/build-apk.sh
+      - name: Verify exact APK and write limited acceptance receipt
+        run: |
+          set -euo pipefail
+          mkdir -p android-evidence
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          files=list(Path('android/build/outputs/apk/debug').glob('*.apk'))
+          assert len(files)==1 and files[0].stat().st_size>0
+          path=files[0]
+          data={'source_sha':'5bb217a6bd4cfa810dd8f7389ef848b8f430f1af','support_sha':os.environ['GITHUB_SHA'],
+                'run_id':os.environ['GITHUB_RUN_ID'],'attempt':os.environ['GITHUB_RUN_ATTEMPT'],
+                'status':'debug_apk_built','sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
+                'bytes':path.stat().st_size,'name':path.name,'core_tests_passed':True,
+                'field_receipt_sha256':hashlib.sha256(Path('previous/field.json').read_bytes()).hexdigest(),
+                'fcm_enabled':False,'device_install_verified':False,'production_approved':False}
+          (Path('android-evidence')/'android.json').write_text(json.dumps(data,indent=2)+'\n')
+          print('MADAR_ANDROID_BUILD',json.dumps(data))
+          PY
+      - name: Upload installable debug APK and receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: madar-closure-android-debug
+          path: |
+            android/build/outputs/apk/debug/*.apk
+            android-evidence/android.json
+          retention-days: 7
+          if-no-files-found: error

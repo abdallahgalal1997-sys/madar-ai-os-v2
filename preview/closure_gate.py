@@ -56,24 +56,55 @@ GATES = {
         "test_postgres_public_mutations.ScopedMutationTests.test_owner_role_denials_and_offer_publication",
         "test_postgres_public_mutations.ScopedMutationFinanceTests.test_reviewed_commission_cash_payout_and_return_recovery",
     ],
+    "field": [
+        "test_postgres_field_runtime.FieldRuntimeTests.test_plan_visit_target_and_followup_cycle",
+        "test_postgres_field_runtime.FieldRuntimeTests.test_prospect_conversion_and_location_link",
+        "test_postgres_field_runtime.FieldRuntimeTests.test_notification_assignment_plan_and_read_scope",
+        "test_postgres_field_runtime.FieldRuntimeTests.test_browser_field",
+        "test_postgres_field_runtime.FieldRuntimeTests.test_today_reporting_and_performance",
+        "test_postgres_field_runtime.FieldRuntimeTests.test_master_automation_drain_and_scope",
+        "test_postgres_field_runtime.FieldRuntimeTests.test_tracking_device_session_events_scope_and_recovery",
+        "test_postgres_field_runtime.FieldRuntimeTests.test_live_browser_reconnect_preserves_unsaved_form_and_access",
+        "test_postgres_mobile_business.MobileBusinessTests.test_mobile_scope_replay_conflicts_and_reconnect",
+        "test_postgres_mobile_business.MobileBusinessTests.test_verified_offline_visit_dependency_and_scope",
+        "test_postgres_native_push.NativePushTests.test_registration_recipient_retry_ack_rotation_revoke_and_restore",
+        "test_postgres_native_push.NativePushTests.test_automatic_worker_and_explicit_pilot_gate",
+    ],
+    "recovery": [
+        "test_postgres_cutover_rehearsal.CutoverPostgreSQLTests.test_integrated_migrate_repeat_restore_verify_and_application_scope",
+        "test_postgres_cutover_rehearsal.CutoverPostgreSQLTests.test_read_only_verify_rejects_origin_and_drift",
+        "test_postgres_recovery.PostgreSQLRecoveryTests.test_matching_recovery_on_new_cluster_preserves_data_and_identity",
+        "test_postgres_recovery.PostgreSQLRecoveryTests.test_activation_uses_target_logins_and_enforces_row_policies",
+        "test_postgres_recovery.PostgreSQLRecoveryTests.test_rejected_role_rolls_back_entire_activation_then_retry_works",
+        "test_postgres_recovery.PostgreSQLRecoveryTests.test_sql_failure_inside_native_restore_rolls_back_and_allows_retry",
+        HTTP + "PostgresOpeningRecoveryTests.test_c14_upgrade_preserves_history_and_restore",
+    ],
 }
 NEXT = {"auth": "operations", "operations": "review_owner_operations_and_reporting_journey",
-        "owner": "commerce", "commerce": "review_B2B_and_field_runtime_gaps"}
+        "owner": "commerce", "commerce": "review_B2B_and_field_runtime_gaps",
+        "field": "recovery", "recovery": "review_remaining_B2B_device_and_production_blockers"}
 OPERATIONS_RUN = "52180376214"
 OPERATIONS_SUPPORT = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
 OPERATIONS_RECEIPT = "11e4ffc1eca777f22bc43e82f65c9963c6ffdefabbb64681a0420e0285131d9f"
+COMMERCE_RUN = "52181591572"
+COMMERCE_SUPPORT = "8b6ab38f611bd99b1e00c284f7a667225336716a"
+COMMERCE_RECEIPT = "cf381cff9636353702cc31d517ecddbd842e8de2b3ff78226bccd77d815b2d3c"
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def verify_previous(path, report):
     prev = json.loads(path.read_text())
-    identity = {"operations": "auth", "owner": "operations", "commerce": "owner"}[report["gate"]]
+    identity = {"operations": "auth", "owner": "operations", "commerce": "owner",
+                "field": "commerce", "recovery": "field"}[report["gate"]]
     assert prev["gate"] == identity and prev["status"] == "passed"
     assert prev["source_sha"] == SOURCE and prev["preview_sha"] == PREVIEW
     if identity == "operations":
         assert prev["support_sha"] == OPERATIONS_SUPPORT and prev["run_id"] == OPERATIONS_RUN
         assert digest(path) == OPERATIONS_RECEIPT
+    elif identity == "commerce":
+        assert prev["support_sha"] == COMMERCE_SUPPORT and prev["run_id"] == COMMERCE_RUN
+        assert digest(path) == COMMERCE_RECEIPT
     else:
         assert prev["support_sha"] == report["support_sha"]
         assert prev["run_id"] == report["run_id"] and prev["attempt"] == report["attempt"]
@@ -110,7 +141,7 @@ def main():
         elif args.previous is not None:
             raise ValueError("Unexpected previous receipt")
         preflight()
-        if args.gate in ("operations", "owner", "commerce") and os.environ.get("MADAR_BROWSER_TEST") != "1":
+        if args.gate in ("operations", "owner", "commerce", "field") and os.environ.get("MADAR_BROWSER_TEST") != "1":
             raise ValueError("Browser acceptance required")
         suite = unittest.defaultTestLoader.loadTestsFromNames(GATES[args.gate])
         if unittest.defaultTestLoader.errors or suite.countTestCases() != len(GATES[args.gate]):
