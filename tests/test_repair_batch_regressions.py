@@ -102,3 +102,51 @@ class WorkerTests(unittest.TestCase):
         self.assertIn('company_not_found', self.invoke(core.Problem(404, 'company_not_found')))
         with self.assertRaises(RuntimeError):
             self.invoke(RuntimeError('unrelated problem'))
+
+
+class OverdueLogTests(unittest.TestCase):
+    """Synthetic database diagnostics and isolated retry behavior."""
+    diagnostic = 'SYNTHETIC_OVERDUE_DB_DETAIL'
+
+    def one_pass(self, module, target, failure, args, task_id, safe_message):
+        from unittest.mock import Mock
+        from madar import dispatch_overdue
+        stop = Mock()
+        stop.is_set.side_effect = [False, True]
+        with self.assertLogs(level='ERROR') as capture, patch.object(module, target, side_effect=failure) as invoke:
+            args[0](*args[1:], stop)
+        invoke.assert_called_once()
+        stop.wait.assert_called_once_with(dispatch_overdue.CHECK_INTERVAL)
+        if self.diagnostic in '\n'.join(capture.output):
+            self.fail(task_id)
+        self.assertEqual([entry.getMessage() for entry in capture.records], [safe_message])
+        self.assertIsNone(capture.records[0].exc_info)
+
+    def test_postgres_log_does_not_expose_database_detail(self):
+        from madar import postgres_dispatch_overdue as worker, postgres_storage as pg
+        for exc in (pg.DatabaseError(self.diagnostic), RuntimeError(self.diagnostic)):
+            self.one_pass(worker, 'collect', exc, (worker.run, 'synthetic', 'synthetic'),
+                          'MADAR-PG-OVERDUE-LOG', 'Isolated PostgreSQL overdue worker failed')
+
+    def test_sqlite_log_does_not_expose_database_detail(self):
+        from madar import dispatch_overdue as worker
+        self.one_pass(worker.core, 'connect', storage.DatabaseError(self.diagnostic),
+                      (worker.run, 'synthetic'), 'MADAR-SQLITE-OVERDUE-LOG',
+                      'Could not check overdue stock dispatches')
+
+    def test_scoped_failure_does_not_block_other_company(self):
+        from unittest.mock import Mock
+        from madar import postgres_dispatch_overdue as worker, postgres_storage as pg, dispatch_overdue
+        scoped = object.__new__(worker.ScopedOverdueWorker)
+        first, second = Mock(), Mock()
+        first.collect.side_effect = pg.DatabaseError(self.diagnostic)
+        second.collect.return_value = dispatch_overdue.BATCH_SIZE
+        scoped.workers = (first, second)
+        stop = Mock()
+        stop.is_set.side_effect = [False, False, False, True]
+        with self.assertLogs(worker.__name__, level='WARNING') as capture:
+            scoped.run(stop)
+        first.collect.assert_called_once_with()
+        second.collect.assert_called_once_with()
+        self.assertNotIn(self.diagnostic, '\n'.join(capture.output))
+        stop.wait.assert_called_once_with(0.1)
