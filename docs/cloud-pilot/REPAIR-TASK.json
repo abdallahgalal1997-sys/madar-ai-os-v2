@@ -1,35 +1,145 @@
 {
-  "decision_id": "MADAR-PG-WORKER-ERROR-01",
-  "base_sha": "613891a249cb9762c6068ad0e6cdc0f6c083ad5d",
-  "target": "test_postgres_worker_errors.PostgresWorkerErrorTests.test_cli_redacts_postgres_failure",
-  "file": "madar/automation_worker.py",
-  "start": 39,
-  "end": 55,
-  "expected_behavior": "PostgreSQL worker database failure exits 1, emits generic Automation failed diagnostic without raw database details or traceback, no successful result. Preserve SQLite-only operation without importing optional PostgreSQL driver unless needed; preserve existing error handling and staging guards.",
-  "source_sha256": "aae55a0a4611698f2f4e928a8b210b9c45f2431e6e5575596f22d17d0ac58531",
-  "evidence_run_id": 52046309800,
-  "domains": [
-    "backend",
-    "postgres",
-    "security"
-  ],
-  "root_cause": "main() catches SQLite storage.DatabaseError but not psycopg DatabaseError from tick_postgres; the CLI propagates the raw exception.",
-  "source_review": {
-    "base_sha": "613891a249cb9762c6068ad0e6cdc0f6c083ad5d",
-    "control_commit": "73c09d3c0940960f5cdf4a348d8705a213c409bb",
-    "report_sha256": "fcc68c5674822e6c5e7d7effd438aaf76205b71bc7af3679e51b143991aad10f",
-    "areas": [
-      "backend",
-      "database",
-      "web",
-      "android",
-      "tests",
-      "ci",
-      "deployment"
-    ]
-  },
-  "director_proposal": {
-    "old": "    try:\n        print(json.dumps(tick(args.database,args.company,args.master_email) if args.sqlite_primary else tick_postgres(args.postgres_staging_schema,args.company,args.master_email)))\n    except (ValueError,core.Problem,storage.DatabaseError) as error:\n        parser.exit(1, f'Automation failed: {getattr(error,\"code\",str(error))}\\n')",
-    "new": "    try:\n        if args.sqlite_primary:\n            result = tick(args.database,args.company,args.master_email)\n        else:\n            from madar.postgres_storage import DatabaseError as PostgresDatabaseError\n            try:\n                result = tick_postgres(args.postgres_staging_schema,args.company,args.master_email)\n            except PostgresDatabaseError:\n                parser.exit(1, 'Automation failed: database operation failed\\n')\n        print(json.dumps(result))\n    except (ValueError,core.Problem,storage.DatabaseError) as error:\n        parser.exit(1, f'Automation failed: {getattr(error,\"code\",str(error))}\\n')"
-  }
+  "version": 2,
+  "sequence_id": "MADAR-SEQ-20261227-01",
+  "tasks": [
+    {
+      "decision_id": "MADAR-PG-MAP-DUPLICATES",
+      "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+      "target": "test_repair_batch_regressions.ConfigTests.test_company_map_rejects_duplicates",
+      "file": "madar/postgres_account_reader.py",
+      "start": 97,
+      "end": 107,
+      "expected_behavior": "Reject repeated keys before creating any company connection string. Keep UUID, shape and tenant checks. Never print values.",
+      "source_sha256": "7835ff01eb8f132fa138c60fc0a9782cce9aa59910141894a593219010862ea3",
+      "evidence_run_id": 52109030713,
+      "domains": [
+        "backend",
+        "security",
+        "postgres"
+      ],
+      "root_cause": "Default JSON decoding silently replaces repeated company IDs or nested login fields before validation.",
+      "source_review": {
+        "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+        "control_commit": "1ee995b83755e0eec9dbd142362e0befb983fadb",
+        "report_sha256": "aef6879548ded60fda0792fd4f770098eb702ba25d02496b53a930e70f80e47d",
+        "areas": [
+          "backend",
+          "database",
+          "web",
+          "android",
+          "tests",
+          "ci",
+          "deployment"
+        ]
+      },
+      "director_proposal": {
+        "old": "def load_company_dsns(dsn, filename):\n    config = json.loads(Path(filename).read_text(encoding='utf-8'))",
+        "new": "def unique_binding_fields(pairs):\n    # Validate decoded JSON member names before duplicate entries are lost.\n    values = {}\n    for name, value in pairs:\n        if name in values:\n            raise ValueError('Duplicate PostgreSQL configuration field.')\n        values[name] = value\n    return values\n\n\ndef load_company_dsns(dsn, filename):\n    config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                        object_pairs_hook=unique_binding_fields)"
+      }
+    },
+    {
+      "decision_id": "MADAR-PG-AUTH-DUPLICATES",
+      "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+      "target": "test_repair_batch_regressions.ConfigTests.test_auth_rejects_duplicate_before_connection",
+      "file": "madar/postgres_auth.py",
+      "start": 46,
+      "end": 60,
+      "expected_behavior": "Reject repeated login fields before connecting. Use the shared decoder. Preserve restricted role checks and the public generic error.",
+      "source_sha256": "4ad5f294970980047a92e53fdbf268ee9f01e5791656ae4b35493c35214a5a55",
+      "evidence_run_id": 52109030713,
+      "domains": [
+        "backend",
+        "security",
+        "postgres"
+      ],
+      "root_cause": "Authentication parses ambiguous login fields using last-key-wins decoding before checking credentials.",
+      "source_review": {
+        "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+        "control_commit": "1ee995b83755e0eec9dbd142362e0befb983fadb",
+        "report_sha256": "aef6879548ded60fda0792fd4f770098eb702ba25d02496b53a930e70f80e47d",
+        "areas": [
+          "backend",
+          "database",
+          "web",
+          "android",
+          "tests",
+          "ci",
+          "deployment"
+        ]
+      },
+      "director_proposal": {
+        "old": "                config = json.loads(Path(filename).read_text(encoding='utf-8'))",
+        "new": "                from madar.postgres_account_reader import unique_binding_fields\n                config = json.loads(Path(filename).read_text(encoding='utf-8'),\n                                    object_pairs_hook=unique_binding_fields)"
+      }
+    },
+    {
+      "decision_id": "MADAR-PG-ACTIVATION-DUPLICATES",
+      "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+      "target": "test_repair_batch_regressions.ConfigTests.test_activation_rejects_duplicates",
+      "file": "madar/postgres_activation.py",
+      "start": 55,
+      "end": 58,
+      "expected_behavior": "Use the shared duplicate-key guard when reading private writer and platform settings. Retain private file checks and tenant scope.",
+      "source_sha256": "7b74514ca253c20260502c263e93658e3284044c7bdc88508b594801521bfbff",
+      "evidence_run_id": 52109030713,
+      "domains": [
+        "backend",
+        "security",
+        "postgres"
+      ],
+      "root_cause": "Private configuration files pass through ordinary JSON decoding before staged activation, discarding duplicate members.",
+      "source_review": {
+        "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+        "control_commit": "1ee995b83755e0eec9dbd142362e0befb983fadb",
+        "report_sha256": "aef6879548ded60fda0792fd4f770098eb702ba25d02496b53a930e70f80e47d",
+        "areas": [
+          "backend",
+          "database",
+          "web",
+          "android",
+          "tests",
+          "ci",
+          "deployment"
+        ]
+      },
+      "director_proposal": {
+        "old": "    return json.loads(_private_file(path).read_text(encoding='utf-8'))",
+        "new": "    from madar.postgres_account_reader import unique_binding_fields\n    return json.loads(_private_file(path).read_text(encoding='utf-8'),\n                      object_pairs_hook=unique_binding_fields)"
+      }
+    },
+    {
+      "decision_id": "MADAR-WORKER-SQLITE-REDACT",
+      "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+      "target": "test_repair_batch_regressions.WorkerTests.test_sqlite_error_redacted",
+      "file": "madar/automation_worker.py",
+      "start": 55,
+      "end": 61,
+      "expected_behavior": "Only redact SQLite database failures, exit 1 with no success output. Keep the PostgreSQL handler, domain codes and validation errors.",
+      "source_sha256": "7a40af0d190ba77995379ef59dadae5fa47d5d16c811adc5522bf130b4de3e94",
+      "evidence_run_id": 52109030713,
+      "domains": [
+        "backend",
+        "security"
+      ],
+      "root_cause": "The SQLite worker error handler formats raw database exceptions directly into stderr.",
+      "source_review": {
+        "base_sha": "ab11d2db8bfefa111241dd3424b54cc01d3058ab",
+        "control_commit": "1ee995b83755e0eec9dbd142362e0befb983fadb",
+        "report_sha256": "aef6879548ded60fda0792fd4f770098eb702ba25d02496b53a930e70f80e47d",
+        "areas": [
+          "backend",
+          "database",
+          "web",
+          "android",
+          "tests",
+          "ci",
+          "deployment"
+        ]
+      },
+      "director_proposal": {
+        "old": "    except (ValueError,core.Problem,storage.DatabaseError) as error:",
+        "new": "    except storage.DatabaseError:\n        parser.exit(1, 'Automation failed: database operation failed\\n')\n    except (ValueError,core.Problem) as error:"
+      }
+    }
+  ]
 }
