@@ -95,8 +95,9 @@ def verify_before(t, before):
         fail("no matching reproduced failure under pinned Engineering DNA")
     return receipt
 
-def load_task():
-    t = json.loads(TASK.read_text())
+def load_task(t=None):
+    if t is None:
+        t = json.loads(TASK.read_text(), object_pairs_hook=strict_object)
     required = {"decision_id", "base_sha", "target", "file", "start", "end", "expected_behavior", "source_sha256", "evidence_run_id", "domains", "root_cause", "source_review"}
     if not required <= set(t) or set(t) - required - {"director_proposal"}:
         fail("invalid decision fields")
@@ -151,7 +152,10 @@ def run_target(t):
     invalid = bool(re.search(r"(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:ModuleNotFoundError|ImportError|ConnectionError|OperationalError|TimeoutError):",s))
     status = "passed" if ok else "failed" if n and failures+errors and not skips and not invalid else "blocked"
     kinds = sorted(set(re.findall(r"(?m)^((?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:[A-Za-z_][A-Za-z0-9_]*?(?:Error|Exception)|Error|Exception)):",s)))[:12]
-    return {"status":status,"exit":p.returncode,"tests":n,"failures":failures,"errors":errors,"skips":skips,"exception_types":kinds}
+    result = {"status":status,"exit":p.returncode,"tests":n,"failures":failures,"errors":errors,"skips":skips,"exception_types":kinds}
+    if "decision_id" in t:
+        result["matched_regression"] = ("AssertionError: " + t["decision_id"]) in s.splitlines()
+    return result
 
 def output(name, value):
     p = os.environ.get("GITHUB_OUTPUT")
@@ -317,6 +321,8 @@ def apply():
         fail("proposal DNA receipt mismatch")
     if p.get("file")!=t["file"] or p.get("decision_id")!=t["decision_id"] or p.get("before_sha256")!=sha(text):
         fail("proposal identity mismatch")
+    if "director_proposal" in t and t["director_proposal"] != p["replacement"]:
+        fail("replacement does not match approved director proposal")
     updated=proposal_valid(t,text,excerpt,p["replacement"])
     if sha(updated)!=p.get("after_sha256"):
         fail("replacement hash mismatch")

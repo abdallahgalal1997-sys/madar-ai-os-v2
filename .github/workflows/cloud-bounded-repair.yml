@@ -44,6 +44,7 @@ jobs:
       MADAR_BROWSER_TEST: '1'
       PYTHONPATH: tests:.
     outputs:
+      mode: ${{ steps.select.outputs.mode }}
       repair_needed: ${{ steps.reproduce.outputs.repair_needed }}
     steps:
       - uses: actions/checkout@v4
@@ -53,14 +54,32 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check queue identity and refuse a previously published trigger
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          branch="agent/cloud-repair-${GITHUB_SHA}"
+          exists=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/$branch" --jq 'length')
+          if [ "$exists" != 0 ]; then
+            echo "Candidate already exists for this trigger. No work repeated."
+            echo "mode=published" >> "$GITHUB_OUTPUT"
+          else
+            unset GH_TOKEN
+            python tools/cloud_repair_sequence.py mode
+          fi
       - uses: actions/setup-node@v4
+        if: steps.select.outputs.mode != 'published'
         with:
           node-version: '22'
       - uses: actions/setup-java@v4
+        if: steps.select.outputs.mode != 'published'
         with:
           distribution: temurin
           java-version: '17'
-      - run: |
+      - if: steps.select.outputs.mode != 'published'
+        run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client-16
           echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
@@ -69,12 +88,26 @@ jobs:
           echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
 
       - name: Verify pinned Engineering DNA contract offline
-        run: python tools/test_engineering_dna.py
+        if: steps.select.outputs.mode != 'published'
+        run: |
+          python tools/test_engineering_dna.py
+          python tools/test_cloud_repair_sequence.py
       - name: Reproduce approved failing case without API credentials
         id: reproduce
-        run: python tools/cloud_bounded_repair.py reproduce
+        if: steps.select.outputs.mode != 'published'
+        env:
+          REPAIR_MODE: ${{ steps.select.outputs.mode }}
+        run: |
+          if [ "$REPAIR_MODE" = sequence ]; then
+            python tools/cloud_repair_sequence.py prepare
+          else
+            python tools/cloud_bounded_repair.py reproduce
+          fi
+      - name: Prepare a single reviewed proposal offline
+        if: steps.reproduce.outputs.repair_needed == 'true' && steps.select.outputs.mode == 'director'
+        run: python tools/cloud_bounded_repair.py propose
       - name: Ask free OpenRouter for a single bounded patch
-        if: steps.reproduce.outputs.repair_needed == 'true'
+        if: steps.reproduce.outputs.repair_needed == 'true' && steps.select.outputs.mode == 'model'
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: python tools/cloud_bounded_repair.py propose
@@ -85,7 +118,7 @@ jobs:
           name: cloud-repair-proposal
           path: repair-evidence/
           if-no-files-found: warn
-          retention-days: 2
+          retention-days: 7
   validate:
     needs: reproduce-propose
     if: needs.reproduce-propose.outputs.repair_needed == 'true'
@@ -149,9 +182,14 @@ jobs:
         with:
           name: cloud-repair-proposal
           path: repair-evidence/
+      - name: Run reviewed repairs in order with a fresh regression before and after each
+        if: needs.reproduce-propose.outputs.mode == 'sequence'
+        run: python tools/cloud_repair_sequence.py execute
       - name: Apply only the exact permitted replacement
+        if: needs.reproduce-propose.outputs.mode != 'sequence'
         run: python tools/cloud_bounded_repair.py apply
       - name: Verify targeted regression without API or write credentials
+        if: needs.reproduce-propose.outputs.mode != 'sequence'
         run: python tools/cloud_bounded_repair.py verify
       - name: Strict full PostgreSQL staging regression
         run: |
@@ -159,11 +197,27 @@ jobs:
           set -o pipefail
           python tools/run_staging_acceptance.py --report acceptance-evidence/python.json 2>&1 | tee acceptance-evidence/python.log
       - name: JavaScript regression
-        run: node --test tests/test*.cjs
+        run: |
+          set -euo pipefail
+          node --test --test-reporter=tap tests/test*.cjs | tee acceptance-evidence/javascript.tap
+          python - <<'PY'
+          import pathlib, re
+          tap = pathlib.Path("acceptance-evidence/javascript.tap").read_text()
+          counts = {key: int(n) for key, n in re.findall(r"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$", tap, re.M)}
+          if counts["pass"] != counts["tests"] or counts["pass"] < 12 or any(counts[k] for k in ("fail","cancelled","skipped","todo")):
+              raise SystemExit("Incomplete JavaScript acceptance")
+          PY
       - name: Android core regression
         run: bash android/test-core.sh
       - name: Verify unchanged candidate after full regression
-        run: python tools/cloud_bounded_repair.py integrity
+        env:
+          REPAIR_MODE: ${{ needs.reproduce-propose.outputs.mode }}
+        run: |
+          if [ "$REPAIR_MODE" = sequence ]; then
+            python tools/cloud_repair_sequence.py integrity
+          else
+            python tools/cloud_bounded_repair.py integrity
+          fi
       - name: Save test evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -173,9 +227,9 @@ jobs:
             repair-evidence/
             acceptance-evidence/python.json
           if-no-files-found: warn
-          retention-days: 3
+          retention-days: 7
   publish-candidate:
-    needs: validate
+    needs: [reproduce-propose, validate]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -192,9 +246,13 @@ jobs:
         with:
           name: cloud-repair-validation
           path: validated
-      - name: Publish only the tested source on an isolated candidate branch
+      - name: Replay verified sequence against clean checkout
+        if: needs.reproduce-propose.outputs.mode == 'sequence'
+        run: python tools/cloud_repair_sequence.py reconstruct
+      - name: Reconstruct verified single-file repair
+        if: needs.reproduce-propose.outputs.mode != 'sequence'
         run: |
-          set -eu
+          set -euo pipefail
           mkdir -p repair-evidence
           cp original/{before,model,proposal}.json repair-evidence/
           cp validated/repair-evidence/after.json repair-evidence/
@@ -209,9 +267,16 @@ jobs:
           assert a["dna"]==p["dna"]
           PY
           file=$(python -c 'import json; print(json.load(open("repair-evidence/proposal.json"))["file"])')
-          branch="agent/cloud-repair-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          git switch -c "$branch"
           git add -- "$file"
-          git -c user.name="MADAR cloud worker" -c user.email="actions@users.noreply.github.com" commit -m "Bounded verified repair candidate"
+      - name: Publish a single candidate for this trigger only
+        run: |
+          set -euo pipefail
+          branch="agent/cloud-repair-${GITHUB_SHA}"
+          latest=$(git ls-remote --exit-code origin "$GITHUB_REF" | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "::error::Repair branch advanced during validation"
+            exit 1
+          fi
+          git -c user.name="MADAR cloud worker" -c user.email="actions@users.noreply.github.com" commit -m "Bounded verified repair candidate for $GITHUB_SHA"
           git push origin "HEAD:refs/heads/$branch"
-          printf 'Candidate branch=%s SHA=%s\n' "$branch" "$(git rev-parse HEAD)"
+          printf 'Candidate branch=%s SHA=%s\n' "$branch" "$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
