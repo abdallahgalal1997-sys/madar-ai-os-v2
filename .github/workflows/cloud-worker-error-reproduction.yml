@@ -1,8 +1,8 @@
-name: MADAR PostgreSQL worker regression reproduction
+name: MADAR worker and binding regression baseline
 on:
   push:
-    branches: [candidate/cloud-dna-repair-worker-errors-20261227]
-    paths: [.github/workflows/cloud-worker-error-reproduction.yml]
+    branches: ["candidate/cloud-dna-repair-*"]
+    paths: [tests/test_repair_batch_regressions.py]
 permissions:
   contents: read
 jobs:
@@ -21,10 +21,10 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt
-      - name: Reproduce genuine PostgreSQL worker CLI error regression
+      - name: Record synthetic worker and PostgreSQL configuration baseline
         run: |
           set -o pipefail
-          python -m unittest -v test_postgres_worker_errors.PostgresWorkerErrorTests.test_cli_redacts_postgres_failure 2>&1 | tee worker-regression.log
+          python -m unittest -v test_repair_batch_regressions test_postgres_worker_errors 2>&1 | tee worker-regression.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
