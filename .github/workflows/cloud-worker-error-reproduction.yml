@@ -1,0 +1,33 @@
+name: MADAR PostgreSQL worker regression reproduction
+on:
+  push:
+    branches: [candidate/cloud-dna-repair-worker-errors-20261227]
+    paths: [.github/workflows/cloud-worker-error-reproduction.yml]
+permissions:
+  contents: read
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      MADAR_ENV: test
+      MADAR_DATABASE_ENGINE: sqlite
+      PYTHONPATH: tests:.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt
+      - name: Reproduce genuine PostgreSQL worker CLI error regression
+        run: |
+          set -o pipefail
+          python -m unittest -v test_postgres_worker_errors.PostgresWorkerErrorTests.test_cli_redacts_postgres_failure 2>&1 | tee worker-regression.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: worker-regression-red
+          path: worker-regression.log
+          retention-days: 2
