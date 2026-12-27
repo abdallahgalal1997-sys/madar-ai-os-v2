@@ -105,15 +105,23 @@ def unique_binding_fields(pairs):
     return values
 
 
-def load_company_dsns(dsn, filename):
-    config = json.loads(Path(filename).read_text(encoding='utf-8'),
-                        object_pairs_hook=unique_binding_fields)
-    if not isinstance(config, dict) or not config:
-        raise ValueError()
+def validate_company_bindings(config, *, allow_empty=False):
+    if not isinstance(config, dict) or (not config and not allow_empty):
+        raise ValueError('Invalid company bindings.')
+    users = set()
     for company, info in config.items():
         if (str(UUID(company)) != company or not isinstance(info,dict) or set(info) != {'user','password'}
                 or any(not isinstance(value,str) or not value for value in info.values())):
-            raise ValueError()
+            raise ValueError('Invalid company binding.')
+        if info['user'] in users:
+            raise ValueError('Use a distinct login for each company.')
+        users.add(info['user'])
+
+
+def load_company_dsns(dsn, filename):
+    config = json.loads(Path(filename).read_text(encoding='utf-8'),
+                        object_pairs_hook=unique_binding_fields)
+    validate_company_bindings(config)
     return {company:make_conninfo(dsn,**info) for company,info in config.items()}
 
 

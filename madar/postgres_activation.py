@@ -85,8 +85,8 @@ def bind_configured_writer(dsn, schema, company, credentials_file, config_file):
             raise ValueError('Invalid private configuration lock.')
         fcntl.flock(lock,fcntl.LOCK_EX)
         config=_read(config_path)
-        if not isinstance(config,dict):
-            raise ValueError('Invalid configured writer map.')
+        from madar.postgres_account_reader import validate_company_bindings
+        validate_company_bindings(config, allow_empty=True)
         if company in config and config[company]!=credentials:
             raise ValueError('Do not replace an existing company writer.')
         if any(c!=company and isinstance(v,dict) and v.get('user')==credentials['user'] for c,v in config.items()):
