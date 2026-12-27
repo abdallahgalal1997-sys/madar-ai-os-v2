@@ -148,9 +148,9 @@ def run_target(t):
     n = int(ran[-1]) if ran else 0
     ok = p.returncode == 0 and n > 0 and not (failures or errors or skips) and bool(re.search(r"^OK\s*$",s,re.M))
     # Infrastructure/import errors and missing tests are not product-repair inputs.
-    invalid = bool(re.search(r"(?m)^(?:ModuleNotFoundError|ImportError|ConnectionError|OperationalError|TimeoutError):",s))
+    invalid = bool(re.search(r"(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:ModuleNotFoundError|ImportError|ConnectionError|OperationalError|TimeoutError):",s))
     status = "passed" if ok else "failed" if n and failures+errors and not skips and not invalid else "blocked"
-    kinds = sorted(set(re.findall(r"(?m)^([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception)):",s)))[:12]
+    kinds = sorted(set(re.findall(r"(?m)^((?:[A-Za-z_][A-Za-z0-9_]*\.)*(?:[A-Za-z_][A-Za-z0-9_]*?(?:Error|Exception)|Error|Exception)):",s)))[:12]
     return {"status":status,"exit":p.returncode,"tests":n,"failures":failures,"errors":errors,"skips":skips,"exception_types":kinds}
 
 def output(name, value):
