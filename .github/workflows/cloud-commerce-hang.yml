@@ -1,8 +1,8 @@
-name: MADAR M280 — scoped commerce hang diagnosis
+name: MADAR M280 — scoped commerce sequence diagnosis
 on:
   push:
     branches: [candidate/cloud-overdue-scope]
-    paths: [docs/cloud-pilot/START-COMMERCE-HANG.txt]
+    paths: [docs/cloud-pilot/START-COMMERCE-SEQUENCE.txt]
 permissions:
   contents: read
 concurrency:
@@ -62,16 +62,64 @@ jobs:
           python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
           python -m playwright install --with-deps chromium
           echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
-      - name: Reproduce exact stalled browser test with thread diagnostics
-        timeout-minutes: 5
+      - name: Reproduce the last eleven tests in original order with thread diagnostics
+        timeout-minutes: 6
         run: |
           mkdir -p acceptance-evidence
           set -o pipefail
-          timeout --signal=TERM --kill-after=10s 240s python -u -c 'import faulthandler,unittest,sys; faulthandler.dump_traceback_later(45,repeat=True); suite=unittest.defaultTestLoader.loadTestsFromName("test_postgres_public_mutations.ScopedMutationTests.test_browser_registration_review_and_order"); result=unittest.TextTestRunner(verbosity=2).run(suite); faulthandler.cancel_dump_traceback_later(); sys.exit(0 if result.wasSuccessful() and result.testsRun==1 and not result.skipped else 1)' 2>&1 | tee acceptance-evidence/commerce-hang.log
+          timeout --signal=TERM --kill-after=10s 330s python -u - <<'PY' 2>&1 | tee acceptance-evidence/commerce-sequence.log
+          import faulthandler
+          import json
+          import os
+          import sys
+          import threading
+          import time
+          import unittest
+          
+          TARGETS = [
+              "test_postgres_public_commerce.ScopedCommerceTests.test_browser_registration_review_and_order",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_identity_writer_has_no_general_write_or_credential_read",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_link_and_rate_limit",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_public_database_role_cannot_read_private_data_or_other_customer_history",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_registration_review_checkout_restart_disable",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_reviewed_partner_rechecked_before_replay_and_payout",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_scoped_snapshot_restore_keeps_routines_private",
+              "test_postgres_public_mutations.ScopedMutationFinanceTests.test_reviewed_commission_cash_payout_and_return_recovery",
+              "test_postgres_public_mutations.ScopedMutationTests.test_admission_without_execution_and_revocation",
+              "test_postgres_public_mutations.ScopedMutationTests.test_atomic_rollback_after_command_and_successful_replay",
+              "test_postgres_public_mutations.ScopedMutationTests.test_browser_registration_review_and_order"
+          ]
+          
+          def emit(event, test_id, **fields):
+              print(json.dumps({"event": event, "test_id": test_id, **fields}, sort_keys=True), flush=True)
+          
+          def snapshot():
+              return {"threads": threading.active_count(), "open_fds": len(os.listdir("/proc/self/fd"))}
+          
+          class DiagnosticResult(unittest.TextTestResult):
+              def startTest(self, test):
+                  self.started = time.monotonic()
+                  emit("test_start", test.id(), **snapshot())
+                  faulthandler.dump_traceback_later(45, repeat=True)
+                  super().startTest(test)
+          
+              def stopTest(self, test):
+                  faulthandler.cancel_dump_traceback_later()
+                  emit("test_end", test.id(), seconds=round(time.monotonic()-self.started,3), **snapshot())
+                  super().stopTest(test)
+          
+          suite = unittest.defaultTestLoader.loadTestsFromNames(TARGETS)
+          if suite.countTestCases() != len(TARGETS) or unittest.defaultTestLoader.errors:
+              raise SystemExit("unexpected test load")
+          result = unittest.TextTestRunner(verbosity=2, resultclass=DiagnosticResult).run(suite)
+          emit("summary", "", tests=result.testsRun, failures=len(result.failures), errors=len(result.errors), skipped=len(result.skipped), unexpected_successes=len(result.unexpectedSuccesses))
+          sys.exit(0 if result.wasSuccessful() and result.testsRun == len(TARGETS) and not result.skipped and not result.expectedFailures else 1)
+          
+          PY
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-commerce-hang-diagnosis
+          name: madar-commerce-sequence-diagnosis
           path: acceptance-evidence/
           if-no-files-found: warn
           retention-days: 2
