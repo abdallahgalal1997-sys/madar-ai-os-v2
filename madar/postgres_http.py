@@ -38,7 +38,7 @@ class StagingRuntime:
     database_error = pg.DatabaseError
 
     def __init__(self, schema, account_read_config=None, auth_config=None, receipt_write_config=None,
-                 sales_write_config=None, *, workspace_read_config=None, platform_read_config=None):
+                 sales_write_config=None, *, workspace_read_config=None, platform_read_config=None, overdue_worker_config=None):
         if not isinstance(schema, str) or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
             raise ValueError('Use a dedicated C14 PostgreSQL staging schema.')
         from tools.run_staging_acceptance import preflight
@@ -65,6 +65,10 @@ class StagingRuntime:
 
         self.sales_writer = (SalesWriter(self.dsn, schema, sales_write_config)
                              if sales_write_config is not None else None)
+        self.dispatch_overdue_worker = None
+        if overdue_worker_config is not None:
+            from madar.postgres_dispatch_overdue import ScopedOverdueWorker
+            self.dispatch_overdue_worker = ScopedOverdueWorker(self.dsn,schema,overdue_worker_config)
 
     def connect(self):
         return pg.connect(self.dsn, self.schema)

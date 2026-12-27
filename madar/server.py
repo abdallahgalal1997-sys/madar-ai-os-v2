@@ -1089,9 +1089,12 @@ class MadarServer(ThreadingHTTPServer):
         if self.postgres_runtime is not None:
             runtime=self.postgres_runtime
             if os.environ.get('MADAR_STAGING_DISPATCH_OVERDUE')=='1':
-                from madar import postgres_dispatch_overdue
-                workers.append(Thread(target=postgres_dispatch_overdue.run,args=(runtime.dsn,runtime.schema,stop),
-                                      name='madar-pg-staging-dispatch-overdue',daemon=True))
+                scoped=getattr(runtime,'dispatch_overdue_worker',None)
+                if scoped is not None:
+                    workers.append(Thread(target=scoped.run,args=(stop,),
+                                          name='madar-pg-staging-dispatch-overdue',daemon=True))
+                else:
+                    logging.warning('Scoped overdue worker configuration required; shared connection not used')
             if self.native_push_transport is not None:
                 from madar import postgres_native_push
                 workers.append(Thread(target=postgres_native_push.run,
@@ -1117,7 +1120,7 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
                 blanca_pilot=None, postgres_staging_schema=None, postgres_staging_account_read_config=None,
                 postgres_staging_auth_config=None, postgres_staging_receipt_write_config=None,
                 postgres_staging_sales_write_config=None, postgres_staging_workspace_read_config=None,
-                postgres_staging_platform_read_config=None):
+                postgres_staging_platform_read_config=None, postgres_staging_overdue_worker_config=None):
     environment = os.environ.get('MADAR_ENV', 'development')
     cloud_connectivity.require_runtime(environment, engine=os.environ.get('MADAR_DATABASE_ENGINE', 'sqlite'),
                                        pilot=postgres_read_config is not None)
@@ -1127,7 +1130,8 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
                                             or postgres_staging_receipt_write_config is not None
                                             or postgres_staging_sales_write_config is not None
                                             or postgres_staging_workspace_read_config is not None
-                                            or postgres_staging_platform_read_config is not None)):
+                                            or postgres_staging_platform_read_config is not None
+                                            or postgres_staging_overdue_worker_config is not None)):
         raise ValueError('Dedicated PostgreSQL credentials require PostgreSQL HTTP staging.')
     if postgres_staging_schema is not None:
         if blanca_pilot is not None and (not isinstance(blanca_pilot,blanca_gateway.BlancaGateway) or not blanca_pilot.current_snapshot):
@@ -1145,7 +1149,8 @@ def make_server(database, port, *, bind='127.0.0.1', public_origin=None, postgre
                                           postgres_staging_auth_config, postgres_staging_receipt_write_config,
                                           postgres_staging_sales_write_config,
                                           workspace_read_config=postgres_staging_workspace_read_config,
-                                          platform_read_config=postgres_staging_platform_read_config)
+                                          platform_read_config=postgres_staging_platform_read_config,
+                                          overdue_worker_config=postgres_staging_overdue_worker_config)
         if blanca_pilot is not None:
             if (not isinstance(blanca_pilot,blanca_gateway.BlancaGateway) or not blanca_pilot.current_snapshot
                     or blanca_pilot.schema!=postgres_runtime.schema or blanca_pilot.dsn!=postgres_runtime.dsn
@@ -1205,6 +1210,8 @@ def main():
                         help='Use dedicated company-bound logins for staff customer, order and statement projections.')
     parser.add_argument('--postgres-staging-platform-read-config', metavar='PRIVATE_JSON',
                         help='Use a dedicated read-only login for the staging platform directory and configuration.')
+    parser.add_argument('--postgres-staging-overdue-worker-config', metavar='PRIVATE_JSON',
+                        help='Use dedicated company-bound logins for the staging overdue dispatch worker.')
     parser.add_argument('--postgres-staging-auth-config', metavar='PRIVATE_JSON',
                         help='Separate PostgreSQL authentication and session permissions in staging.')
     parser.add_argument('--postgres-staging-receipt-write-config', metavar='PRIVATE_JSON',
@@ -1218,7 +1225,8 @@ def main():
                 or args.postgres_staging_receipt_write_config is not None
                 or args.postgres_staging_sales_write_config is not None
                 or args.postgres_staging_workspace_read_config is not None
-                or args.postgres_staging_platform_read_config is not None):
+                or args.postgres_staging_platform_read_config is not None
+                or args.postgres_staging_overdue_worker_config is not None):
             parser.error('--create-master is unavailable in PostgreSQL HTTP staging.')
         try:
             cloud_connectivity.require_runtime(os.environ.get('MADAR_ENV', 'development'),
@@ -1243,7 +1251,8 @@ def main():
                              postgres_staging_receipt_write_config=args.postgres_staging_receipt_write_config,
                              postgres_staging_sales_write_config=args.postgres_staging_sales_write_config,
                              postgres_staging_workspace_read_config=args.postgres_staging_workspace_read_config,
-                             postgres_staging_platform_read_config=args.postgres_staging_platform_read_config)
+                             postgres_staging_platform_read_config=args.postgres_staging_platform_read_config,
+                             postgres_staging_overdue_worker_config=args.postgres_staging_overdue_worker_config)
     except ValueError as error:
         parser.exit(1, str(error) + '\n')
     with server:

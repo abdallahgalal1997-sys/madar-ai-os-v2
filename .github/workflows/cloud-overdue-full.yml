@@ -1,0 +1,126 @@
+name: MADAR M280 — full candidate regression
+on:
+  push:
+    branches: [candidate/cloud-overdue-scope]
+    paths: [.github/workflows/cloud-overdue-full.yml]
+permissions:
+  contents: read
+concurrency:
+  group: madar-cloud-m280-pilot
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      source:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_source
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_restore
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      MADAR_ENV: test
+      MADAR_DATABASE_ENGINE: sqlite
+      MADAR_DISPOSABLE_TEST_CLUSTERS: 'yes'
+      MADAR_TEST_POSTGRES_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55432/madar_ci_source
+      MADAR_TEST_POSTGRES_RESTORE_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55433/madar_ci_restore
+      MADAR_BROWSER_TEST: '1'
+      PYTHONPATH: tests:.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Strict complete Python acceptance with case watchdog
+        timeout-minutes: 50
+        run: |
+          mkdir -p acceptance-evidence
+          set -o pipefail
+          python -u - <<'PY' 2>&1 | tee acceptance-evidence/python.log
+          import faulthandler
+          import os
+          import sys
+          import threading
+          import time
+          from tools import run_staging_acceptance as acceptance
+          
+          CASE_LIMIT = 240
+          def arm():
+              # Exit non-zero on an actual stalled case or lifecycle phase.
+              # The original strict gate remains unchanged; no test is skipped.
+              faulthandler.dump_traceback_later(CASE_LIMIT, exit=True)
+          
+          class WatchdogEvidence(acceptance.EvidenceResult):
+              def startTest(self, test):
+                  self._case_started = time.monotonic()
+                  print("MADAR_CASE_START", test.id(), "threads", threading.active_count(),
+                        "fds", len(os.listdir("/proc/self/fd")), flush=True)
+                  arm()
+                  super().startTest(test)
+          
+              def stopTest(self, test):
+                  super().stopTest(test)
+                  print("MADAR_CASE_END", test.id(), "seconds",
+                        round(time.monotonic() - self._case_started, 3),
+                        "threads", threading.active_count(),
+                        "fds", len(os.listdir("/proc/self/fd")), flush=True)
+                  arm()
+          
+          acceptance.EvidenceResult = WatchdogEvidence
+          sys.argv = ["run_staging_acceptance.py", "--report", "acceptance-evidence/python.json"]
+          arm()
+          try:
+              code = acceptance.main()
+          finally:
+              faulthandler.cancel_dump_traceback_later()
+          sys.exit(code)
+          
+          PY
+      - if: always()
+        run: |
+          mkdir -p acceptance-evidence
+          set -o pipefail
+          node --test tests/test*.cjs 2>&1 | tee acceptance-evidence/javascript.log
+      - if: always()
+        run: |
+          mkdir -p acceptance-evidence
+          set -o pipefail
+          bash android/test-core.sh 2>&1 | tee acceptance-evidence/android-core.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: madar-cloud-overdue-full-evidence
+          path: acceptance-evidence/
+          if-no-files-found: error
+          retention-days: 3

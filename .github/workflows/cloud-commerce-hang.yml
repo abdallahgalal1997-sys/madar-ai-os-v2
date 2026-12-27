@@ -1,0 +1,125 @@
+name: MADAR M280 — scoped commerce sequence diagnosis
+on:
+  push:
+    branches: [candidate/cloud-overdue-scope]
+    paths: [docs/cloud-pilot/START-COMMERCE-SEQUENCE.txt]
+permissions:
+  contents: read
+concurrency:
+  group: madar-cloud-m280-pilot
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      source:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_source
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_restore
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      MADAR_ENV: test
+      MADAR_DATABASE_ENGINE: sqlite
+      MADAR_DISPOSABLE_TEST_CLUSTERS: 'yes'
+      MADAR_TEST_POSTGRES_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55432/madar_ci_source
+      MADAR_TEST_POSTGRES_RESTORE_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55433/madar_ci_restore
+      MADAR_BROWSER_TEST: '1'
+      PYTHONPATH: tests:.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - name: Reproduce the last eleven tests in original order with thread diagnostics
+        timeout-minutes: 6
+        run: |
+          mkdir -p acceptance-evidence
+          set -o pipefail
+          timeout --signal=TERM --kill-after=10s 330s python -u - <<'PY' 2>&1 | tee acceptance-evidence/commerce-sequence.log
+          import faulthandler
+          import json
+          import os
+          import sys
+          import threading
+          import time
+          import unittest
+          
+          TARGETS = [
+              "test_postgres_public_commerce.ScopedCommerceTests.test_browser_registration_review_and_order",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_identity_writer_has_no_general_write_or_credential_read",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_link_and_rate_limit",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_public_database_role_cannot_read_private_data_or_other_customer_history",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_registration_review_checkout_restart_disable",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_reviewed_partner_rechecked_before_replay_and_payout",
+              "test_postgres_public_commerce.ScopedCommerceTests.test_scoped_snapshot_restore_keeps_routines_private",
+              "test_postgres_public_mutations.ScopedMutationFinanceTests.test_reviewed_commission_cash_payout_and_return_recovery",
+              "test_postgres_public_mutations.ScopedMutationTests.test_admission_without_execution_and_revocation",
+              "test_postgres_public_mutations.ScopedMutationTests.test_atomic_rollback_after_command_and_successful_replay",
+              "test_postgres_public_mutations.ScopedMutationTests.test_browser_registration_review_and_order"
+          ]
+          
+          def emit(event, test_id, **fields):
+              print(json.dumps({"event": event, "test_id": test_id, **fields}, sort_keys=True), flush=True)
+          
+          def snapshot():
+              return {"threads": threading.active_count(), "open_fds": len(os.listdir("/proc/self/fd"))}
+          
+          class DiagnosticResult(unittest.TextTestResult):
+              def startTest(self, test):
+                  self.started = time.monotonic()
+                  emit("test_start", test.id(), **snapshot())
+                  faulthandler.dump_traceback_later(45, repeat=True)
+                  super().startTest(test)
+          
+              def stopTest(self, test):
+                  faulthandler.cancel_dump_traceback_later()
+                  emit("test_end", test.id(), seconds=round(time.monotonic()-self.started,3), **snapshot())
+                  super().stopTest(test)
+          
+          suite = unittest.defaultTestLoader.loadTestsFromNames(TARGETS)
+          if suite.countTestCases() != len(TARGETS) or unittest.defaultTestLoader.errors:
+              raise SystemExit("unexpected test load")
+          result = unittest.TextTestRunner(verbosity=2, resultclass=DiagnosticResult).run(suite)
+          emit("summary", "", tests=result.testsRun, failures=len(result.failures), errors=len(result.errors), skipped=len(result.skipped), unexpected_successes=len(result.unexpectedSuccesses))
+          sys.exit(0 if result.wasSuccessful() and result.testsRun == len(TARGETS) and not result.skipped and not result.expectedFailures else 1)
+          
+          PY
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: madar-commerce-sequence-diagnosis
+          path: acceptance-evidence/
+          if-no-files-found: warn
+          retention-days: 2
