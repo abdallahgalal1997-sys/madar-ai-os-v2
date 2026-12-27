@@ -2,44 +2,152 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-preview-5bb217a"]
-    paths: ["preview/**", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["preview/closure_gate.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: madar-preview-5bb217a
   cancel-in-progress: false
+env:
+  MADAR_ENV: test
+  MADAR_DATABASE_ENGINE: sqlite
+  MADAR_DISPOSABLE_TEST_CLUSTERS: 'yes'
+  MADAR_TEST_POSTGRES_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55432/madar_ci_source
+  MADAR_TEST_POSTGRES_RESTORE_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55433/madar_ci_restore
+  PYTHONPATH: tests:.
+  PYTHONDONTWRITEBYTECODE: '1'
 jobs:
-  smoke:
+  auth:
+    name: "Closure 1 - PostgreSQL auth, session, tenant and roles"
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
+    services:
+      source:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_source
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_restore
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
+          --health-interval 5s --health-timeout 5s --health-retries 15
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
-      - name: Verify pinned source and support-only commit
+      - name: Verify exact accepted source and support-only additions
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "5bb217a6bd4cfa810dd8f7389ef848b8f430f1af"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/|\.github\/workflows\/madar-operational-preview\.yml$)/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "002ebdf66facf92fd1987c7207fe5404b50fd262"
+          test "$(git rev-parse HEAD^^)" = "5bb217a6bd4cfa810dd8f7389ef848b8f430f1af"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Request free OpenRouter bounded preview advice
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: python preview/openrouter_check.py
-      - name: Launch actual PostgreSQL preview and validate operational smoke
+      - name: Prepare disposable staging dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client-16
-          export PATH=/usr/lib/postgresql/16/bin:$PATH
-          bash preview/run.sh --smoke
-      - name: Upload synthetic acceptance evidence
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
+      - name: Verify accepted preview receipt from actual GitHub run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52175613058" > /tmp/madar-preview-run.json
+          python - <<'PY'
+          import json
+          r = json.load(open('/tmp/madar-preview-run.json'))
+          assert r['id'] == 52175613058 and r['head_sha'] == '002ebdf66facf92fd1987c7207fe5404b50fd262'
+          assert r['status'] == 'completed' and r['conclusion'] == 'success'
+          PY
+      - name: Execute the authentication and isolation journey
+        run: python preview/closure_gate.py auth --report closure-evidence/auth.json
+      - name: Preserve the authentication receipt even if blocked
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-preview-evidence
-          path: preview-evidence/
-          retention-days: 2
+          name: madar-closure-auth
+          path: closure-evidence/auth.json
+          retention-days: 7
+          if-no-files-found: warn
+  operations:
+    name: "Closure 2 - sales, stock, procurement and custody"
+    needs: auth
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      source:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_source
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_restore
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      MADAR_BROWSER_TEST: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify exact accepted source and support-only additions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "002ebdf66facf92fd1987c7207fe5404b50fd262"
+          test "$(git rev-parse HEAD^^)" = "5bb217a6bd4cfa810dd8f7389ef848b8f430f1af"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare disposable staging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
+      - name: Install Chromium for real role journeys
+        run: |
+          python -m playwright install --with-deps chromium
+          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: madar-closure-auth
+          path: prior
+      - name: Automatically continue only with a valid auth receipt
+        run: python preview/closure_gate.py operations --previous prior/auth.json --report closure-evidence/operations.json
+      - name: Preserve the operations receipt even if blocked
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: madar-closure-operations
+          path: closure-evidence/operations.json
+          retention-days: 7
           if-no-files-found: warn
