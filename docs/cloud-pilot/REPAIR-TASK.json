@@ -1,0 +1,31 @@
+{
+  "decision_id": "MADAR-PG-WORKER-ERROR-01",
+  "base_sha": "ce142b0c30e4273f65bce824061b9e899da5d0a0",
+  "target": "test_postgres_worker_errors.PostgresWorkerErrorTests.test_cli_redacts_postgres_failure",
+  "file": "madar/automation_worker.py",
+  "start": 39,
+  "end": 55,
+  "expected_behavior": "PostgreSQL worker database failure exits 1, emits generic Automation failed diagnostic without raw database details or traceback, no successful result. Preserve SQLite-only operation without importing optional PostgreSQL driver unless needed; preserve existing error handling and staging guards.",
+  "source_sha256": "aae55a0a4611698f2f4e928a8b210b9c45f2431e6e5575596f22d17d0ac58531",
+  "evidence_run_id": 52046309800,
+  "domains": [
+    "backend",
+    "postgres",
+    "security"
+  ],
+  "root_cause": "main() catches SQLite storage.DatabaseError but not psycopg DatabaseError from tick_postgres; the CLI propagates the raw exception.",
+  "source_review": {
+    "base_sha": "ce142b0c30e4273f65bce824061b9e899da5d0a0",
+    "control_commit": "b8c332204ae47bdcebe7237ee06f014d0eb84c46",
+    "report_sha256": "4d975ec5774ac13ff9d5bf5dd6f312a91e98dd742863e3caa134958dc5207943",
+    "areas": [
+      "backend",
+      "database",
+      "web",
+      "android",
+      "tests",
+      "ci",
+      "deployment"
+    ]
+  }
+}
