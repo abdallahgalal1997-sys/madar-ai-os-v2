@@ -62,10 +62,51 @@ jobs:
           python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
           python -m playwright install --with-deps chromium
           echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
-      - run: |
+      - name: Strict complete Python acceptance with case watchdog
+        timeout-minutes: 50
+        run: |
           mkdir -p acceptance-evidence
           set -o pipefail
-          python tools/run_staging_acceptance.py --report acceptance-evidence/python.json 2>&1 | tee acceptance-evidence/python.log
+          python -u - <<'PY' 2>&1 | tee acceptance-evidence/python.log
+          import faulthandler
+          import os
+          import sys
+          import threading
+          import time
+          from tools import run_staging_acceptance as acceptance
+          
+          CASE_LIMIT = 240
+          def arm():
+              # Exit non-zero on an actual stalled case or lifecycle phase.
+              # The original strict gate remains unchanged; no test is skipped.
+              faulthandler.dump_traceback_later(CASE_LIMIT, exit=True)
+          
+          class WatchdogEvidence(acceptance.EvidenceResult):
+              def startTest(self, test):
+                  self._case_started = time.monotonic()
+                  print("MADAR_CASE_START", test.id(), "threads", threading.active_count(),
+                        "fds", len(os.listdir("/proc/self/fd")), flush=True)
+                  arm()
+                  super().startTest(test)
+          
+              def stopTest(self, test):
+                  super().stopTest(test)
+                  print("MADAR_CASE_END", test.id(), "seconds",
+                        round(time.monotonic() - self._case_started, 3),
+                        "threads", threading.active_count(),
+                        "fds", len(os.listdir("/proc/self/fd")), flush=True)
+                  arm()
+          
+          acceptance.EvidenceResult = WatchdogEvidence
+          sys.argv = ["run_staging_acceptance.py", "--report", "acceptance-evidence/python.json"]
+          arm()
+          try:
+              code = acceptance.main()
+          finally:
+              faulthandler.cancel_dump_traceback_later()
+          sys.exit(code)
+          
+          PY
       - if: always()
         run: |
           mkdir -p acceptance-evidence
