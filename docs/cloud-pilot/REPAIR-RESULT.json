@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "status": "validated_candidate",
+  "sequence_id": "MADAR-SEQ-20261227-02",
+  "run_id": 52135313824,
+  "attempt": 1,
+  "trigger_sha": "996871faea8b6b78587b31145aa3d9f31794d4e8",
+  "candidate_sha": "1669840d3894dfc996448fcbcac4c20364cb4eac",
+  "production_approved": false,
+  "marker_sha256": "a2a86461907275d15bd7efde761391b50d4d4e59140941172da5b2dfb24fd756",
+  "sequence_sha256": "7f56435e984c9fdbd28bac93f1de11592584e3a454978b8e1423a11fe2d9b89a",
+  "python_passed": 724,
+  "javascript_gate": "passed",
+  "android_core": "passed",
+  "external_model_calls": 0,
+  "targets": [
+    {
+      "decision_id": "MADAR-PG-OVERDUE-LOG",
+      "file": "madar/postgres_dispatch_overdue.py",
+      "before": "failed",
+      "after": "passed",
+      "applied": true,
+      "tested_sha256": "72023d29ae519391acaf2284de3f6967efb783cb3b39423e2f1098bb0e1b21ef"
+    },
+    {
+      "decision_id": "MADAR-SQLITE-OVERDUE-LOG",
+      "file": "madar/dispatch_overdue.py",
+      "before": "failed",
+      "after": "passed",
+      "applied": true,
+      "tested_sha256": "26b34b3c6bd9f7b5ffdcb7e986c4c8a9446e6ba3cb6e07a4a5e47213acc1c25d"
+    }
+  ]
+}
