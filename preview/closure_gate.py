@@ -36,21 +36,53 @@ GATES = {
         HTTP + "PostgresFinanceTests.test_finance_concurrency_wallet_receipt_rollback_and_isolation",
         HTTP + "PostgresFinanceTests.test_browser_rep_handover_and_office_wallet_cash_count",
     ],
+    "owner": [
+        HTTP + "PostgresFinanceTests.test_accounting_reports_ledger_chart_and_receivables",
+        HTTP + "PostgresFinanceTests.test_browser_chart_trial_ledger_reconciliation",
+        HTTP + "PostgresAccountingSnapshotTests.test_migrated_financial_reports_match_sqlite",
+        HTTP + "PostgresProcurementSnapshotTests.test_migrated_supplier_reports_match_and_continue",
+        HTTP + "PostgresInventoryCountTests.test_stock_reconciliation_matches_legacy_and_detects_drift",
+        HTTP + "PostgresCatalogTests.test_import_preview_policy_replay_and_concurrency",
+        HTTP + "PostgresCatalogTests.test_browser_customer_and_product_management",
+        HTTP + "PostgresOpeningTests.test_opening_and_correction_balance_reports_and_scope",
+        "preview.owner_journey.OwnerJourney.test_collection_to_owner_reporting_in_one_runtime",
+    ],
+    "commerce": [
+        "test_postgres_commerce_identity.CommerceIdentityTests.test_browser_registration_review_and_order",
+        "test_postgres_public_commerce.ScopedCommerceTests.test_public_database_role_cannot_read_private_data_or_other_customer_history",
+        "test_postgres_public_mutations.ScopedMutationTests.test_scoped_last_stock_replay_price_and_role_denial",
+        "test_postgres_public_mutations.ScopedMutationTests.test_admission_without_execution_and_revocation",
+        "test_postgres_public_mutations.ScopedMutationTests.test_atomic_rollback_after_command_and_successful_replay",
+        "test_postgres_public_mutations.ScopedMutationTests.test_owner_role_denials_and_offer_publication",
+        "test_postgres_public_mutations.ScopedMutationFinanceTests.test_reviewed_commission_cash_payout_and_return_recovery",
+    ],
 }
-NEXT = {"auth": "operations", "operations": "review_owner_operations_and_reporting_journey"}
+NEXT = {"auth": "operations", "operations": "review_owner_operations_and_reporting_journey",
+        "owner": "commerce", "commerce": "review_B2B_and_field_runtime_gaps"}
+OPERATIONS_RUN = "52180376214"
+OPERATIONS_SUPPORT = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
+OPERATIONS_RECEIPT = "11e4ffc1eca777f22bc43e82f65c9963c6ffdefabbb64681a0420e0285131d9f"
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def verify_previous(path, report):
     prev = json.loads(path.read_text())
-    assert prev["gate"] == "auth" and prev["status"] == "passed"
-    assert prev["source_sha"] == SOURCE and prev["support_sha"] == report["support_sha"]
-    assert prev["run_id"] == report["run_id"] and prev["attempt"] == report["attempt"]
+    identity = {"operations": "auth", "owner": "operations", "commerce": "owner"}[report["gate"]]
+    assert prev["gate"] == identity and prev["status"] == "passed"
+    assert prev["source_sha"] == SOURCE and prev["preview_sha"] == PREVIEW
+    if identity == "operations":
+        assert prev["support_sha"] == OPERATIONS_SUPPORT and prev["run_id"] == OPERATIONS_RUN
+        assert digest(path) == OPERATIONS_RECEIPT
+    else:
+        assert prev["support_sha"] == report["support_sha"]
+        assert prev["run_id"] == report["run_id"] and prev["attempt"] == report["attempt"]
     assert prev["preview_run_id"] == PREVIEW_RUN
-    assert prev["production_approved"] is False and prev["next_action"] == "operations"
-    assert prev["tests_run"] == len(GATES["auth"])
-    assert prev["cases"] == [{"test": name, "status": "passed"} for name in GATES["auth"]]
+    assert prev["production_approved"] is False and prev["next_action"] == NEXT[identity]
+    assert prev["tests_run"] == len(GATES[identity])
+    assert prev["failed"] == prev["errors"] == prev["skipped"] == 0
+    assert prev["expected_test_ids"] == GATES[identity]
+    assert prev["cases"] == [{"test": name, "status": "passed"} for name in GATES[identity]]
     return digest(path)
 
 def main():
@@ -71,14 +103,14 @@ def main():
     try:
         if not run or not sha or not attempt:
             raise ValueError("GitHub run identity required")
-        if args.gate == "operations":
+        if args.gate != "auth":
             if args.previous is None:
-                raise ValueError("Authentication gate receipt required")
+                raise ValueError("Previous gate receipt required")
             report["previous_receipt_sha256"] = verify_previous(args.previous, report)
         elif args.previous is not None:
             raise ValueError("Unexpected previous receipt")
         preflight()
-        if args.gate == "operations" and os.environ.get("MADAR_BROWSER_TEST") != "1":
+        if args.gate in ("operations", "owner", "commerce") and os.environ.get("MADAR_BROWSER_TEST") != "1":
             raise ValueError("Browser acceptance required")
         suite = unittest.defaultTestLoader.loadTestsFromNames(GATES[args.gate])
         if unittest.defaultTestLoader.errors or suite.countTestCases() != len(GATES[args.gate]):
