@@ -119,7 +119,8 @@ def validate_company_bindings(config, *, allow_empty=False):
 
 
 def load_company_dsns(dsn, filename):
-    config = json.loads(Path(filename).read_text(encoding='utf-8'),
+    from madar.postgres_activation import _private_file
+    config = json.loads(_private_file(Path(filename)).read_text(encoding='utf-8'),
                         object_pairs_hook=unique_binding_fields)
     validate_company_bindings(config)
     return {company:make_conninfo(dsn,**info) for company,info in config.items()}
