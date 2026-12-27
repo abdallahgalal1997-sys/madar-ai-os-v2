@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "name": "MADAR ENGINEERING DNA",
+  "source_registry_blob": "313465a76a40c89d725155c6cdf3f095546b8cdc",
+  "sources": [
+    {
+      "path": "skills/upstream/superpowers/verification-before-completion/SKILL.md",
+      "repo": "obra/superpowers",
+      "origin": "skills/verification-before-completion/SKILL.md",
+      "blob_sha": "7d45333cc4a49c57a80df6c1fe2fa777a207afbc",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/superpowers/systematic-debugging/SKILL.md",
+      "repo": "obra/superpowers",
+      "origin": "skills/systematic-debugging/SKILL.md",
+      "blob_sha": "49ac00f03e8d6cd4e5bcc231baab562530e0841d",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/superpowers/test-driven-development/SKILL.md",
+      "repo": "obra/superpowers",
+      "origin": "skills/test-driven-development/SKILL.md",
+      "blob_sha": "46838cc9e893c06259e3bdad0fc2425b36242f15",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/superpowers/LICENSE",
+      "repo": "obra/superpowers",
+      "origin": "LICENSE",
+      "blob_sha": "abf0390320aa14406af7a520b9b0739fdda9bf08",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/ui-ux-pro-max/SKILL.md",
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "origin": ".claude/skills/ui-ux-pro-max/SKILL.md",
+      "blob_sha": "5345c6f08256e0d7ac5a107d4261cc69219f3d6d",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/ui-ux-pro-max/references/quick-reference.md",
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "origin": ".claude/skills/ui-ux-pro-max/references/quick-reference.md",
+      "blob_sha": "c9e56cc0c60c311360c58f22256ba18c92e280dd",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/ui-ux-pro-max/LICENSE",
+      "repo": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "origin": "LICENSE",
+      "blob_sha": "1e71cbf26660f31903807d099fe902c098fc7e4c",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/supabase/SKILL.md",
+      "repo": "supabase/agent-skills",
+      "origin": "skills/supabase-postgres-best-practices/SKILL.md",
+      "blob_sha": "6400792389dfcc82c81953054e546bd72ebcd259",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/supabase/references/security-rls-basics.md",
+      "repo": "supabase/agent-skills",
+      "origin": "skills/supabase-postgres-best-practices/references/security-rls-basics.md",
+      "blob_sha": "c61e1a8503de113be0981759b82f5e37090f344c",
+      "license": "MIT"
+    },
+    {
+      "path": "skills/upstream/supabase/LICENSE",
+      "repo": "supabase/agent-skills",
+      "origin": "LICENSE",
+      "blob_sha": "d3c9e94fbc6c28f66ecb5a01407d543c99c811b6",
+      "license": "MIT"
+    }
+  ],
+  "precedence": [
+    "Owner decisions within safety and approved scope",
+    "Tenant isolation, financial accuracy and product invariants",
+    "Reviewed engineering and UX guidance"
+  ],
+  "core": [
+    "owner-contract",
+    "debug",
+    "tdd",
+    "verify"
+  ],
+  "domains": {
+    "backend": [],
+    "postgres": [
+      "tenant"
+    ],
+    "security": [
+      "tenant"
+    ],
+    "finance": [
+      "tenant"
+    ],
+    "ux": [
+      "ux"
+    ],
+    "commerce": [
+      "tenant",
+      "ux"
+    ],
+    "android": [
+      "tenant",
+      "ux"
+    ]
+  },
+  "rules": {
+    "owner-contract": "Preserve owner scope, current features, four distinct experiences and shared engine; exclude Campaign Management and Daily Close, preserve settlements. Simplicity, premium minimal, maintainability and commercial value; no unrelated refactoring, production merge/deploy, paid models or customer data.",
+    "verify": "Fresh target and strict full regression on exact SHA and patch hash; no skips, failures, or reduced test count. Separate candidate acceptance from production approval.",
+    "debug": "Identify verified problem, exact failing case, root cause location and evidence; compare existing working patterns and apply one minimal safe fix. If unclear, stop model repair.",
+    "tdd": "Reproduce expected behavior failure before changing source, then verify same case passes; do not weaken tests. Preserve decimal precision, transaction atomicity, idempotency, ledger and inventory conservation.",
+    "ux": "One primary task, measured before/after, preserve four experiences and routes; responsive desktop/mobile, RTL/LTR, light/dark, accessible names/focus, contrast, feedback and input retention; real browser evidence for visual claims.",
+    "tenant": "Server-side tenant/object scope, RBAC, fail closed, revocation, restricted-role PostgreSQL RLS and pooled context isolation; synthetic two-tenant fixtures. Validate transaction and locking behavior; do not introduce Supabase services or blanket RLS changes."
+  },
+  "review": "Reviewer must inspect actual diff, reproduction, test identity, receipt and full regression, domain-specific evidence and owner locks before accepting. A receipt is traceability, not proof of domain correctness. Next task follows director/EXECUTION-PLAN.md."
+}

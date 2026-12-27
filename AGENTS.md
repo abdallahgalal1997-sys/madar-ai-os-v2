@@ -60,3 +60,6 @@ Read `docs/consolidation/V10.2-CHECKPOINT-13.md`. Strict staging evidence gate r
 
 ## Checkpoint 14
 Read `docs/consolidation/V10.2-CHECKPOINT-14.md`. Schema-57 candidate snapshot map covers 94 tables with sessions explicitly excluded; source preflight local tests passed, actual PostgreSQL import test skipped. No production cutover or credential import; rotation policy outstanding. Execute isolated PostgreSQL CI against the actual snapshot and resolve constraints and runtime gaps. M280 remains BLOCKED. Do not equate source mapping coverage with operational parity.
+
+## MADAR Engineering DNA (cloud bounded repair)
+Before any repair read `docs/cloud-pilot/ENGINEERING-DNA.json`; it is a pinned mirror of the Control Repository canonical contract, not an external executable skill. The existing bounded runner requires root-cause evidence, selected domains, matching DNA receipts in the reproduced failure and proposal, same-case passing evidence and strict regression. Use the existing director plan, inspect domain-specific proof and actual diff before acceptance. No production release or scope expansion. A receipt alone does not prove domain correctness.

@@ -1,7 +1,7 @@
 name: MADAR bounded cloud repair
 on:
   push:
-    branches: [candidate/cloud-m280-pilot]
+    branches: [candidate/cloud-m280-pilot, "candidate/cloud-dna-repair-*"]
     paths: [docs/cloud-pilot/REPAIR-TASK.json]
 permissions:
   contents: read
@@ -68,6 +68,8 @@ jobs:
           python -m playwright install --with-deps chromium
           echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
 
+      - name: Verify pinned Engineering DNA contract offline
+        run: python tools/test_engineering_dna.py
       - name: Reproduce approved failing case without API credentials
         id: reproduce
         run: python tools/cloud_bounded_repair.py reproduce
@@ -204,6 +206,7 @@ jobs:
           a=json.loads(pathlib.Path("repair-evidence/after.json").read_text())
           assert a["status"]=="passed" and a["tested_sha256"]==p["after_sha256"]
           assert a["decision_id"]==p["decision_id"]
+          assert a["dna"]==p["dna"]
           PY
           file=$(python -c 'import json; print(json.load(open("repair-evidence/proposal.json"))["file"])')
           branch="agent/cloud-repair-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"

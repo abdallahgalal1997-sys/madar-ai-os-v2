@@ -19,6 +19,8 @@ FILE = re.compile(r"madar/(?:[A-Za-z0-9_]+/)*[A-Za-z0-9_]+\.py\Z")
 SENSITIVE = re.compile(r"(?i)(-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:sk-(?:or-v1-|proj-)?|gh[pousr]_)[A-Za-z0-9_-]{20,}|(?:secret|password|api[_-]?key|token)\s*[:=]\s*['\x22][^'\x22\r\n]{16,}['\x22]|postgres(?:ql)?://[^/\s]+:[^@\s]+@|AKIA[A-Z0-9]{16})")
 FORBIDDEN_NAME = re.compile(r"(?i)(credential|secret|migration|config|settings|private_key|production|fixture|backup|snapshot)")
 FORBIDDEN_ADD = re.compile(r"(?i)(\b(?:eval|exec|compile|__import__|breakpoint)\s*\(|\b(?:os\.system|subprocess\.|socket\.|urllib\.|requests\.|os\.environ|os\.getenv|open\s*\(|import\s+(?:os|subprocess|socket|urllib|requests))|https?://|-----BEGIN)")
+DNA_PATH = ROOT / "docs/cloud-pilot/ENGINEERING-DNA.json"
+DNA_SHA256 = "6afd919acf24455e75a32a955d7db07f3ecffc8e983a2e344d5e5f9f084aec55"
 GUIDANCE = """Reviewed MADAR guidance derived from Superpowers (systematic debugging, TDD,
 verification-before-completion), Supabase Postgres best practices and UI/UX Pro Max.
 Reproduce first. Fix cause, not symptoms; smallest change only. Preserve tenant scope,
@@ -42,9 +44,40 @@ def write(name, value):
     OUT.mkdir(exist_ok=True)
     (OUT / name).write_text(json.dumps(value, indent=2, ensure_ascii=True) + "\n")
 
+def dna_context(t):
+    raw = DNA_PATH.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != DNA_SHA256:
+        fail("Engineering DNA pin mismatch")
+    dna = json.loads(raw)
+    domains = t.get("domains")
+    cause = t.get("root_cause")
+    if (not isinstance(domains, list) or not domains or
+            any(not isinstance(d, str) or d not in dna["domains"] for d in domains) or
+            len(domains) != len(set(domains))):
+        fail("approved DNA domains required")
+    if not isinstance(cause, str) or not 1 <= len(cause.strip()) <= 600 or SENSITIVE.search(cause):
+        fail("bounded root cause evidence required")
+    ids = list(dict.fromkeys(dna["core"] + ["tenant"] + [
+        skill for domain in domains for skill in dna["domains"][domain]]))
+    receipt = {"dna_sha256": DNA_SHA256, "skills": ids, "domains": domains,
+               "root_cause_sha256": sha(cause), "evidence_run_id": t["evidence_run_id"],
+               "base_sha": t["base_sha"], "source_sha256": t["source_sha256"]}
+    guidance = "\n".join(dna["rules"][skill] for skill in ids)
+    return receipt, guidance
+
+def verify_before(t, before):
+    receipt, _ = dna_context(t)
+    if (before.get("status") != "failed" or before.get("target") != t["target"] or
+            before.get("decision_id") != t["decision_id"] or before.get("dna") != receipt or
+            not isinstance(before.get("tests"), int) or before["tests"] < 1 or
+            not (before.get("failures", 0) + before.get("errors", 0)) or
+            before.get("skips") != 0 or before.get("exit") == 0):
+        fail("no matching reproduced failure under pinned Engineering DNA")
+    return receipt
+
 def load_task():
     t = json.loads(TASK.read_text())
-    if set(t) != {"decision_id", "base_sha", "target", "file", "start", "end", "expected_behavior", "source_sha256", "evidence_run_id"}:
+    if set(t) != {"decision_id", "base_sha", "target", "file", "start", "end", "expected_behavior", "source_sha256", "evidence_run_id", "domains", "root_cause"}:
         fail("invalid decision fields")
     if not re.fullmatch(r"MADAR-[A-Za-z0-9-]{1,60}", t["decision_id"]):
         fail("invalid decision id")
@@ -75,6 +108,7 @@ def load_task():
     excerpt = "".join(lines[t["start"]-1:t["end"]])
     if not excerpt.strip() or len(excerpt) > 12_000 or SENSITIVE.search(excerpt):
         fail("excerpt refused by safety or size gate")
+    dna_context(t)
     return t, path, text, excerpt
 
 def run_target(t):
@@ -107,7 +141,7 @@ def output(name, value):
 def reproduce():
     t,_,_,_ = load_task()
     result = run_target(t)
-    write("before.json",{"decision_id":t["decision_id"],"target":t["target"],**result})
+    write("before.json",{"decision_id":t["decision_id"],"target":t["target"],"dna":dna_context(t)[0],**result})
     print("Reproduction:", result["status"], "tests:", result["tests"])
     output("repair_needed","true" if result["status"]=="failed" else "false")
     if result["status"] == "blocked":
@@ -130,14 +164,14 @@ def proposal_valid(t, text, excerpt, p):
 def propose():
     t,_,text,excerpt=load_task()
     before=json.loads((OUT/"before.json").read_text())
-    if before.get("status")!="failed" or before.get("target")!=t["target"] or before.get("decision_id")!=t["decision_id"]:
-        fail("no matching reproduced failure")
+    receipt = verify_before(t, before)
+    _, dna_guidance = dna_context(t)
     key=os.environ.get("OPENROUTER_API_KEY")
     if not key:
         fail("missing OpenRouter secret")
     # Only exact, reviewed excerpt; no raw logs, fixtures, repo-wide files, env, or test data.
-    prompt=json.dumps({"target":t["target"],"failure":{k:before[k] for k in ("tests","failures","errors","exception_types")},"expected_behavior":t["expected_behavior"],"file":t["file"],"source_excerpt":excerpt},ensure_ascii=True)
-    req=urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",data=json.dumps({"model":"openrouter/free","messages":[{"role":"system","content":GUIDANCE},{"role":"user","content":prompt}],"max_tokens":2200,"temperature":0,"provider":{"data_collection":"deny"}}).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+    prompt=json.dumps({"target":t["target"],"failure":{k:before[k] for k in ("tests","failures","errors","exception_types")},"expected_behavior":t["expected_behavior"],"root_cause":t["root_cause"],"file":t["file"],"source_excerpt":excerpt},ensure_ascii=True)
+    req=urllib.request.Request("https://openrouter.ai/api/v1/chat/completions",data=json.dumps({"model":"openrouter/free","messages":[{"role":"system","content":GUIDANCE+"\nMandatory MADAR Engineering DNA:\n"+dna_guidance},{"role":"user","content":prompt}],"max_tokens":2200,"temperature":0,"provider":{"data_collection":"deny"}}).encode(),headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
     try:
         with urllib.request.urlopen(req,timeout=90) as response:
             res=json.load(response)
@@ -157,12 +191,15 @@ def propose():
         updated=proposal_valid(t,text,excerpt,proposed)
     except (KeyError,IndexError,TypeError,ValueError,SyntaxError):
         fail("model patch rejected; no source modified")
-    write("proposal.json",{"decision_id":t["decision_id"],"file":t["file"],"before_sha256":sha(text),"after_sha256":sha(updated),"replacement":proposed})
+    write("proposal.json",{"decision_id":t["decision_id"],"file":t["file"],"before_sha256":sha(text),"after_sha256":sha(updated),"replacement":proposed,"dna":receipt})
     print("Bounded proposal prepared; actual model:",model,"cost: 0")
 
 def apply():
     t,path,text,excerpt=load_task()
     p=json.loads((OUT/"proposal.json").read_text())
+    receipt = verify_before(t, json.loads((OUT/"before.json").read_text()))
+    if p.get("dna") != receipt:
+        fail("proposal DNA receipt mismatch")
     if p.get("file")!=t["file"] or p.get("decision_id")!=t["decision_id"] or p.get("before_sha256")!=sha(text):
         fail("proposal identity mismatch")
     updated=proposal_valid(t,text,excerpt,p["replacement"])
@@ -176,6 +213,9 @@ def apply():
 def verify_integrity():
     t=json.loads(TASK.read_text())
     p=json.loads((OUT/"proposal.json").read_text())
+    receipt = verify_before(t, json.loads((OUT/"before.json").read_text()))
+    if p.get("dna") != receipt:
+        fail("proposal DNA receipt mismatch")
     if git("diff","--name-only")!=t["file"] or sha((ROOT/t["file"]).read_bytes().decode())!=p["after_sha256"]:
         fail("tested worktree changed outside approved patch")
 
@@ -187,7 +227,7 @@ def verify_target():
     if sha((ROOT/t["file"]).read_bytes().decode())!=p["after_sha256"]:
         fail("tested source does not match patch")
     after=run_target(t)
-    write("after.json",{"decision_id":t["decision_id"],"target":t["target"],"tested_sha256":p["after_sha256"],**after})
+    write("after.json",{"decision_id":t["decision_id"],"target":t["target"],"tested_sha256":p["after_sha256"],"dna":p["dna"],**after})
     if after["status"]!="passed" or after["tests"]<before["tests"]:
         fail("target failed or test count reduced; no candidate publication")
     print("Target passed with non-reduced test count:",after["tests"])
