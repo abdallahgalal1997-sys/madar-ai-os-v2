@@ -52,5 +52,78 @@ class EngineeringDNA(unittest.TestCase):
             with self.subTest(fields=fields):
                 self.assertNotEqual(first, runner.dna_context(dict(self.task, **fields))[0])
 
+class RecoveryContract(unittest.TestCase):
+    def setUp(self):
+        EngineeringDNA.setUp(self)
+        self.text="def f():\n    return 1\n"
+        self.proposal={"old":"    return 1","new":"    return 2"}
+        self.task.update(file="madar/example.py", expected_behavior="Return 2")
+        self.before=dict(status="failed", target=self.task["target"], decision_id=self.task["decision_id"], tests=1, failures=1, errors=0, skips=0, exit=1, exception_types=["AssertionError"], dna=runner.dna_context(self.task)[0])
+    def model_response(self, content):
+        return {"choices":[{"message":{"content":content}}]}, "synthetic:free"
+    def run_propose(self, side_effect, director=False):
+        from contextlib import ExitStack
+        task=dict(self.task)
+        if director:
+            task["director_proposal"]=self.proposal
+        before=dict(self.before, dna=runner.dna_context(task)[0])
+        with tempfile.TemporaryDirectory() as td, ExitStack() as stack:
+            out=pathlib.Path(td)
+            (out/"before.json").write_text(json.dumps(before))
+            stack.enter_context(patch.object(runner,"OUT",out))
+            stack.enter_context(patch.object(runner,"load_task",return_value=(task,None,self.text,self.text)))
+            stack.enter_context(patch.dict(runner.os.environ,{"OPENROUTER_API_KEY":"synthetic"}))
+            call=stack.enter_context(patch.object(runner,"request_model",side_effect=side_effect))
+            failure=None
+            try:
+                runner.propose()
+            except ValueError as exc:
+                failure=str(exc)
+            results={p.name:json.loads(p.read_text()) for p in out.glob("*.json")}
+            return failure,call.call_args_list,results
+    def test_retry_corrects_invalid_json(self):
+        error,calls,files=self.run_propose([self.model_response("not JSON"),self.model_response(json.dumps(self.proposal))])
+        self.assertIsNone(error)
+        self.assertEqual(len(calls),2)
+        self.assertEqual(calls[1].args[-1],"invalid_json_response")
+        self.assertEqual(files["attempts.json"][0]["reason"],"invalid_json_response")
+        self.assertEqual(files["model.json"]["calls"],2)
+        self.assertIn("proposal.json",files)
+    def test_retry_exhaustion_no_candidate(self):
+        error,calls,files=self.run_propose([self.model_response("{}")]*2)
+        self.assertIn("after two attempts",error)
+        self.assertEqual(len(calls),2)
+        self.assertNotIn("proposal.json",files)
+    def test_billing_or_infrastructure_stops_without_retry(self):
+        for reason in ("zero cost not confirmed","OpenRouter HTTP 429","OpenRouter connection/response failure"):
+            with self.subTest(reason=reason):
+                error,calls,files=self.run_propose([ValueError(reason)])
+                self.assertEqual(error,reason)
+                self.assertEqual(len(calls),1)
+                self.assertEqual(files["attempts.json"][0]["status"],"blocked")
+                self.assertNotIn("proposal.json",files)
+    def test_unsafe_patch_not_retried(self):
+        unsafe=dict(self.proposal,new="    return open('private')")
+        error,calls,files=self.run_propose([self.model_response(json.dumps(unsafe))])
+        self.assertIn("unsafe",error)
+        self.assertEqual(len(calls),1)
+        self.assertNotIn("proposal.json",files)
+    def test_director_uses_same_gate_without_model_call(self):
+        error,calls,files=self.run_propose([],director=True)
+        self.assertIsNone(error)
+        self.assertEqual(len(calls),0)
+        self.assertEqual(files["model.json"]["calls"],0)
+        self.assertIn("director_proposal_sha256",files["proposal.json"]["dna"])
+        self.proposal["old"]="not present"
+        error,calls,files=self.run_propose([],director=True)
+        self.assertIn("replacement_not_unique",error)
+        self.assertEqual(len(calls),0)
+        self.assertNotIn("proposal.json",files)
+    def test_json_fence_and_duplicate_key_handling(self):
+        fence=chr(96)*3
+        self.assertEqual(runner.parse_response(self.model_response(fence+"json\n"+json.dumps(self.proposal)+"\n"+fence)[0]),self.proposal)
+        with self.assertRaisesRegex(ValueError,"duplicate_json_key"):
+            runner.parse_response(self.model_response('{"old":"a","old":"b","new":"c"}')[0])
+
 if __name__ == "__main__":
     unittest.main()
