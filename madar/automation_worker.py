@@ -47,7 +47,15 @@ def main():
     args=parser.parse_args()
     if bool(args.database)!=bool(args.sqlite_primary):parser.error('--database is required only for --sqlite-primary')
     try:
-        print(json.dumps(tick(args.database,args.company,args.master_email) if args.sqlite_primary else tick_postgres(args.postgres_staging_schema,args.company,args.master_email)))
+        if args.sqlite_primary:
+            result = tick(args.database,args.company,args.master_email)
+        else:
+            from madar.postgres_storage import DatabaseError as PostgresDatabaseError
+            try:
+                result = tick_postgres(args.postgres_staging_schema,args.company,args.master_email)
+            except PostgresDatabaseError:
+                parser.exit(1, 'Automation failed: database operation failed\n')
+        print(json.dumps(result))
     except (ValueError,core.Problem,storage.DatabaseError) as error:
         parser.exit(1, f'Automation failed: {getattr(error,"code",str(error))}\n')
 
