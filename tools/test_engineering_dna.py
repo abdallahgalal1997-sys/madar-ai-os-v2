@@ -8,7 +8,7 @@ import cloud_bounded_repair as runner
 
 class EngineeringDNA(unittest.TestCase):
     def setUp(self):
-        self.task = dict(domains=["postgres", "finance"], root_cause="Confirmed scope mismatch at service boundary", evidence_run_id=1, base_sha="a"*40, source_sha256="b"*64, target="test_scope.Case.test_scope", decision_id="MADAR-DNA-TEST")
+        self.task = dict(domains=["postgres", "finance"], root_cause="Confirmed scope mismatch at service boundary", evidence_run_id=1, base_sha="a"*40, source_sha256="b"*64, target="test_scope.Case.test_scope", decision_id="MADAR-DNA-TEST", source_review=dict(base_sha="a"*40, control_commit="f"*40, report_sha256="e"*64, areas=sorted(runner.SOURCE_REVIEW_AREAS)))
 
     def test_profile(self):
         receipt, guidance = runner.dna_context(self.task)
@@ -39,9 +39,16 @@ class EngineeringDNA(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 runner.verify_before(self.task, dict(before, **fields))
 
+    def test_source_review_is_required_and_current(self):
+        for fields in ({"base_sha":"c"*40}, {"areas":["backend"]}, {"report_sha256":"bad"}, {"control_commit":"bad"}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                runner.dna_context(dict(self.task, source_review=dict(self.task["source_review"], **fields)))
+        with self.assertRaises(ValueError):
+            runner.dna_context(dict(self.task, source_review=None))
+
     def test_receipt_binds_root_cause_and_source(self):
         first, _ = runner.dna_context(self.task)
-        for fields in ({"root_cause":"Another cause"},{"source_sha256":"c"*64},{"base_sha":"d"*40},{"evidence_run_id":2}):
+        for fields in ({"root_cause":"Another cause"},{"source_sha256":"c"*64},{"base_sha":"d"*40,"source_review":dict(self.task["source_review"],base_sha="d"*40)},{"evidence_run_id":2}):
             with self.subTest(fields=fields):
                 self.assertNotEqual(first, runner.dna_context(dict(self.task, **fields))[0])
 

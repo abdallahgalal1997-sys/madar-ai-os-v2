@@ -44,6 +44,23 @@ def write(name, value):
     OUT.mkdir(exist_ok=True)
     (OUT / name).write_text(json.dumps(value, indent=2, ensure_ascii=True) + "\n")
 
+SOURCE_REVIEW_AREAS = {"backend", "database", "web", "android", "tests", "ci", "deployment"}
+
+def source_review_context(t):
+    review = t.get("source_review")
+    if not isinstance(review, dict) or set(review) != {"base_sha", "control_commit", "report_sha256", "areas"}:
+        fail("source-first review receipt required")
+    if review["base_sha"] != t["base_sha"]:
+        fail("source review must cover exact repair base")
+    if not isinstance(review["control_commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", review["control_commit"]):
+        fail("source review control decision commit required")
+    if not isinstance(review["report_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", review["report_sha256"]):
+        fail("source review report digest required")
+    areas = review["areas"]
+    if not isinstance(areas, list) or any(not isinstance(x, str) for x in areas) or len(areas) != len(SOURCE_REVIEW_AREAS) or set(areas) != SOURCE_REVIEW_AREAS:
+        fail("source review coverage incomplete")
+    return review
+
 def dna_context(t):
     raw = DNA_PATH.read_bytes()
     if hashlib.sha256(raw).hexdigest() != DNA_SHA256:
@@ -61,7 +78,8 @@ def dna_context(t):
         skill for domain in domains for skill in dna["domains"][domain]]))
     receipt = {"dna_sha256": DNA_SHA256, "skills": ids, "domains": domains,
                "root_cause_sha256": sha(cause), "evidence_run_id": t["evidence_run_id"],
-               "base_sha": t["base_sha"], "source_sha256": t["source_sha256"]}
+               "base_sha": t["base_sha"], "source_sha256": t["source_sha256"],
+               "source_review": source_review_context(t)}
     guidance = "\n".join(dna["rules"][skill] for skill in ids)
     return receipt, guidance
 
@@ -77,7 +95,7 @@ def verify_before(t, before):
 
 def load_task():
     t = json.loads(TASK.read_text())
-    if set(t) != {"decision_id", "base_sha", "target", "file", "start", "end", "expected_behavior", "source_sha256", "evidence_run_id", "domains", "root_cause"}:
+    if set(t) != {"decision_id", "base_sha", "target", "file", "start", "end", "expected_behavior", "source_sha256", "evidence_run_id", "domains", "root_cause", "source_review"}:
         fail("invalid decision fields")
     if not re.fullmatch(r"MADAR-[A-Za-z0-9-]{1,60}", t["decision_id"]):
         fail("invalid decision id")
