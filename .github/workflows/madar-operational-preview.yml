@@ -18,148 +18,8 @@ env:
   PYTHONPATH: tests:.
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
-  field:
-    name: "Closure 5 - field, offline, GPS and synthetic push"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    services:
-      source:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: madar-ci-only
-          POSTGRES_DB: madar_ci_source
-        ports: ["55432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres -d madar_ci_source"
-          --health-interval 5s --health-timeout 5s --health-retries 15
-      restore:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: madar-ci-only
-          POSTGRES_DB: madar_ci_restore
-        ports: ["55433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
-          --health-interval 5s --health-timeout 5s --health-retries 15
-    env:
-      MADAR_BROWSER_TEST: '1'
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 3
-          persist-credentials: false
-      - name: Verify exact accepted source and support-only additions
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "8b6ab38f611bd99b1e00c284f7a667225336716a"
-          test "$(git rev-parse HEAD^^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Prepare disposable staging dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-16
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
-      - name: Install Chromium for real role journeys
-        run: |
-          python -m playwright install --with-deps chromium
-          echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
-      - name: Verify prior commerce workflow
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52181591572" > /tmp/madar-commerce-run.json
-          python - <<'PY'
-          import json
-          r=json.load(open('/tmp/madar-commerce-run.json'))
-          assert r['head_sha']=='8b6ab38f611bd99b1e00c284f7a667225336716a'
-          assert r['status']=='completed' and r['conclusion']=='success'
-          PY
-      - uses: actions/download-artifact@v4
-        with:
-          name: madar-closure-commerce
-          run-id: 52181591572
-          github-token: ${{ github.token }}
-          path: previous
-      - name: Verify real PostgreSQL field and offline journeys
-        run: python preview/closure_gate.py field --previous previous/commerce.json --report closure-evidence/field.json
-      - name: Preserve field evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: madar-closure-field
-          path: closure-evidence/
-          retention-days: 7
-          if-no-files-found: warn
-  recovery:
-    name: "Closure 6 - PostgreSQL migration, restore and rollback rehearsal"
-    needs: field
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    services:
-      source:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: madar-ci-only
-          POSTGRES_DB: madar_ci_source
-        ports: ["55432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres -d madar_ci_source"
-          --health-interval 5s --health-timeout 5s --health-retries 15
-      restore:
-        image: postgres:16
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: madar-ci-only
-          POSTGRES_DB: madar_ci_restore
-        ports: ["55433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
-          --health-interval 5s --health-timeout 5s --health-retries 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 3
-          persist-credentials: false
-      - name: Verify exact accepted source and support-only additions
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "8b6ab38f611bd99b1e00c284f7a667225336716a"
-          test "$(git rev-parse HEAD^^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Prepare disposable staging dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-16
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
-      - uses: actions/download-artifact@v4
-        with:
-          name: madar-closure-field
-          path: previous
-      - name: Restore and verify the source on an independent disposable cluster
-        run: python preview/closure_gate.py recovery --previous previous/field.json --report closure-evidence/recovery.json
-      - name: Preserve migration evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: madar-closure-recovery
-          path: closure-evidence/
-          retention-days: 7
-          if-no-files-found: warn
   android:
     name: "Android - build a real debug APK, FCM disabled"
-    needs: field
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -170,25 +30,44 @@ jobs:
       - name: Verify exact accepted source and support-only additions
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "8b6ab38f611bd99b1e00c284f7a667225336716a"
-          test "$(git rev-parse HEAD^^)" = "84eb90b042ba8db283a6f5b2de710cb1dbc07f87"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(preview\/closure_gate\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "645fa037ff1617ac2306b32d3f4d71cfc0bb37ca"
+          test "$(git rev-parse HEAD^^)" = "8b6ab38f611bd99b1e00c284f7a667225336716a"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
           name: madar-closure-field
-          path: previous
-      - name: Check exact field receipt before building Android
+          run-id: 52182668200
+          github-token: ${{ github.token }}
+          path: previous/field
+      - uses: actions/download-artifact@v4
+        with:
+          name: madar-closure-recovery
+          run-id: 52182668200
+          github-token: ${{ github.token }}
+          path: previous/recovery
+      - name: Verify previously passed field and recovery receipts (no repeated tests)
         run: |
           python - <<'PY'
-          import os
+          import hashlib,json
           from pathlib import Path
-          from preview.closure_gate import verify_previous
-          print('VERIFIED_FIELD_RECEIPT', verify_previous(Path('previous/field.json'), {
-              'gate':'recovery','support_sha':os.environ['GITHUB_SHA'],
-              'run_id':os.environ['GITHUB_RUN_ID'],'attempt':os.environ['GITHUB_RUN_ATTEMPT']}))
+          from preview.closure_gate import GATES
+          source='5bb217a6bd4cfa810dd8f7389ef848b8f430f1af'
+          support='645fa037ff1617ac2306b32d3f4d71cfc0bb37ca'
+          proofs={}
+          for stage,digest in [('field','0f3f53c1a33b1c73200ad0d1674167ae21e3dd5801ebc67adf5b6d8f8a7bbe66'),
+                               ('recovery','68fa9ffece971c633a8ef8409679f9ad03ce66f43e5ffd2d707cfc1bb03bff12')]:
+              path=Path('previous')/stage/(stage+'.json')
+              raw=path.read_bytes(); assert hashlib.sha256(raw).hexdigest()==digest
+              p=json.loads(raw); assert p['gate']==stage and p['source_sha']==source and p['support_sha']==support
+              assert p['run_id']=='52182668200' and p['status']=='passed' and not p['production_approved']
+              assert p['failed']==p['errors']==p['skipped']==0 and p['tests_run']==len(GATES[stage])
+              assert p['cases']==[{'test':name,'status':'passed'} for name in GATES[stage]]
+              proofs[stage]=p
+          assert proofs['recovery']['previous_receipt_sha256']=='0f3f53c1a33b1c73200ad0d1674167ae21e3dd5801ebc67adf5b6d8f8a7bbe66'
+          print('Existing field and recovery receipts verified')
           PY
       - uses: actions/setup-java@v4
         with:
@@ -197,9 +76,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: android-actions/setup-android@v3
-      - name: Install the existing project SDK targets
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Verify GitHub runner SDK and install only missing exact targets
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          if [[ ! -f "$sdk/platforms/android-35/android.jar" || ! -x "$sdk/build-tools/35.0.0/apksigner" ]]; then
+            manager=$(command -v sdkmanager || true)
+            if [[ -z "$manager" ]]; then manager="$sdk/cmdline-tools/latest/bin/sdkmanager"; fi
+            test -x "$manager"
+            "$manager" --sdk_root="$sdk" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          test -f "$sdk/platforms/android-35/android.jar"
+          test -x "$sdk/build-tools/35.0.0/apksigner"
+          java -version
+          gradle --version
       - name: Execute existing Java core suites
         run: bash android/test-core.sh
       - name: Build existing Android app without FCM or production settings
@@ -208,6 +101,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p android-evidence
+          apk=$(find android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
           python - <<'PY'
           import hashlib,json,os
           from pathlib import Path
@@ -218,7 +114,8 @@ jobs:
                 'run_id':os.environ['GITHUB_RUN_ID'],'attempt':os.environ['GITHUB_RUN_ATTEMPT'],
                 'status':'debug_apk_built','sha256':hashlib.sha256(path.read_bytes()).hexdigest(),
                 'bytes':path.stat().st_size,'name':path.name,'core_tests_passed':True,
-                'field_receipt_sha256':hashlib.sha256(Path('previous/field.json').read_bytes()).hexdigest(),
+                'field_receipt_sha256':hashlib.sha256(Path('previous/field/field.json').read_bytes()).hexdigest(),
+                'apk_signature_verified':True,'recovery_receipt_sha256':hashlib.sha256(Path('previous/recovery/recovery.json').read_bytes()).hexdigest(),
                 'fcm_enabled':False,'device_install_verified':False,'production_approved':False}
           (Path('android-evidence')/'android.json').write_text(json.dumps(data,indent=2)+'\n')
           print('MADAR_ANDROID_BUILD',json.dumps(data))
