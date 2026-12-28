@@ -6096,6 +6096,7 @@ function postgresOpeningBalancePanel(path,customer,data,refresh){
 
 // A single navigation shell for the real isolated PostgreSQL workspace.
 const operatingTaskPages=new Map();
+const operatingSidebarModes=new Map();
 // All existing operational nodes remain mounted, including unsaved form values.
 function operatingWorkspace(path, data, parts, quick) {
   const role=data.role, groups=new Map(), buttons=new Map(), panels=new Map(), tasks=new Map();
@@ -6111,6 +6112,9 @@ function operatingWorkspace(path, data, parts, quick) {
   const toolbar=el('div',{className:'operating-actions'});
   const content=el('div',{className:'operating-pages'});
   const sidebar=el('nav',{className:'operating-sidebar'});sidebar.setAttribute('aria-label','أقسام العمل');
+  const sidebarList=el('div',{className:'operating-sidebar-list'});
+  const sidebarTasks=new Map();
+  const sidebarRole=data.restricted?'قراءة مقيدة':roles[role]||role;
   const menu=el('dialog',{className:'operating-menu'});menu.setAttribute('aria-label','كل أقسام العمل');
   const menuList=el('nav');menuList.setAttribute('aria-label','كل الأقسام');
   const menuSearch=el('input',{type:'search',placeholder:'ابحث عن قسم أو وظيفة',className:'operating-menu-search'});
@@ -6122,6 +6126,7 @@ function operatingWorkspace(path, data, parts, quick) {
   function searchDirectory(){
     const q=norm(menuSearch.value);let count=0;
     for(const b of menuList.querySelectorAll('button[data-section]')){b.hidden=!norm(b.textContent).includes(q);if(!b.hidden)count++;}
+    for(const group of menuList.querySelectorAll('.operating-directory-group'))group.hidden=![...group.querySelectorAll('button[data-section]')].some(b=>!b.hidden);
     const matches=[];
     if(q)for(const [id,t] of tasks)for(const [index,name] of t.labels.entries()){
       if(!norm(name+' '+titles[id]).includes(q))continue;
@@ -6134,7 +6139,7 @@ function operatingWorkspace(path, data, parts, quick) {
   }
   menuSearch.addEventListener('input',searchDirectory);
   menuSearch.addEventListener('keydown',e=>{if(e.key==='Enter'){const match=menuList.querySelector('button[data-section]:not([hidden])')||menuTaskList.querySelector('button');if(match){e.preventDefault();match.click();}}});
-  function openDirectory(){menuSearch.value='';searchDirectory();if(!menu.open)menu.showModal();menuSearch.focus();}
+  function openDirectory(focusSearch=true){menuSearch.value='';searchDirectory();if(!menu.open)menu.showModal();if(focusSearch)menuSearch.focus();else menuClose.focus();}
   const taskDialog=el('dialog',{className:'operating-task-menu'});taskDialog.setAttribute('aria-label','وظائف القسم');
   const taskList=el('nav',{className:'operating-task-list'});taskList.setAttribute('aria-label','اختيار الوظيفة');
   const taskSearch=el('input',{type:'search',className:'operating-menu-search',placeholder:'ابحث عن وظيفة'});taskSearch.setAttribute('aria-label','ابحث عن وظيفة');
@@ -6143,30 +6148,60 @@ function operatingWorkspace(path, data, parts, quick) {
   taskDialog.append(el('div',{className:'operating-menu-head'},el('h2',{},'وظائف القسم'),el('button',{type:'button',className:'secondary',onclick:()=>taskDialog.close()},'إغلاق')),taskSearch,taskList,taskEmpty);
   const bottom=el('nav',{className:'operating-bottom'});bottom.setAttribute('aria-label','التنقل السريع');
   const layout=el('div',{className:'operating-shell'});layout.dataset.role=role;
+  layout.dataset.sidebar=operatingSidebarModes.get(path)||'expanded';
   let current='';
+  const collapse=el('button',{type:'button',className:'operating-sidebar-collapse',onclick:()=>setSidebarMode(layout.dataset.sidebar==='compact'?'expanded':'compact')},uiIcon('menu'));
+  const sideSearch=el('button',{type:'button',className:'operating-sidebar-search',onclick:()=>openDirectory()},uiIcon('search'),el('span',{},'بحث عن وظيفة'),el('kbd',{className:'operating-search-key'},'Ctrl K'));
+  sideSearch.setAttribute('aria-haspopup','dialog');sideSearch.setAttribute('aria-label','بحث في الأقسام والوظائف');
+  function setSidebarMode(mode){
+    layout.dataset.sidebar=mode;operatingSidebarModes.set(path,mode);
+    collapse.setAttribute('aria-expanded',String(mode!=='compact'));
+    collapse.setAttribute('aria-label',mode==='compact'?'توسيع الشريط الجانبي':'طي الشريط الجانبي');
+    collapse.title=collapse.getAttribute('aria-label');
+    if(mode==='compact')for(const id of sidebarTasks.keys())setSidebarTaskOpen(id,false);
+  }
+  setSidebarMode(layout.dataset.sidebar);
+  const context=el('div',{className:'operating-sidebar-context'},el('div',{className:'operating-sidebar-context-icon'},uiIcon('layers')),el('div',{className:'operating-sidebar-context-text'},el('strong',{},data.branding.public_name),el('small',{},sidebarRole)));
+  const sideHead=el('div',{className:'operating-sidebar-head'},context,collapse);
+  sidebar.append(sideHead,sideSearch,sidebarList);
+  function setSidebarTaskOpen(id,expanded){
+    const state=sidebarTasks.get(id);if(!state)return;
+    state.list.hidden=!expanded;state.toggle.setAttribute('aria-expanded',String(expanded));
+    state.toggle.setAttribute('aria-label',(expanded?'إخفاء وظائف ':'إظهار وظائف ')+titles[id]);
+  }
   function link(id,where){
     const btn=el('button',{type:'button',className:'operating-nav-button',onclick:()=>{if(menu.open)menu.close();open(id,true);}},uiIcon(navIcons[id]|| (id==='commerce'?'store':'layers')),el('span',{},titles[id]));
-    btn.dataset.section=id;btn.setAttribute('aria-controls','operating-page-'+id);
+    btn.dataset.section=id;btn.setAttribute('aria-controls','operating-page-'+id);btn.setAttribute('aria-label',titles[id]);btn.title=titles[id];
     if(where===bottom){const short={today:role==='rep'?'يومي':'الرئيسية',sales:'الطلبات',field:'الزيارات',finance:'المالية',customers:'العملاء',reports:'التقارير'};btn.lastElementChild.textContent=short[id]||titles[id];btn.setAttribute('aria-label',titles[id]);}
     if(!buttons.has(id))buttons.set(id,[]);buttons.get(id).push(btn);
     where.append(btn);return btn;
   }
-  // The route model is permission-filtered before any navigation is rendered.
-  // Inline groups establish a consistent workspace hierarchy, not separate themes.
+  function addSidebarRoute(id,group){
+    const row=el('div',{className:'operating-sidebar-row'});
+    link(id,row);group.append(row);
+    const t=tasks.get(id);if(!t)return;
+    const list=el('div',{className:'operating-sidebar-tasks',id:'operating-sidebar-tasks-'+id,hidden:true});
+    const toggle=el('button',{type:'button',className:'operating-sidebar-task-toggle',onclick:()=>{
+      if(layout.dataset.sidebar==='compact')setSidebarMode('expanded');
+      const opening=list.hidden;
+      for(const key of sidebarTasks.keys())setSidebarTaskOpen(key,false);
+      setSidebarTaskOpen(id,opening);
+    }},uiIcon('arrow'));
+    toggle.setAttribute('aria-controls',list.id);row.append(toggle);
+    const subButtons=t.labels.map((name,index)=>{
+      const button=el('button',{type:'button',className:'operating-sidebar-task',onclick:()=>{open(id);selectTask(id,index,true);}},name);
+      button.setAttribute('aria-pressed',String(t.index===index));button.title=name;
+      button.dataset.taskIndex=String(index);list.append(button);return button;
+    });
+    sidebarTasks.set(id,{list,toggle,subButtons});setSidebarTaskOpen(id,false);group.append(list);
+  }
+  // The exact authorized route set is shared across desktop sidebar, drawer and search.
   const navigationGroups=[
     ['مساحة العمل',role==='accountant'?['today','finance','reports']:['today','reports']],
-    ['العلاقات والمبيعات',['sales','customers','commerce']],
+    [role==='rep'?'العمل الميداني':'العلاقات والمبيعات',role==='rep'?['customers','sales','field']:['sales','customers','commerce']],
     ['التشغيل',['inventory','procurement','field']],
-    ['الإدارة',['finance','notifications','settings']]
+    ['الإدارة',['finance','notifications','settings','commerce']]
   ];
-  const groupedKeys=new Set();
-  for(const [label,ids] of navigationGroups){
-    const available=ids.filter(id=>keys.includes(id)&&!groupedKeys.has(id));
-    if(!available.length)continue;
-    sidebar.append(el('div',{className:'operating-nav-group'},label));
-    for(const id of available){link(id,sidebar);groupedKeys.add(id);}
-  }
-  for(const id of keys.filter(id=>!groupedKeys.has(id)))link(id,sidebar);
   for(const id of keys){
     const page=el('div',{className:'operating-page',id:'operating-page-'+id});
     page.hidden=true;
@@ -6192,21 +6227,34 @@ function operatingWorkspace(path, data, parts, quick) {
       selectTask(id,chosen);
     }
     page.append(...nodes);panels.set(id,page);content.append(page);
-    link(id,menuList);
   }
+  const groupedKeys=new Set();
+  function addGroup(label,ids){
+    const available=ids.filter(id=>keys.includes(id)&&!groupedKeys.has(id));
+    if(!available.length)return;
+    const group=el('div',{className:'operating-sidebar-group'},el('div',{className:'operating-nav-group'},label));
+    const directory=el('div',{className:'operating-directory-group'},el('h3',{className:'operating-nav-group'},label));
+    for(const id of available){addSidebarRoute(id,group);link(id,directory);groupedKeys.add(id);}
+    sidebarList.append(group);menuList.append(directory);
+  }
+  for(const [label,ids] of navigationGroups)addGroup(label,ids);
+  addGroup('أقسام أخرى',keys.filter(id=>!groupedKeys.has(id)));
   const mobilePlan=role==='rep'?['today','customers','sales','field']:role==='accountant'?['today','finance','customers','reports']:['today','sales','finance','customers'];
   for(const id of mobilePlan.filter(k=>groups.has(k)))link(id,bottom);
-  const more=el('button',{type:'button',className:'operating-nav-button',onclick:openDirectory},uiIcon('menu'),el('span',{},'الأقسام'));
+  const more=el('button',{type:'button',className:'operating-nav-button',onclick:()=>openDirectory(false)},uiIcon('menu'),el('span',{},'الأقسام'));
   more.setAttribute('aria-haspopup','dialog');bottom.append(more);
   const openMenu=el('button',{type:'button',className:'secondary operating-menu-trigger',onclick:openDirectory},uiIcon('search'),el('span',{},'بحث'),el('kbd',{className:'operating-search-key'},'Ctrl K'));
   openMenu.setAttribute('aria-haspopup','dialog');openMenu.setAttribute('aria-label','بحث في الأقسام والوظائف');
-  menu.append(el('div',{className:'operating-menu-head'},el('h2',{},'بحث في مساحة العمل'),el('button',{type:'button',className:'secondary',onclick:()=>menu.close()},'إغلاق')),menuSearch,menuList,menuTaskTitle,menuTaskList,menuEmpty);
+  const menuClose=el('button',{type:'button',className:'secondary operating-directory-close',onclick:()=>menu.close()},'إغلاق');
+  const menuContext=el('div',{className:'operating-directory-context'},el('strong',{},data.branding.public_name),el('small',{},sidebarRole));
+  menu.append(el('div',{className:'operating-menu-head'},el('div',{},el('h2',{},'مساحة العمل'),menuContext),menuClose),menuSearch,menuList,menuTaskTitle,menuTaskList,menuEmpty);
   layout.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openDirectory();}});
   function selectTask(id,index,focus=false){
     const t=tasks.get(id);if(!t||!t.nodes[index])return false;
     t.index=index;operatingTaskPages.set(path+':'+id,t.labels[index]);
     t.selectedLabel.textContent=t.labels[index];
     for(const [i,button] of t.tabButtons.entries())button.setAttribute('aria-pressed',String(i===index));
+    const side=sidebarTasks.get(id);if(side)for(const [i,button] of side.subButtons.entries())button.setAttribute('aria-pressed',String(i===index));
     for(const [i,node] of t.nodes.entries())node.hidden=i!==index;
     if(layout.isConnected&&current===id)t.nodes[index].luxeActivate?.();
     if(focus&&layout.isConnected){window.scrollTo({top:0,behavior:'instant'});t.tabButtons[index].scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});t.nodes[index].tabIndex=-1;t.nodes[index].focus({preventScroll:true});}
@@ -6223,6 +6271,7 @@ function operatingWorkspace(path, data, parts, quick) {
   function open(id,moveFocus=false){
     if(!groups.has(id))return false;
     const changed=current!==id;current=id;companyPages.set(path,id);
+    if(changed)for(const key of sidebarTasks.keys())if(key!==id)setSidebarTaskOpen(key,false);
     title.textContent=titles[id];dateLabel.hidden=id!=='today';layout.dataset.page=id;
     for(const [key,page] of panels){page.hidden=key!==id;for(const b of buttons.get(key))key===id?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');}
     toolbar.replaceChildren(...quick.filter(a=>(a.page===id||id==='today'&&a.home)&&panels.has(a.page)).map(a=>{
@@ -6246,7 +6295,7 @@ function operatingWorkspace(path, data, parts, quick) {
   }
   const chrome=el('div',{className:'operating-main'},
     el('div',{className:'operating-page-head'},header,el('div',{className:'operating-page-tools'},openMenu,toolbar)),content);
-  layout.dataset.foundation='meridian';
+  layout.dataset.foundation='unity';
   layout.append(sidebar,chrome,bottom,menu,taskDialog);
   const preferred=companyPages.get(path);
   open(groups.has(preferred)?preferred:!data.restricted&&role==='accountant'&&groups.has('finance')?'finance':keys[0]);

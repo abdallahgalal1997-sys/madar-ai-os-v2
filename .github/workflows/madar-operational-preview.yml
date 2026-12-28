@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Meridian - real role workspace"
+    name: "MADAR Unity - real role workspace"
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -95,7 +95,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-meridian-workspace
+          name: madar-unity-workspace
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

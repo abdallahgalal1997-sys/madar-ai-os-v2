@@ -93,7 +93,7 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-shell")).to_have_count(1)
                     expect(page.locator(".experience-picker")).to_have_count(0)
                     expect(page.locator(".operating-page:not([hidden])")).to_have_count(1)
-                    expect(page.locator(".operating-shell")).to_have_attribute("data-foundation","meridian")
+                    expect(page.locator(".operating-shell")).to_have_attribute("data-foundation","unity")
                     expect(page.get_by_role("img",name="هوية مدار الرسمية",exact=True)).to_be_visible()
                     expect(page.locator(".operating-account > summary")).to_be_visible()
                     expect(page.locator(".operating-signout")).not_to_be_visible()
@@ -172,7 +172,7 @@ class OperatingWorkspace(unittest.TestCase):
                 self.assertEqual(old,current,f"Panel parity: {role}")
                 expect(page.locator(".operating-shell")).to_have_attribute("data-role",role)
                 proof["role_checks"][role]={"panel_parity":True,"panels":sum(current.values()),
-                    "routes":page.locator(".operating-sidebar button").evaluate_all("(els)=>els.map(e=>e.dataset.section)")}
+                    "routes":page.locator(".operating-sidebar button[data-section]").evaluate_all("(els)=>els.map(e=>e.dataset.section)")}
                 if role=="owner":
                     navigate(page,"today")
                     page.get_by_text("آخر قراءة ناجحة:",exact=False).wait_for()
@@ -188,6 +188,21 @@ class OperatingWorkspace(unittest.TestCase):
                         viewport(page,width,height,role,"today")
                     page.set_viewport_size({"width":1440,"height":960})
                     capture(page,"owner-desktop.png")
+                    sidebar=page.locator(".operating-sidebar")
+                    toggle=sidebar.locator(".operating-sidebar-collapse")
+                    expect(toggle).to_have_attribute("aria-expanded","true")
+                    expanded=sidebar.bounding_box()["width"]
+                    toggle.click()
+                    expect(page.locator(".operating-shell")).to_have_attribute("data-sidebar","compact")
+                    expect(toggle).to_have_attribute("aria-expanded","false")
+                    self.assertLess(sidebar.bounding_box()["width"],expanded/2)
+                    capture(page,"owner-compact-sidebar.png")
+                    navigate(page,"customers")
+                    expect(sidebar.locator("[data-section=customers]")).to_have_attribute("aria-current","page")
+                    toggle.click()
+                    expect(toggle).to_have_attribute("aria-expanded","true")
+                    navigate(page,"today")
+                    proof["desktop_sidebar_collapse_and_navigation"]=True
                     page.locator(".operating-account > summary").click()
                     expect(page.locator(".operating-signout")).to_be_visible()
                     expect(page.locator(".operating-account-identity bdi")).to_have_text("approval@example.test")
@@ -198,7 +213,7 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator("#madar-connectivity")).to_be_visible()
                     page.locator(".operating-connection > summary").click()
                     expect(page.locator("#madar-connectivity")).not_to_be_visible()
-                    page.locator(".operating-menu-trigger").click()
+                    page.locator(".operating-sidebar-search").click()
                     page.get_by_role("searchbox",name="ابحث عن قسم أو وظيفة").fill("العملاء")
                     expect(page.locator(".operating-menu [data-section=customers]")).to_be_visible()
                     expect(page.locator(".operating-menu [data-section=sales]")).not_to_be_visible()
@@ -206,7 +221,7 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-shell")).to_have_attribute("data-page","customers")
                     proof["account_and_directory"]=True
                     # A global search result opens the existing authorized panel directly.
-                    page.locator(".operating-menu-trigger").click()
+                    page.locator(".operating-sidebar-search").click()
                     page.get_by_role("searchbox",name="ابحث عن قسم أو وظيفة").fill("ميزان مراجعة")
                     direct=page.locator(".operating-search-tasks [data-task-section=finance]").filter(has_text="ميزان مراجعة القيود التشغيلية")
                     expect(direct).to_be_visible()
@@ -233,6 +248,23 @@ class OperatingWorkspace(unittest.TestCase):
                     viewport(page,w,h,role,"finance")
                     expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).not_to_be_visible()
                     capture(page,"accountant-desktop.png")
+                    sidebar=page.locator(".operating-sidebar")
+                    side_toggle=sidebar.locator("button[aria-controls=operating-sidebar-tasks-finance]")
+                    expect(side_toggle).to_have_attribute("aria-expanded","false")
+                    side_toggle.click()
+                    expect(side_toggle).to_have_attribute("aria-expanded","true")
+                    subnav=sidebar.locator("#operating-sidebar-tasks-finance")
+                    expect(subnav).to_be_visible()
+                    direct_side=subnav.get_by_role("button",name="ميزان مراجعة القيود التشغيلية",exact=True)
+                    direct_side.click()
+                    expect(direct_side).to_have_attribute("aria-pressed","true")
+                    expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).to_be_visible()
+                    capture(page,"accountant-sidebar-functions.png")
+                    subnav.get_by_role("button",name="الخزينة وعهد المناديب",exact=True).click()
+                    expect(page.get_by_role("heading",name="الخزينة وعهد المناديب",exact=True)).to_be_visible()
+                    side_toggle.click()
+                    expect(subnav).not_to_be_visible()
+                    proof["sidebar_function_navigation_and_sync"]=True
                     tabs=page.locator(".operating-page:not([hidden]) .operating-task-tabs")
                     expect(tabs).to_be_visible()
                     direct=tabs.get_by_role("button",name="ميزان مراجعة القيود التشغيلية",exact=True)
@@ -273,6 +305,14 @@ class OperatingWorkspace(unittest.TestCase):
                     page.locator(".operating-menu button",has_text="إغلاق").click()
                     proof["mobile_search_role_scoped"]=True
                     page.locator(".operating-bottom button[aria-haspopup=dialog]").click()
+                    drawer=page.locator(".operating-menu")
+                    expect(drawer).to_be_visible()
+                    expect(drawer.locator("[data-section=customers]")).to_be_visible()
+                    expect(drawer.locator("[data-section=settings]")).to_have_count(0)
+                    expect(drawer.locator("[data-section=procurement]")).to_have_count(0)
+                    self.assertTrue(page.evaluate("document.querySelector('.operating-menu').getBoundingClientRect().right>=innerWidth-2"))
+                    self.assertTrue(page.evaluate("document.querySelector('.operating-menu').getBoundingClientRect().height>=innerHeight-2"))
+                    proof["mobile_role_scoped_sidebar_drawer"]=True
                     capture(page,"rep-sections.png")
                     page.locator(".operating-menu button",has_text="إغلاق").click()
                     # Access the existing collection form from a single action, preserve
