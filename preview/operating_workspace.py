@@ -310,10 +310,11 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(drawer.locator("[data-section=customers]")).to_be_visible()
                     expect(drawer.locator("[data-section=settings]")).to_have_count(0)
                     expect(drawer.locator("[data-section=procurement]")).to_have_count(0)
-                    self.assertTrue(page.evaluate("document.querySelector('.operating-menu').getBoundingClientRect().right>=innerWidth-2"))
-                    self.assertTrue(page.evaluate("document.querySelector('.operating-menu').getBoundingClientRect().height>=innerHeight-2"))
-                    proof["mobile_role_scoped_sidebar_drawer"]=True
                     capture(page,"rep-sections.png")
+                    rect=drawer.bounding_box()
+                    self.assertTrue(page.evaluate("document.querySelector('.operating-menu').getBoundingClientRect().right>=innerWidth-2"),rect)
+                    self.assertTrue(page.evaluate("document.querySelector('.operating-menu').getBoundingClientRect().height>=innerHeight-2"),rect)
+                    proof["mobile_role_scoped_sidebar_drawer"]=True
                     page.locator(".operating-menu button",has_text="إغلاق").click()
                     # Access the existing collection form from a single action, preserve
                     # draft through route changes, and submit against genuine PG.

@@ -46,22 +46,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Verify exact proven preview and presentation-only diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "6ecbfaa8cb9209e802bb8ac098abaceac1999242"
-          test "$(git rev-parse HEAD^^)" = "c45f6d6d2e74c672c8d6890c473fa825fe8c5eab"
-          test "$(git diff --name-only HEAD^^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/operating_workspace\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "a535a43c5688e8158682255f9e053e73e30fc15f"
+          test "$(git rev-parse HEAD^^^)" = "c45f6d6d2e74c672c8d6890c473fa825fe8c5eab"
+          test "$(git diff --name-only HEAD^^^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/operating_workspace\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           python3 - <<'PY'
           import hashlib,subprocess
-          assert subprocess.check_output(['git','diff','--name-only','HEAD^^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'', 'Backend and original artwork must remain unchanged'
+          assert subprocess.check_output(['git','diff','--name-only','HEAD^^^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'', 'Backend and original artwork must remain unchanged'
           assert hashlib.sha256(open('web/madar-identity.webp','rb').read()).hexdigest()=='6ec81c2e25dd0bd93d2b78411a2524c17dbdda45f54c9bc1d9ff5a58ff2d247b'
           PY
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
-          git diff --stat HEAD^^ HEAD > ux-evidence/diff-stat.txt
+          git diff --stat HEAD^^^ HEAD > ux-evidence/diff-stat.txt
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
