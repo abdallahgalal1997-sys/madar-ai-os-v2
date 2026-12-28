@@ -51,7 +51,7 @@ jobs:
       - name: Verify exact proven preview and presentation-only diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "b1d33d2a0373570af01f804d506f7468bb1f1f10"
+          test "$(git rev-parse HEAD^)" = "fcc13bd4a1dccfe35623cd7d508073670b1f3c14"
           test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/operating_workspace\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
@@ -90,7 +90,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-orbit-workspace-preview
+          name: madar-orbit-branded-workspace
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

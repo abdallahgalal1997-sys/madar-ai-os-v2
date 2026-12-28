@@ -528,14 +528,15 @@ function setIdentity(identity) {
   if (!identity) {
     delete document.body.dataset.accent;
     brand.href=operatingPreview?'/?ui=operating':'/';
-    brand.replaceChildren('مدار ',el('span',{},'MADAR'));
+    if(operatingPreview)brand.replaceChildren(el('span',{className:'operating-brand-lockup',role:'img',ariaLabel:'هوية مدار الرسمية'}));
+    else brand.replaceChildren('مدار ',el('span',{},'MADAR'));
     document.title = 'مدار';
     return;
   }
   document.body.dataset.accent = identity.accent;
   if(operatingPreview){
     brand.href='/?ui=operating';
-    brand.replaceChildren(el('span',{className:'operating-brand-emblem'},luxeMark()),el('span',{className:'operating-brand-text'},el('strong',{},'MADAR'),el('small',{},'مدار للأعمال')),
+    brand.replaceChildren(el('span',{className:'operating-brand-lockup',role:'img',ariaLabel:'هوية مدار الرسمية'}),
       el('span',{className:'operating-company-identity'},...(identity.logo_url?[el('img',{src:identity.logo_url,alt:'',className:'company-logo'})]:[]),el('span',{},identity.public_name)));
     document.title=identity.public_name+' · مدار';return;
   }
@@ -6094,9 +6095,10 @@ function postgresOpeningBalancePanel(path,customer,data,refresh){
 }
 
 // A single navigation shell for the real isolated PostgreSQL workspace.
+const operatingTaskPages=new Map();
 // All existing operational nodes remain mounted, including unsaved form values.
 function operatingWorkspace(path, data, parts, quick) {
-  const role=data.role, groups=new Map(), buttons=new Map(), panels=new Map();
+  const role=data.role, groups=new Map(), buttons=new Map(), panels=new Map(), tasks=new Map();
   const titles={today:role==='rep'?'يومي':'نظرة عامة',sales:'المبيعات والطلبات',customers:'العملاء',field:'الزيارات والمتابعات',inventory:role==='rep'?'عهدة الأصناف':'المخزون',procurement:'المشتريات',finance:'المالية والحسابات',reports:'التقارير',notifications:'الإشعارات',commerce:'التجارة الإلكترونية',settings:'المستخدمون والإعدادات'};
   const plan=role==='rep'?['today','customers','sales','field','inventory','finance','reports','notifications','commerce','procurement','settings']:
     role==='accountant'?['today','finance','customers','sales','inventory','procurement','reports','field','notifications','commerce','settings']:
@@ -6116,6 +6118,12 @@ function operatingWorkspace(path, data, parts, quick) {
   const menuEmpty=el('p',{className:'empty',hidden:true},'لا يوجد قسم مطابق.');
   menuSearch.addEventListener('input',()=>{const q=menuSearch.value.trim();let count=0;for(const b of menuList.querySelectorAll('button[data-section]')){b.hidden=!b.textContent.includes(q);if(!b.hidden)count++;}menuEmpty.hidden=count>0;});
   function openDirectory(){menuSearch.value='';menuSearch.dispatchEvent(new Event('input'));menu.showModal();menuSearch.focus();}
+  const taskDialog=el('dialog',{className:'operating-task-menu'});taskDialog.setAttribute('aria-label','وظائف القسم');
+  const taskList=el('nav',{className:'operating-task-list'});taskList.setAttribute('aria-label','اختيار الوظيفة');
+  const taskSearch=el('input',{type:'search',className:'operating-menu-search',placeholder:'ابحث عن وظيفة'});taskSearch.setAttribute('aria-label','ابحث عن وظيفة');
+  const taskEmpty=el('p',{className:'empty',hidden:true},'لا توجد وظيفة مطابقة.');
+  taskSearch.addEventListener('input',()=>{const q=taskSearch.value.trim();let count=0;for(const b of taskList.querySelectorAll('button')){b.hidden=!b.textContent.includes(q);if(!b.hidden)count++;}taskEmpty.hidden=count>0;});
+  taskDialog.append(el('div',{className:'operating-menu-head'},el('h2',{},'وظائف القسم'),el('button',{type:'button',className:'secondary',onclick:()=>taskDialog.close()},'إغلاق')),taskSearch,taskList,taskEmpty);
   const bottom=el('nav',{className:'operating-bottom'});bottom.setAttribute('aria-label','التنقل السريع');
   const layout=el('div',{className:'operating-shell'});layout.dataset.role=role;
   let current='';
@@ -6146,11 +6154,19 @@ function operatingWorkspace(path, data, parts, quick) {
     const page=el('div',{className:'operating-page',id:'operating-page-'+id});
     page.hidden=true;
     const nodes=groups.get(id);
-    if(['finance','sales','inventory','field','reports','procurement'].includes(id)&&nodes.length>1){
-      const destination=el('select',{className:'operating-section-select'});
-      destination.append(el('option',{value:''},'انتقل إلى وظيفة داخل القسم'));
-      nodes.forEach((node,i)=>{const name=node.querySelector('h2')?.textContent?.trim();if(name){destination.append(el('option',{value:String(i)},name));}});
-      if(destination.options.length>2){destination.setAttribute('aria-label','وظائف '+titles[id]);destination.onchange=()=>{const value=destination.value;if(value!==''){openNode(nodes[Number(value)],true);destination.value='';}};page.append(el('nav',{className:'operating-section-navigation'},el('span',{},'داخل القسم'),destination));}
+    // Only split groups whose complete list of tasks can be described using
+    // their genuine existing headings. Panels stay mounted to preserve drafts.
+    const labels=nodes.map(node=>node.querySelector('h2')?.textContent?.trim());
+    if(id!=='today'&&nodes.length>1&&labels.every(Boolean)){
+      const selectedLabel=el('strong',{className:'operating-task-current'});
+      const trigger=el('button',{className:'secondary operating-task-trigger',type:'button',onclick:()=>openTaskDirectory(id)},uiIcon('layers'),'وظائف القسم',uiIcon('arrow'));
+      trigger.setAttribute('aria-haspopup','dialog');
+      const saved=operatingTaskPages.get(path+':'+id);
+      const initial=role==='accountant'&&id==='customers'?nodes.indexOf(quick.find(a=>a.id==='customer-account')?.node):0;
+      const chosen=labels.includes(saved)?labels.indexOf(saved):Math.max(0,initial);
+      tasks.set(id,{nodes,labels,index:chosen,selectedLabel});
+      page.append(el('nav',{className:'operating-task-bar','ariaLabel':'التنقل داخل القسم'},el('div',{},el('small',{},'الوظيفة الحالية'),selectedLabel),trigger));
+      selectTask(id,chosen);
     }
     page.append(...nodes);panels.set(id,page);content.append(page);
     link(id,menuList);
@@ -6162,6 +6178,23 @@ function operatingWorkspace(path, data, parts, quick) {
   const openMenu=el('button',{type:'button',className:'secondary operating-menu-trigger',onclick:openDirectory},uiIcon('search'),'بحث في الأقسام');
   openMenu.setAttribute('aria-haspopup','dialog');
   menu.append(el('div',{className:'operating-menu-head'},el('h2',{},'أقسام العمل'),el('button',{type:'button',className:'secondary',onclick:()=>menu.close()},'إغلاق')),menuSearch,menuList,menuEmpty);
+  function selectTask(id,index,focus=false){
+    const t=tasks.get(id);if(!t||!t.nodes[index])return false;
+    t.index=index;operatingTaskPages.set(path+':'+id,t.labels[index]);
+    t.selectedLabel.textContent=t.labels[index];
+    for(const [i,node] of t.nodes.entries())node.hidden=i!==index;
+    if(layout.isConnected&&current===id)t.nodes[index].luxeActivate?.();
+    if(focus&&layout.isConnected){window.scrollTo({top:0,behavior:'instant'});t.nodes[index].tabIndex=-1;t.nodes[index].focus({preventScroll:true});}
+    return true;
+  }
+  function openTaskDirectory(id){
+    const t=tasks.get(id);if(!t)return;
+    taskList.replaceChildren(...t.labels.map((name,index)=>{
+      const b=el('button',{className:'secondary operating-task-option',type:'button',onclick:()=>{taskDialog.close();selectTask(id,index,true);}},el('span',{},name),uiIcon(index===t.index?'check':'arrow'));
+      if(index===t.index)b.setAttribute('aria-current','page');return b;
+    }));
+    taskSearch.value='';taskSearch.dispatchEvent(new Event('input'));taskDialog.showModal();taskSearch.focus();
+  }
   function open(id,moveFocus=false){
     if(!groups.has(id))return false;
     const changed=current!==id;current=id;companyPages.set(path,id);
@@ -6172,21 +6205,24 @@ function operatingWorkspace(path, data, parts, quick) {
       b.dataset.action=a.id;return b;
     }));
     toolbar.hidden=!toolbar.children.length;
-    if(changed){for(const n of groups.get(id))n.luxeActivate?.();}
+    if(mobilePlan.includes(id))more.removeAttribute('aria-current');else more.setAttribute('aria-current','page');
+    if(changed){const task=tasks.get(id);if(task)task.nodes[task.index].luxeActivate?.();else for(const n of groups.get(id))n.luxeActivate?.();}
     if(moveFocus&&layout.isConnected){title.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
     return true;
   }
   function openNode(node,focus=false){
     const match=parts.find(([id,part])=>part===node||part.contains(node));
     if(!match||!open(match[0]))return false;
-    node.scrollIntoView({block:'start',behavior:'instant'});
+    const task=tasks.get(match[0]);if(task){const index=task.nodes.indexOf(match[1]);if(index!==-1)selectTask(match[0],index);}
+    if(task&&node===match[1])window.scrollTo({top:0,behavior:'instant'});
+    else node.scrollIntoView({block:'start',behavior:'instant'});
     if(focus){node.tabIndex=-1;node.focus({preventScroll:true});}
     return true;
   }
   const chrome=el('div',{className:'operating-main'},
     el('div',{className:'operating-page-head'},header,el('div',{className:'operating-page-tools'},openMenu,toolbar)),content);
   layout.dataset.foundation='orbit';
-  layout.append(sidebar,chrome,bottom,menu);
+  layout.append(sidebar,chrome,bottom,menu,taskDialog);
   const preferred=companyPages.get(path);
   open(groups.has(preferred)?preferred:!data.restricted&&role==='accountant'&&groups.has('finance')?'finance':keys[0]);
   return {layout,open,openNode};
@@ -6738,7 +6774,7 @@ function clearCompanyCaches() {
       fieldWeeks.clear(); fieldTabs.clear(); performanceWeeks.clear(); teamPeriods.clear();
       followupFilters.clear();
       receivableFilters.clear();
-      companyPages.clear();
+      companyPages.clear();operatingTaskPages.clear();
       stockTransferFilters.clear();
       dispatchIncidentFilters.clear();
       selectedStockTransfers.clear();
@@ -6760,7 +6796,7 @@ function showLogin() {
     await api('/login', data);
     await start();
   });
-  workspace.replaceChildren(el('div',{className:'login v2-login'},el('div',{className:'v2-login-brand'},el('span',{className:'v2-mark'},'M'),el('span',{},'MADAR OS')),el('h1',{},'مرحبًا بك في مدار'),el('p',{className:'empty'},'مساحة واحدة لإدارة أعمالك.'),panel('تسجيل الدخول',signIn)));
+  workspace.replaceChildren(el('div',{className:'login v2-login'+(operatingPreview?' operating-login':'')},operatingPreview?el('div',{className:'operating-login-art',role:'img',ariaLabel:'هوية مدار الرسمية الكاملة'}):el('div',{className:'v2-login-brand'},el('span',{className:'v2-mark'},'M'),el('span',{},'MADAR OS')),el('h1',{},'مرحبًا بك في مدار'),el('p',{className:'empty'},'مساحة واحدة لإدارة أعمالك.'),panel('تسجيل الدخول',signIn)));
 }
 
 async function start() {

@@ -4,6 +4,7 @@ This is a presentation preview, not production acceptance or a new runtime.
 """
 from collections import Counter
 import hashlib
+import base64
 import json
 import os
 from pathlib import Path
@@ -63,6 +64,20 @@ class OperatingWorkspace(unittest.TestCase):
                 page.set_default_timeout(20000)
                 page.on("pageerror",lambda exc:errors.append(str(exc)))
                 page.goto(url+("?ui=operating" if mode else ""))
+                if mode and email=="approval":
+                    art=page.get_by_role("img",name="هوية مدار الرسمية الكاملة")
+                    expect(art).to_be_visible()
+                    value=art.evaluate("(n)=>getComputedStyle(n).backgroundImage")
+                    payload=value.split("base64,",1)[1].rstrip('")')
+                    digest=hashlib.sha256(base64.b64decode(payload)).hexdigest()
+                    self.assertEqual("6ec81c2e25dd0bd93d2b78411a2524c17dbdda45f54c9bc1d9ff5a58ff2d247b",digest)
+                    loaded=art.evaluate("""async n=>{
+                      const img=new Image();img.src=getComputedStyle(n).backgroundImage.slice(5,-2);
+                      await img.decode();return [img.naturalWidth,img.naturalHeight];
+                    }""")
+                    self.assertEqual([1536,512],loaded)
+                    proof["owner_brand_sha256"]=digest
+                    capture(page,"brand-login.png")
                 page.locator("input[name=email]").fill(email+"@example.test")
                 page.locator("input[name=password]").fill(PASSWORD)
                 with page.expect_response(lambda r:r.url.endswith("/api/v1/login") and r.request.method=="POST") as response:
@@ -74,6 +89,7 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".experience-picker")).to_have_count(0)
                     expect(page.locator(".operating-page:not([hidden])")).to_have_count(1)
                     expect(page.locator(".operating-shell")).to_have_attribute("data-foundation","orbit")
+                    expect(page.get_by_role("img",name="هوية مدار الرسمية",exact=True)).to_be_visible()
                     expect(page.locator(".operating-account > summary")).to_be_visible()
                     expect(page.locator(".operating-signout")).not_to_be_visible()
                     expect(page.locator(".operating-connection > summary")).to_be_visible()
@@ -195,15 +211,21 @@ class OperatingWorkspace(unittest.TestCase):
                 elif role=="accountant":
                     expect(page.locator(".operating-shell")).to_have_attribute("data-page","finance")
                     viewport(page,w,h,role,"finance")
-                    expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).to_be_visible()
-                    picker=page.locator(".operating-page:not([hidden]) .operating-section-select")
+                    expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).not_to_be_visible()
+                    capture(page,"accountant-desktop.png")
+                    picker=page.locator(".operating-page:not([hidden]) .operating-task-trigger")
                     expect(picker).to_be_visible()
-                    picker.select_option(label="ميزان مراجعة القيود التشغيلية")
+                    picker.click()
+                    capture(page,"accountant-functions.png")
+                    page.get_by_role("searchbox",name="ابحث عن وظيفة").fill("ميزان مراجعة")
+                    page.locator(".operating-task-menu").get_by_role("button",name="ميزان مراجعة القيود التشغيلية",exact=True).click()
+                    expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).to_be_visible()
+                    expect(page.get_by_role("heading",name="الخزينة وعهد المناديب",exact=True)).not_to_be_visible()
                     focused=page.evaluate("document.activeElement.querySelector('h2')?.textContent")
                     self.assertEqual("ميزان مراجعة القيود التشغيلية",focused)
                     proof["finance_section_jump"]=True
-                    page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
-                    capture(page,"accountant-desktop.png")
+                    proof["focused_task_navigation"]=True
+                    capture(page,"accountant-ledger.png")
                     navigate(page,"customers")
                     expect(page.get_by_role("heading",name="كشف حساب العميل",exact=True)).to_be_visible()
                 else:
@@ -224,6 +246,9 @@ class OperatingWorkspace(unittest.TestCase):
                     collection=page.locator(".operating-page:not([hidden]) section").filter(
                         has=page.get_by_role("heading",name="تحصيل على حساب عميل",exact=True)).last
                     expect(collection).to_be_visible()
+                    expect(page.get_by_role("heading",name="عهدة التحصيل",exact=True)).not_to_be_visible()
+                    self.assertEqual(1,page.locator(".operating-page:not([hidden]) > section:not([hidden])").count())
+                    proof["rep_single_task"]=True
                     proof["rep_collect_action_clicks"]=1
                     proof["rep_collect_form_open_seconds"]=round(time.monotonic()-t,3)
                     collection.locator("select[name=customer]").select_option(c.rep_customer)
