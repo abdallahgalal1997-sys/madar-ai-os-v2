@@ -1,6 +1,6 @@
 {
   "decision_id": "MADAR-B2B-CATALOG",
-  "base_sha": "c7f53f7a498017398ef551564fd2557525770633",
+  "base_sha": "77a68f057d32430385375f00a0db223b8bbbd2a8",
   "target": "test_b2b_catalog.PrivateB2BCatalogTests.test_private_catalog_requires_approved_wholesale_customer",
   "file": "madar/postgres_public_commerce.py",
   "start": 21,
@@ -15,9 +15,9 @@
   "expected_behavior": "Implement PublicReader.b2b_catalog(token), using fixed bound SQL routines; active reviewed linked customer/both live session (not staff/master), commercial_customers.price_tier='wholesale'. Return TEST_ONLY products using same published/active/available rules, explicit commercial_products.wholesale_price as price, pack_size, no raw other tier/customer data. No table grants, public catalog unchanged, deny unapproved/expired/revoked tier/session 403. Omit missing wholesale price. Fail stock inconsistency. Read only; no checkout change.",
   "root_cause": "Baseline fixture reaches exact missing b2b_catalog assertion after approved wholesale tier setup and public price check. Existing FUNCTIONS registry and BINDING protect fixed projections; add access and catalog routines to registry plus method in one bounded contiguous replacement at file tail (extend orders without modifying it, append FUNCTIONS.update after class). Reuse public_store_catalog(p_company) joined to commercial_products for same stock scope, live session and approved customer check from public_store_orders. No new direct grants or fallback.",
   "source_review": {
-    "base_sha": "c7f53f7a498017398ef551564fd2557525770633",
-    "control_commit": "6a6d7b786c848b90d581e9e810d7c23613845958",
-    "report_sha256": "8ffc51035c7a784dd3c1f17f0217d41a2e9e55d3f384f57feac21428d345bb80",
+    "base_sha": "77a68f057d32430385375f00a0db223b8bbbd2a8",
+    "control_commit": "4e1ded9ca1f98945dc4e83f2717443d0b01f1438",
+    "report_sha256": "04696d5bb19a874923120ab6bb876d7a7dffd13d2f07b2d713cfe57c517a360e",
     "areas": [
       "backend",
       "database",
@@ -27,5 +27,9 @@
       "ci",
       "deployment"
     ]
+  },
+  "director_proposal": {
+    "old": "    def orders(self,token):\n        with self.transaction() as db:\n            return {'orders':pg.rows(db,'SELECT * FROM public_store_orders(%s,%s)',self.company,core.digest(token))}",
+    "new": "    def orders(self,token):\n        with self.transaction() as db:\n            return {'orders':pg.rows(db,'SELECT * FROM public_store_orders(%s,%s)',self.company,core.digest(token))}\n\n    def b2b_catalog(self,token):\n        if not isinstance(token,str) or not token:\n            raise core.Problem(403,'commerce_b2b_access_denied')\n        with self.transaction() as db:\n            rows=pg.rows(db,'SELECT * FROM public_store_b2b_catalog(%s,%s)',self.company,core.digest(token))\n            if not rows or not rows[0]['authorized']:\n                raise core.Problem(403,'commerce_b2b_access_denied')\n            products=[p for p in rows if p['product'] is not None]\n            if any(p['available'] is None for p in products):\n                raise core.Problem(409,'postgres_stock_reconciliation_required')\n            return {'mode':'TEST_ONLY','products':[dict(online.public_item(p,p['available']),pack_size=p['pack_size']) for p in products]}\n\n\n# A single statement verifies admission and reads price/stock in one snapshot.\n# Its security-definer binding is installed by the existing bind() registry.\nFUNCTIONS['public_store_b2b_catalog']=('p_company text,p_hash text','text,text','''\n    WITH admission AS (\n        SELECT EXISTS(SELECT 1 FROM commerce_identities i\n            JOIN sessions s ON s.user_id=i.user_id JOIN users u ON u.id=i.user_id\n            JOIN commercial_customers cc ON cc.company=i.company AND cc.customer=i.customer\n            WHERE i.company=p_company AND i.status='active' AND i.kind IN ('customer','both')\n              AND u.master=0 AND s.token_hash=p_hash AND s.expires>EXTRACT(epoch FROM statement_timestamp())\n              AND cc.price_tier='wholesale'\n              AND NOT EXISTS(SELECT 1 FROM members m WHERE m.user_id=i.user_id)) AS allowed\n    )\n    SELECT a.allowed,p.product,p.name,p.collection,p.description,p.image_url,p.online_price,p.revision,p.available,p.pack_size\n    FROM admission a LEFT JOIN LATERAL (\n        SELECT c.product,c.name,c.collection,c.description,c.image_url,cp.wholesale_price AS online_price,\n               c.revision,c.available,cp.pack_size\n        FROM public_store_catalog(p_company) c\n        JOIN commercial_products cp ON cp.company=p_company AND cp.product=c.product\n        WHERE a.allowed AND cp.wholesale_price IS NOT NULL\n    ) p ON true ORDER BY p.name,p.product\n''','authorized boolean,product text,name text,collection text,description text,image_url text,online_price bigint,revision bigint,available bigint,pack_size integer')"
   }
 }
