@@ -134,3 +134,38 @@ class PublicReader:
     def orders(self,token):
         with self.transaction() as db:
             return {'orders':pg.rows(db,'SELECT * FROM public_store_orders(%s,%s)',self.company,core.digest(token))}
+
+    def b2b_catalog(self,token):
+        if not isinstance(token,str) or not token:
+            raise core.Problem(403,'commerce_b2b_access_denied')
+        with self.transaction() as db:
+            rows=pg.rows(db,'SELECT * FROM public_store_b2b_catalog(%s,%s)',self.company,core.digest(token))
+            if not rows or not rows[0]['authorized']:
+                raise core.Problem(403,'commerce_b2b_access_denied')
+            products=[p for p in rows if p['product'] is not None]
+            if any(p['available'] is None for p in products):
+                raise core.Problem(409,'postgres_stock_reconciliation_required')
+            return {'mode':'TEST_ONLY','products':[dict(online.public_item(p,p['available']),pack_size=p['pack_size']) for p in products]}
+
+
+# A single statement verifies admission and reads price/stock in one snapshot.
+# Its security-definer binding is installed by the existing bind() registry.
+FUNCTIONS['public_store_b2b_catalog']=('p_company text,p_hash text','text,text','''
+    WITH admission AS (
+        SELECT EXISTS(SELECT 1 FROM commerce_identities i
+            JOIN sessions s ON s.user_id=i.user_id JOIN users u ON u.id=i.user_id
+            JOIN commercial_customers cc ON cc.company=i.company AND cc.customer=i.customer
+            WHERE i.company=p_company AND i.status='active' AND i.kind IN ('customer','both')
+              AND u.master=0 AND s.token_hash=p_hash AND s.expires>EXTRACT(epoch FROM statement_timestamp())
+              AND cc.price_tier='wholesale'
+              AND NOT EXISTS(SELECT 1 FROM members m WHERE m.user_id=i.user_id)) AS allowed
+    )
+    SELECT a.allowed,p.product,p.name,p.collection,p.description,p.image_url,p.online_price,p.revision,p.available,p.pack_size
+    FROM admission a LEFT JOIN LATERAL (
+        SELECT c.product,c.name,c.collection,c.description,c.image_url,cp.wholesale_price AS online_price,
+               c.revision,c.available,cp.pack_size
+        FROM public_store_catalog(p_company) c
+        JOIN commercial_products cp ON cp.company=p_company AND cp.product=c.product
+        WHERE a.allowed AND cp.wholesale_price IS NOT NULL
+    ) p ON true ORDER BY p.name,p.product
+''','authorized boolean,product text,name text,collection text,description text,image_url text,online_price bigint,revision bigint,available bigint,pack_size integer')
