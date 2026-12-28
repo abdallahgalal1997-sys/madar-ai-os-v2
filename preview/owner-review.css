@@ -1,0 +1,6 @@
+#review-strip{font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:8px 16px;flex-wrap:wrap;padding:9px 12px;background:#0b1929;color:#f5f8fb;font-size:13px;line-height:1.5;border-bottom:1px solid #b89750}
+#review-strip strong{color:#f0c973}
+#review-strip nav{display:flex;gap:6px;flex-wrap:wrap}
+#review-strip a{color:#edf5ff;text-decoration:none;padding:4px 10px;border-radius:22px;border:1px solid #5b708a}
+#review-strip a[aria-current=page]{background:#e2eeff;color:#102a50;border-color:#e2eeff;font-weight:700}
+#review-feedback:not(:empty){width:100%;text-align:center;color:#ffde91}

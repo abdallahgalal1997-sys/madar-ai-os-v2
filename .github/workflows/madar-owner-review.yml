@@ -1,0 +1,65 @@
+name: MADAR private owner visual review export
+on:
+  push:
+    branches: ["candidate/madar-closure-director-6172091"]
+    paths: ["preview/export_owner_review.py", "preview/owner-review*","web/app.js","web/style.css","web/experiences.css","web/connectivity.js","web/index.html","web/madar-identity.webp",".github/workflows/madar-owner-review.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: madar-owner-visual-review
+  cancel-in-progress: false
+env:
+  MADAR_ENV: test
+  MADAR_DATABASE_ENGINE: sqlite
+  MADAR_DISPOSABLE_TEST_CLUSTERS: 'yes'
+  MADAR_TEST_POSTGRES_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55432/madar_ci_source
+  MADAR_TEST_POSTGRES_RESTORE_DSN: postgresql://postgres:madar-ci-only@127.0.0.1:55433/madar_ci_restore
+  PYTHONPATH: tests:.
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  export:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      source:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_source
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_source"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      restore:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: madar-ci-only
+          POSTGRES_DB: madar_ci_restore
+        ports: ["55433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d madar_ci_restore"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing staging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
+          python -m playwright install --with-deps chromium
+      - name: Export and verify role view from synthetic fixture
+        run: python preview/export_owner_review.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: madar-owner-visual-review
+          path: review-export/
+          retention-days: 7
+          if-no-files-found: error
