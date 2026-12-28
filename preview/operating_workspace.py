@@ -73,6 +73,11 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-shell")).to_have_count(1)
                     expect(page.locator(".experience-picker")).to_have_count(0)
                     expect(page.locator(".operating-page:not([hidden])")).to_have_count(1)
+                    expect(page.locator(".operating-shell")).to_have_attribute("data-foundation","orbit")
+                    expect(page.locator(".operating-account > summary")).to_be_visible()
+                    expect(page.locator(".operating-signout")).not_to_be_visible()
+                    expect(page.locator(".operating-connection > summary")).to_be_visible()
+                    expect(page.locator("#madar-connectivity")).not_to_be_visible()
                 return page
 
             def headings(page, selector):
@@ -104,6 +109,11 @@ class OperatingWorkspace(unittest.TestCase):
                     const r=document.querySelector('.operating-main').getBoundingClientRect();
                     return r.left>=-2 && r.right<=innerWidth+2;
                 }"""),f"main overflow {w}x{h}")
+                self.assertTrue(page.evaluate("""() => {
+                    const header=document.querySelector('body > header');
+                    const controls=[...header.querySelectorAll('.brand,.operating-account>summary,.operating-connection>summary')];
+                    return controls.every(n=>{const r=n.getBoundingClientRect();return r.left>=-1 && r.right<=innerWidth+1;});
+                }"""),f"header overflow {w}x{h}")
                 selector=".operating-bottom" if w<=740 else ".operating-sidebar"
                 expect(page.locator(selector)).to_be_visible()
                 active=page.locator(selector+" [aria-current=page]")
@@ -152,6 +162,23 @@ class OperatingWorkspace(unittest.TestCase):
                         viewport(page,width,height,role,"today")
                     page.set_viewport_size({"width":1440,"height":960})
                     capture(page,"owner-desktop.png")
+                    page.locator(".operating-account > summary").click()
+                    expect(page.locator(".operating-signout")).to_be_visible()
+                    expect(page.locator(".operating-account-identity bdi")).to_have_text("approval@example.test")
+                    capture(page,"owner-account-menu.png")
+                    page.locator(".operating-account > summary").press("Escape")
+                    expect(page.locator(".operating-signout")).not_to_be_visible()
+                    page.locator(".operating-connection > summary").click()
+                    expect(page.locator("#madar-connectivity")).to_be_visible()
+                    page.locator(".operating-connection > summary").click()
+                    expect(page.locator("#madar-connectivity")).not_to_be_visible()
+                    page.locator(".operating-menu-trigger").click()
+                    page.get_by_role("searchbox",name="ابحث عن قسم").fill("العملاء")
+                    expect(page.locator(".operating-menu [data-section=customers]")).to_be_visible()
+                    expect(page.locator(".operating-menu [data-section=sales]")).not_to_be_visible()
+                    page.locator(".operating-menu [data-section=customers]").click()
+                    expect(page.locator(".operating-shell")).to_have_attribute("data-page","customers")
+                    proof["account_and_directory"]=True
                     # Keyboard navigation uses the same existing, named buttons.
                     btn=page.locator(".operating-sidebar [data-section=customers]")
                     btn.focus()
@@ -160,6 +187,11 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-page-heading h1")).to_be_focused()
                     navigate(page,"sales")
                     expect(page.get_by_role("heading",name="طلب جديد",exact=True)).to_be_visible()
+                    page.locator(".operating-account > summary").click()
+                    page.locator(".operating-signout").click()
+                    expect(page.locator("input[name=email]")).to_be_visible()
+                    self.assertEqual(1,page.locator("#madar-connectivity").count())
+                    proof["signout_verified"]=True
                 elif role=="accountant":
                     expect(page.locator(".operating-shell")).to_have_attribute("data-page","finance")
                     viewport(page,w,h,role,"finance")
@@ -179,7 +211,11 @@ class OperatingWorkspace(unittest.TestCase):
                     self.assertNotIn("procurement",proof["role_checks"][role]["routes"])
                     for width,height in [(360,800),(390,844)]:
                         viewport(page,width,height,role,"today")
+                    page.get_by_text("آخر قراءة ناجحة:",exact=False).wait_for()
                     capture(page,"rep-mobile.png")
+                    page.locator(".operating-bottom button[aria-haspopup=dialog]").click()
+                    capture(page,"rep-sections.png")
+                    page.locator(".operating-menu button",has_text="إغلاق").click()
                     # Access the existing collection form from a single action, preserve
                     # draft through route changes, and submit against genuine PG.
                     t=time.monotonic()
@@ -194,6 +230,8 @@ class OperatingWorkspace(unittest.TestCase):
                     collection.locator("input[name=amount]").fill("25")
                     navigate(page,"customers")
                     navigate(page,"finance")
+                    expect(collection.locator("input[name=amount]")).to_have_value("25")
+                    page.locator(".operating-actions [data-action=collect]").click()
                     expect(collection.locator("input[name=amount]")).to_have_value("25")
                     capture(page,"rep-collection.png")
                     statement="/customers/"+c.rep_customer+"/statement"

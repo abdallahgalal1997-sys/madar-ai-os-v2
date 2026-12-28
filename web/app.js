@@ -46,6 +46,39 @@ const workspace = document.querySelector('#workspace');
 const session = document.querySelector('#session');
 const brand = document.querySelector('.brand');
 const notice = document.querySelector('#notice');
+const operatingIndicator=document.getElementById('madar-connectivity');
+const operatingLiveSummary=document.getElementById('madar-live-summary');
+let operatingConnectionObserver;
+function restoreOperatingStatus(){
+  operatingConnectionObserver?.disconnect();operatingConnectionObserver=null;
+  if(operatingIndicator&&operatingLiveSummary){notice.before(operatingIndicator,operatingLiveSummary);}
+}
+function operatingStatusControl(){
+  const dot=el('span',{className:'operating-connection-dot'});
+  const label=el('span',{className:'operating-connection-label'});
+  const summary=el('summary',{},dot,label);summary.setAttribute('aria-live','polite');
+  const detail=el('details',{className:'operating-connection'},summary,
+    el('div',{className:'operating-popover operating-connection-body'},el('h2',{},'حالة الاتصال'),operatingIndicator,operatingLiveSummary));
+  function update(){
+    const state=operatingIndicator.dataset.connection;
+    const stale=Boolean(operatingLiveSummary.querySelector('button'));
+    detail.dataset.connection=stale?'stale':state||'checking';
+    label.textContent=stale?'تحديث متاح':state==='ONLINE'?'متصل':state==='OFFLINE'?'غير متصل':state==='SYNC ERROR'?'تعذر التحديث':'جارٍ التحقق';
+    summary.title=label.textContent;summary.setAttribute('aria-label','حالة الاتصال: '+label.textContent);
+  }
+  operatingConnectionObserver=new MutationObserver(update);
+  operatingConnectionObserver.observe(operatingIndicator,{attributes:true,childList:true,subtree:true});
+  operatingConnectionObserver.observe(operatingLiveSummary,{attributes:true,childList:true,subtree:true});
+  update();return detail;
+}
+function operatingAccountControl(activeUser,logout){
+  const summary=el('summary',{},el('span',{className:'operating-avatar'},uiIcon('person')),el('span',{className:'operating-account-label'},'حسابي'),uiIcon('arrow'));
+  summary.setAttribute('aria-label','حسابي وإعدادات المظهر');
+  const content=el('div',{className:'operating-popover operating-account-body'},el('div',{className:'operating-account-identity'},el('strong',{},'حسابي'),el('bdi',{},activeUser.email)),appearanceControls(activeUser),logout);
+  const details=el('details',{className:'operating-account'},summary,content);
+  details.addEventListener('keydown',e=>{if(e.key==='Escape'&&details.open){e.preventDefault();details.open=false;summary.focus();}});
+  return details;
+}
 const roles = {owner:'مالك', accountant:'محاسب', rep:'مندوب'};
 const states = {waiting:'بانتظار الاعتماد', invoiced:'مفوتر',
   preparing:'قيد التجهيز', ready:'جاهز للشحن', shipped:'تم الشحن', cancelled:'ملغى'};
@@ -494,11 +527,18 @@ const brandAccents = [['teal','كحلي وتركواز'],['blue','أزرق'],['s
 function setIdentity(identity) {
   if (!identity) {
     delete document.body.dataset.accent;
+    brand.href=operatingPreview?'/?ui=operating':'/';
     brand.replaceChildren('مدار ',el('span',{},'MADAR'));
     document.title = 'مدار';
     return;
   }
   document.body.dataset.accent = identity.accent;
+  if(operatingPreview){
+    brand.href='/?ui=operating';
+    brand.replaceChildren(el('span',{className:'operating-brand-emblem'},luxeMark()),el('span',{className:'operating-brand-text'},el('strong',{},'MADAR'),el('small',{},'مدار للأعمال')),
+      el('span',{className:'operating-company-identity'},...(identity.logo_url?[el('img',{src:identity.logo_url,alt:'',className:'company-logo'})]:[]),el('span',{},identity.public_name)));
+    document.title=identity.public_name+' · مدار';return;
+  }
   const logo = identity.logo_url ? [el('img',{src:identity.logo_url,alt:'',className:'company-logo'})] : [];
   brand.replaceChildren(...logo,el('strong',{},identity.public_name),...(luxePreview?[el('span',{className:'luxe-brand-lockup'},luxeMark(),el('span',{className:'luxe-brand-signature'},'MADAR',el('small',{className:'experience-name'},experienceName())))]:[]));
   document.title = identity.public_name + ' · مدار';
@@ -6063,7 +6103,7 @@ function operatingWorkspace(path, data, parts, quick) {
     ['today','sales','customers','inventory','procurement','finance','reports','field','commerce','notifications','settings'];
   for(const [id,node] of parts){if(!groups.has(id))groups.set(id,[]);groups.get(id).push(node);}
   const keys=plan.filter(id=>groups.has(id));
-  const header=el('div',{className:'operating-page-heading'},el('span',{className:'operating-role'},roles[role]||role));
+  const header=el('div',{className:'operating-page-heading'},el('span',{className:'operating-role'},data.restricted?'قراءة مقيدة':roles[role]||role,el('span',{className:'operating-mobile-company'},' · '+data.branding.public_name)));
   const title=el('h1',{tabIndex:-1});header.append(title);
   const dateLabel=el('p',{className:'operating-date'},new Intl.DateTimeFormat('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'}).format(new Date()));header.append(dateLabel);
   const toolbar=el('div',{className:'operating-actions'});
@@ -6071,6 +6111,11 @@ function operatingWorkspace(path, data, parts, quick) {
   const sidebar=el('nav',{className:'operating-sidebar'});sidebar.setAttribute('aria-label','أقسام العمل');
   const menu=el('dialog',{className:'operating-menu'});menu.setAttribute('aria-label','كل أقسام العمل');
   const menuList=el('nav');menuList.setAttribute('aria-label','كل الأقسام');
+  const menuSearch=el('input',{type:'search',placeholder:'ابحث عن قسم',className:'operating-menu-search'});
+  menuSearch.setAttribute('aria-label','ابحث عن قسم');
+  const menuEmpty=el('p',{className:'empty',hidden:true},'لا يوجد قسم مطابق.');
+  menuSearch.addEventListener('input',()=>{const q=menuSearch.value.trim();let count=0;for(const b of menuList.querySelectorAll('button[data-section]')){b.hidden=!b.textContent.includes(q);if(!b.hidden)count++;}menuEmpty.hidden=count>0;});
+  function openDirectory(){menuSearch.value='';menuSearch.dispatchEvent(new Event('input'));menu.showModal();menuSearch.focus();}
   const bottom=el('nav',{className:'operating-bottom'});bottom.setAttribute('aria-label','التنقل السريع');
   const layout=el('div',{className:'operating-shell'});layout.dataset.role=role;
   let current='';
@@ -6081,6 +6126,22 @@ function operatingWorkspace(path, data, parts, quick) {
     if(!buttons.has(id))buttons.set(id,[]);buttons.get(id).push(btn);
     where.append(btn);return btn;
   }
+  // The route model is permission-filtered before any navigation is rendered.
+  // Inline groups establish a consistent workspace hierarchy, not separate themes.
+  const navigationGroups=[
+    ['مساحة العمل',role==='accountant'?['today','finance','reports']:['today','reports']],
+    ['العلاقات والمبيعات',['sales','customers','commerce']],
+    ['التشغيل',['inventory','procurement','field']],
+    ['الإدارة',['finance','notifications','settings']]
+  ];
+  const groupedKeys=new Set();
+  for(const [label,ids] of navigationGroups){
+    const available=ids.filter(id=>keys.includes(id)&&!groupedKeys.has(id));
+    if(!available.length)continue;
+    sidebar.append(el('div',{className:'operating-nav-group'},label));
+    for(const id of available){link(id,sidebar);groupedKeys.add(id);}
+  }
+  for(const id of keys.filter(id=>!groupedKeys.has(id)))link(id,sidebar);
   for(const id of keys){
     const page=el('div',{className:'operating-page',id:'operating-page-'+id});
     page.hidden=true;
@@ -6092,16 +6153,15 @@ function operatingWorkspace(path, data, parts, quick) {
       if(destination.options.length>2){destination.setAttribute('aria-label','وظائف '+titles[id]);destination.onchange=()=>{const value=destination.value;if(value!==''){openNode(nodes[Number(value)],true);destination.value='';}};page.append(el('nav',{className:'operating-section-navigation'},el('span',{},'داخل القسم'),destination));}
     }
     page.append(...nodes);panels.set(id,page);content.append(page);
-    if(['reports','settings'].includes(id)&&sidebar.children.length)sidebar.append(el('div',{className:'operating-nav-divider'}));
-    link(id,sidebar);link(id,menuList);
+    link(id,menuList);
   }
   const mobilePlan=role==='rep'?['today','customers','sales','field']:role==='accountant'?['today','finance','customers','reports']:['today','sales','finance','customers'];
   for(const id of mobilePlan.filter(k=>groups.has(k)))link(id,bottom);
-  const more=el('button',{type:'button',className:'operating-nav-button',onclick:()=>menu.showModal()},uiIcon('menu'),el('span',{},'المزيد'));
+  const more=el('button',{type:'button',className:'operating-nav-button',onclick:openDirectory},uiIcon('menu'),el('span',{},'الأقسام'));
   more.setAttribute('aria-haspopup','dialog');bottom.append(more);
-  const openMenu=el('button',{type:'button',className:'secondary operating-menu-trigger',onclick:()=>menu.showModal()},uiIcon('menu'),'الأقسام');
+  const openMenu=el('button',{type:'button',className:'secondary operating-menu-trigger',onclick:openDirectory},uiIcon('search'),'بحث في الأقسام');
   openMenu.setAttribute('aria-haspopup','dialog');
-  menu.append(el('div',{className:'operating-menu-head'},el('h2',{},'أقسام العمل'),el('button',{type:'button',className:'secondary',onclick:()=>menu.close()},'إغلاق')),menuList);
+  menu.append(el('div',{className:'operating-menu-head'},el('h2',{},'أقسام العمل'),el('button',{type:'button',className:'secondary',onclick:()=>menu.close()},'إغلاق')),menuSearch,menuList,menuEmpty);
   function open(id,moveFocus=false){
     if(!groups.has(id))return false;
     const changed=current!==id;current=id;companyPages.set(path,id);
@@ -6123,7 +6183,9 @@ function operatingWorkspace(path, data, parts, quick) {
     if(focus){node.tabIndex=-1;node.focus({preventScroll:true});}
     return true;
   }
-  const chrome=el('div',{className:'operating-main'},el('div',{className:'operating-page-head'},header,openMenu),toolbar,content);
+  const chrome=el('div',{className:'operating-main'},
+    el('div',{className:'operating-page-head'},header,el('div',{className:'operating-page-tools'},openMenu,toolbar)),content);
+  layout.dataset.foundation='orbit';
   layout.append(sidebar,chrome,bottom,menu);
   const preferred=companyPages.get(path);
   open(groups.has(preferred)?preferred:!data.restricted&&role==='accountant'&&groups.has('finance')?'finance':keys[0]);
@@ -6325,8 +6387,7 @@ function postgresStagingCompany(path, data, refresh, version) {
       {id:'field',page:'field',node:fieldPanel.section,label:'الزيارات',icon:'pin',home:data.role==='rep'},
       {id:'cash',page:'finance',node:cashPanel,label:data.role==='rep'?'عهدة التحصيل':'الخزينة',icon:'wallet',home:data.role==='accountant'}
     ];
-    // Rep daily work is first; the live summary remains available below it.
-    if(dayPanel){const ix=parts.findIndex(([,node])=>node===dayPanel);parts.unshift(parts.splice(ix,1)[0]);}
+    // Lead with verified live operational data; the existing daily workspace remains available below it.
     operatingNav=operatingWorkspace(path,data,parts,quick);
     workspace.replaceChildren(operatingNav.layout);
   }else{
@@ -6685,6 +6746,7 @@ function clearCompanyCaches() {
 
 function showLogin() {
   window.MadarLive?.setScope(null);
+  restoreOperatingStatus();
   clearInterval(notificationTimer);
   company=null; user=null;
   delete document.body.dataset.workspace;
@@ -6724,10 +6786,14 @@ async function start() {
     } catch (error) {
       status(errorMessage(error), true);
     }
-  }}, 'خروج');
+  }}, operatingPreview&&!user.master?'تسجيل الخروج':'خروج');
+  restoreOperatingStatus();
   applyAppearance(user.appearance);
   const accountIdentity=el('bdi',{className:'v2-account-email'},user.email);
-  session.replaceChildren(luxePreview?el('div',{className:'luxe-account-chip'},el('span',{className:'luxe-account-glyph'},uiIcon('person')),el('div',{className:'luxe-account-copy'},accountIdentity,el('small',{},user.master?'إدارة المنصة':'الحساب الحالي'))):accountIdentity, experienceControl(), appearanceControls(user), logout);
+  if(operatingPreview&&!user.master){
+    logout.classList.add('operating-signout');
+    session.replaceChildren(operatingStatusControl(),operatingAccountControl(user,logout));
+  }else session.replaceChildren(luxePreview?el('div',{className:'luxe-account-chip'},el('span',{className:'luxe-account-glyph'},uiIcon('person')),el('div',{className:'luxe-account-copy'},accountIdentity,el('small',{},user.master?'إدارة المنصة':'الحساب الحالي'))):accountIdentity, experienceControl(), appearanceControls(user), logout);
   if (user.master && user.mode === 'postgres_staging') {
     await showStagingAutomationCompanies();
   } else if (user.master) {
@@ -6749,7 +6815,7 @@ async function start() {
         try { await showCompany(picker.value); }
         catch (error) { status(errorMessage(error), true); }
       };
-      session.insertBefore(picker, logout);
+      logout.parentElement.insertBefore(picker, logout);
     }
     await showCompany(companyId, companyId === inbox && /^[0-9]{1,18}$/.test(eventId || '') ? eventId : null);
   } else {
