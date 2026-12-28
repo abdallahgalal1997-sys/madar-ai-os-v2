@@ -81,32 +81,18 @@ class RecoveryContract(unittest.TestCase):
                 failure=str(exc)
             results={p.name:json.loads(p.read_text()) for p in out.glob("*.json")}
             return failure,call.call_args_list,results
-    def test_retry_corrects_invalid_json(self):
-        error,calls,files=self.run_propose([self.model_response("not JSON"),self.model_response(json.dumps(self.proposal))])
-        self.assertIsNone(error)
-        self.assertEqual(len(calls),2)
-        self.assertEqual(calls[1].args[-1],"invalid_json_response")
-        self.assertEqual(files["attempts.json"][0]["reason"],"invalid_json_response")
-        self.assertEqual(files["model.json"]["calls"],2)
-        self.assertIn("proposal.json",files)
-    def test_retry_exhaustion_no_candidate(self):
-        error,calls,files=self.run_propose([self.model_response("{}")]*2)
-        self.assertIn("after two attempts",error)
-        self.assertEqual(len(calls),2)
+    def test_model_only_task_refused_without_call(self):
+        error,calls,files=self.run_propose([])
+        self.assertIn("external inference disabled",error)
+        self.assertEqual(len(calls),0)
+        self.assertEqual(files["attempts.json"][0]["status"],"blocked")
         self.assertNotIn("proposal.json",files)
-    def test_billing_or_infrastructure_stops_without_retry(self):
-        for reason in ("zero cost not confirmed","OpenRouter HTTP 429","OpenRouter connection/response failure"):
-            with self.subTest(reason=reason):
-                error,calls,files=self.run_propose([ValueError(reason)])
-                self.assertEqual(error,reason)
-                self.assertEqual(len(calls),1)
-                self.assertEqual(files["attempts.json"][0]["status"],"blocked")
-                self.assertNotIn("proposal.json",files)
-    def test_unsafe_patch_not_retried(self):
-        unsafe=dict(self.proposal,new="    return open('private')")
-        error,calls,files=self.run_propose([self.model_response(json.dumps(unsafe))])
+
+    def test_unsafe_director_patch_rejected(self):
+        self.proposal["new"]="    return open('private')"
+        error,calls,files=self.run_propose([],director=True)
         self.assertIn("unsafe",error)
-        self.assertEqual(len(calls),1)
+        self.assertEqual(len(calls),0)
         self.assertNotIn("proposal.json",files)
     def test_director_uses_same_gate_without_model_call(self):
         error,calls,files=self.run_propose([],director=True)
@@ -135,54 +121,12 @@ class RecoveryContract(unittest.TestCase):
             runner.parse_response(self.model_response('{"old":"a","old":"b","new":"c"}')[0])
 
 
-class OpenRouterRecovery(unittest.TestCase):
-    def test_daily_exhaustion_never_calls_inference(self):
-        with patch.object(runner,"free_quota",return_value="exhausted"), patch.object(runner.urllib.request,"urlopen") as call:
-            with self.assertRaisesRegex(ValueError,"daily quota exhausted"):
+class ExternalInferenceDisabled(unittest.TestCase):
+    def test_legacy_model_entry_point_is_fail_closed(self):
+        with patch("urllib.request.urlopen") as network:
+            with self.assertRaisesRegex(ValueError,"external inference disabled"):
                 runner.request_model("synthetic","p","d")
-            call.assert_not_called()
-
-    def test_rate_retry_uses_free_only_and_waits(self):
-        import io
-        def response(value):
-            return io.BytesIO(json.dumps(value).encode())
-        error=runner.urllib.error.HTTPError("https://openrouter.ai/api/v1/chat/completions",429,"rate",
-            {"Retry-After":"30"},response({"error":{"metadata":{"limit_source":"not_trusted","secret":"DO_NOT_LOG"}}}))
-        ok={"usage":{"cost":0},"model":"example/coder:free"}
-        with patch.object(runner,"free_quota",return_value="available"), patch.object(runner,"free_fallback_models",return_value=["example/coder:free"]), patch.object(runner.time,"sleep") as sleep, patch.object(runner.urllib.request,"urlopen",side_effect=[error,response(ok)]) as call:
-            self.assertEqual(runner.request_model("synthetic","p","d"),(ok,"example/coder:free"))
-            sleep.assert_called_once_with(30)
-            self.assertEqual(call.call_count,2)
-            first,second=[json.loads(c.args[0].data) for c in call.call_args_list]
-            self.assertEqual(first["model"],"openrouter/free")
-            self.assertEqual(second["models"],["example/coder:free"])
-            self.assertEqual(second["provider"]["data_collection"],"deny")
-            self.assertEqual(second["provider"]["max_price"]["prompt"],0)
-
-    def test_long_wait_defers_without_second_inference(self):
-        import io
-        error=runner.urllib.error.HTTPError("https://openrouter.ai/api/v1/chat/completions",429,"rate",
-            {"Retry-After":"3600"},io.BytesIO(b"{}"))
-        with patch.object(runner,"free_quota",return_value="available"), patch.object(runner.time,"sleep") as sleep, patch.object(runner.urllib.request,"urlopen",side_effect=error) as call:
-            with self.assertRaisesRegex(ValueError,"deferred"):
-                runner.request_model("synthetic","p","d")
-            self.assertEqual(call.call_count,1)
-            sleep.assert_not_called()
-
-    def test_catalog_excludes_paid_and_nontext_models(self):
-        import io
-        def row(mid,pricing,output=("text",)):
-            return dict(id=mid,pricing=pricing,context_length=32000,architecture=dict(input_modalities=["text"],output_modalities=list(output)))
-        rows=[row("example/coder:free",{"prompt":"0","completion":"0"}),row("example/paid:free",{"prompt":"0","completion":"1"}),row("example/not-free",{"prompt":"0","completion":"0"}),row("example/image:free",{"prompt":"0","completion":"0"},("image",))]
-        with patch.object(runner.urllib.request,"urlopen",return_value=io.BytesIO(json.dumps({"data":rows}).encode())):
-            self.assertEqual(runner.free_fallback_models(),["example/coder:free"])
-
-    def test_paid_response_rejected_without_retry(self):
-        import io
-        with patch.object(runner,"free_quota",return_value="available"), patch.object(runner.urllib.request,"urlopen",return_value=io.BytesIO(b'{"usage":{"cost":0.01}}')) as call:
-            with self.assertRaisesRegex(ValueError,"zero cost not confirmed"):
-                runner.request_model("synthetic","p","d")
-            self.assertEqual(call.call_count,1)
+            network.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()

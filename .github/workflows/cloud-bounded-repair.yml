@@ -106,11 +106,6 @@ jobs:
       - name: Prepare a single reviewed proposal offline
         if: steps.reproduce.outputs.repair_needed == 'true' && steps.select.outputs.mode == 'director'
         run: python tools/cloud_bounded_repair.py propose
-      - name: Ask free OpenRouter for a single bounded patch
-        if: steps.reproduce.outputs.repair_needed == 'true' && steps.select.outputs.mode == 'model'
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: python tools/cloud_bounded_repair.py propose
       - name: Publish reproduction evidence and proposal
         if: always()
         uses: actions/upload-artifact@v4

@@ -88,6 +88,17 @@ class SequenceTests(unittest.TestCase):
                          ["madar/file1.py", "madar/file2.py"])
         self.external.assert_not_called()
 
+    def test_single_model_only_marker_rejected(self):
+        task=dict(self.tasks[0])
+        task.pop("director_proposal")
+        r.TASK.write_text(json.dumps(task))
+        r.git("add","queue.json")
+        r.git("commit","-qm","legacy model marker")
+        os.environ["GITHUB_SHA"]=r.git("rev-parse","HEAD")
+        with self.assertRaisesRegex(ValueError,"external inference disabled"):
+            seq.mode()
+        self.external.assert_not_called()
+
     def test_duplicate_or_conflicting_work_refused(self):
         self.tasks[1]["file"] = self.tasks[0]["file"]
         self.commit_marker()

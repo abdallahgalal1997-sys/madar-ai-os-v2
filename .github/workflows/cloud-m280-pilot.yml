@@ -10,47 +10,7 @@ concurrency:
   group: madar-cloud-m280-pilot
   cancel-in-progress: false
 jobs:
-  router-smoke:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    steps:
-      - name: Verify free-only OpenRouter connectivity without sending source
-        env:
-          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-        run: |
-          python3 - <<'PY'
-          import json, os, sys, urllib.request, urllib.error
-          key = os.environ.get("OPENROUTER_API_KEY")
-          if not key:
-              sys.exit("Missing OPENROUTER_API_KEY repository secret")
-          payload = {
-              "model": "openrouter/free",
-              "messages": [{"role": "user", "content": "Reply only OK. Synthetic connectivity test."}],
-              "max_tokens": 32,
-              "provider": {"data_collection": "deny"}
-          }
-          request = urllib.request.Request(
-              "https://openrouter.ai/api/v1/chat/completions",
-              data=json.dumps(payload).encode(),
-              headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}
-          )
-          try:
-              with urllib.request.urlopen(request, timeout=45) as response:
-                  result = json.load(response)
-          except urllib.error.HTTPError as error:
-              sys.exit("OpenRouter HTTP " + str(error.code))
-          except (OSError, ValueError):
-              sys.exit("OpenRouter connectivity or response failure")
-          cost = result.get("usage", {}).get("cost")
-          if cost is not None and float(cost) != 0:
-              sys.exit("Non-zero cost reported; stop immediately")
-          if not result.get("choices") or result.get("error"):
-              sys.exit("No successful model response")
-          print("OpenRouter free-router connectivity verified; no repository content sent")
-          print("Reported cost:", cost if cost is not None else "not supplied")
-          PY
   acceptance:
-    needs: router-smoke
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:

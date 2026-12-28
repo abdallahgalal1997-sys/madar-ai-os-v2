@@ -39,7 +39,8 @@ def mode():
         runner.output("mode", "sequence")
     else:
         runner.load_task()
-        runner.output("mode", "director" if "director_proposal" in data else "model")
+        require("director_proposal" in data, "external_inference_disabled")
+        runner.output("mode", "director")
 
 
 def manifest():
