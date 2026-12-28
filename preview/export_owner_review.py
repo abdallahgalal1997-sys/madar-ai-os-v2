@@ -87,6 +87,7 @@ def main():
                 page.locator('input[name=password]').fill(PASSWORD)
                 page.get_by_role('button',name='دخول',exact=True).click()
                 expect(page.locator('.operating-shell')).to_have_attribute('data-role',role)
+                page.locator('.operating-sidebar [data-section="today"]').click()
                 page.get_by_text('آخر قراءة ناجحة:',exact=False).wait_for()
                 routes=page.locator('.operating-sidebar [data-section]').evaluate_all('(els)=>els.map(e=>e.dataset.section)')
                 for route in routes:
