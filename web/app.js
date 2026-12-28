@@ -6065,6 +6065,7 @@ function operatingWorkspace(path, data, parts, quick) {
   const keys=plan.filter(id=>groups.has(id));
   const header=el('div',{className:'operating-page-heading'},el('span',{className:'operating-role'},roles[role]||role));
   const title=el('h1',{tabIndex:-1});header.append(title);
+  const dateLabel=el('p',{className:'operating-date'},new Intl.DateTimeFormat('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'}).format(new Date()));header.append(dateLabel);
   const toolbar=el('div',{className:'operating-actions'});
   const content=el('div',{className:'operating-pages'});
   const sidebar=el('nav',{className:'operating-sidebar'});sidebar.setAttribute('aria-label','أقسام العمل');
@@ -6076,12 +6077,22 @@ function operatingWorkspace(path, data, parts, quick) {
   function link(id,where){
     const btn=el('button',{type:'button',className:'operating-nav-button',onclick:()=>{if(menu.open)menu.close();open(id,true);}},uiIcon(navIcons[id]|| (id==='commerce'?'store':'layers')),el('span',{},titles[id]));
     btn.dataset.section=id;btn.setAttribute('aria-controls','operating-page-'+id);
+    if(where===bottom){const short={today:role==='rep'?'يومي':'الرئيسية',sales:'الطلبات',field:'الزيارات',finance:'المالية',customers:'العملاء',reports:'التقارير'};btn.lastElementChild.textContent=short[id]||titles[id];btn.setAttribute('aria-label',titles[id]);}
     if(!buttons.has(id))buttons.set(id,[]);buttons.get(id).push(btn);
     where.append(btn);return btn;
   }
   for(const id of keys){
     const page=el('div',{className:'operating-page',id:'operating-page-'+id});
-    page.hidden=true;page.append(...groups.get(id));panels.set(id,page);content.append(page);
+    page.hidden=true;
+    const nodes=groups.get(id);
+    if(['finance','sales','inventory','field','reports','procurement'].includes(id)&&nodes.length>1){
+      const destination=el('select',{className:'operating-section-select'});
+      destination.append(el('option',{value:''},'انتقل إلى وظيفة داخل القسم'));
+      nodes.forEach((node,i)=>{const name=node.querySelector('h2')?.textContent?.trim();if(name){destination.append(el('option',{value:String(i)},name));}});
+      if(destination.options.length>2){destination.setAttribute('aria-label','وظائف '+titles[id]);destination.onchange=()=>{const value=destination.value;if(value!==''){openNode(nodes[Number(value)],true);destination.value='';}};page.append(el('nav',{className:'operating-section-navigation'},el('span',{},'داخل القسم'),destination));}
+    }
+    page.append(...nodes);panels.set(id,page);content.append(page);
+    if(['reports','settings'].includes(id)&&sidebar.children.length)sidebar.append(el('div',{className:'operating-nav-divider'}));
     link(id,sidebar);link(id,menuList);
   }
   const mobilePlan=role==='rep'?['today','customers','sales','field']:role==='accountant'?['today','finance','customers','reports']:['today','sales','finance','customers'];
@@ -6094,7 +6105,7 @@ function operatingWorkspace(path, data, parts, quick) {
   function open(id,moveFocus=false){
     if(!groups.has(id))return false;
     const changed=current!==id;current=id;companyPages.set(path,id);
-    title.textContent=titles[id];layout.dataset.page=id;
+    title.textContent=titles[id];dateLabel.hidden=id!=='today';layout.dataset.page=id;
     for(const [key,page] of panels){page.hidden=key!==id;for(const b of buttons.get(key))key===id?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');}
     toolbar.replaceChildren(...quick.filter(a=>(a.page===id||id==='today'&&a.home)&&panels.has(a.page)).map(a=>{
       const b=el('button',{type:'button',className:'secondary operating-action',onclick:()=>openNode(a.node,true)},uiIcon(a.icon),a.label);
@@ -6199,16 +6210,60 @@ function postgresStagingCompany(path, data, refresh, version) {
     ['الطلبات',openPanel(orderPanel)],['العهدة',openPanel(cashPanel)],['التقارير',openPanel(insights)]
   ],refresh,canCollect,null,null,{customers:data.customers,canDeliver:canSales,openSales:openPanel(insights),openCollections:openPanel(collectionPanel||cashPanel),openHandover:openPanel(cashPanel)}):null;
   const livePanelBody=el('div',{},el('p',{},'جارٍ قراءة بيانات نطاق العمل…'));
-  const livePanel=panel('التحديثات التشغيلية',el('p',{className:'stock-hint'},'قراءة تلقائية للطلبات والمخزون والتنبيهات المصرح بها. لا تستبدل النماذج المفتوحة.'),livePanelBody);
+  const livePanel=operatingPreview?panel('التحديثات التشغيلية',livePanelBody):panel('التحديثات التشغيلية',el('p',{className:'stock-hint'},'قراءة تلقائية للطلبات والمخزون والتنبيهات المصرح بها. لا تستبدل النماذج المفتوحة.'),livePanelBody);
+  if(operatingPreview)livePanel.classList.add('operating-overview');
   livePanel.dataset.liveSummary='true';let liveTicket=0;
+  // The owner overview is a read projection of the existing reports/live-summary
+  // API; monetary values are never inferred from order rows or synthetic UI data.
+  function operatingMetric(key,title,value,period,icon,target){
+    const available=typeof value==='number'&&Number.isFinite(value);
+    const node=el('button',{type:'button',className:'secondary operating-kpi',onclick:()=>goNode(target,true)},
+      el('div',{className:'operating-kpi-head'},el('span',{},title),el('span',{className:'operating-kpi-icon'},uiIcon(icon))),
+      el('strong',{},available?el('bdi',{},money.format(value/100)):'—'),
+      el('small',{},available?period:'لم تتوفر قراءة هذا المؤشر'));
+    node.dataset.metric=key;if(available)node.dataset.minor=String(value);return node;
+  }
+  function projectedOverview(state,report,liveOrders){
+    const waiting=state.orders.filter(x=>x.state==='waiting').length;
+    const inPreparation=state.orders.filter(x=>x.state==='preparing'||x.state==='ready').length;
+    const shipped=state.orders.filter(x=>x.state==='shipped').length;
+    const row=(title,count,icon,node)=>{
+      const b=el('button',{type:'button',className:'secondary operating-decision',onclick:()=>goNode(node,true)},el('span',{className:'operating-decision-icon'},uiIcon(icon)),el('span',{},title),el('strong',{},String(count)),uiIcon('arrow'));
+      return b;
+    };
+    const open=(title,node)=>el('button',{type:'button',className:'secondary operating-view-link',onclick:()=>goNode(node,true)},title,uiIcon('arrow'));
+    const fresh=el('p',{className:'operating-fresh'},el('span',{className:'operating-status-dot'}),'آخر قراءة ناجحة: '+new Date().toLocaleTimeString('ar-EG'));
+    const stock=table(['الصنف','الكمية','محجوز','متاح'],state.inventory.map(r=>[r.name,String(r.stock),String(r.reserved),String(r.stock-r.reserved)]));
+    const reportCards=data.role!=='rep'?el('div',{className:'operating-kpis'},
+      operatingMetric('net_sales','صافي المبيعات',report?.net_sales,'اليوم · بعد المرتجعات','chart',insights),
+      operatingMetric('receipts','التحصيلات',report?.totals?.receipt?.amount,'اليوم · حركات مرحلة','wallet',collectionPanel||cashPanel),
+      operatingMetric('due','مستحقات العملاء',report?.snapshot?.due,'الرصيد الحالي','users',accounts),
+      operatingMetric('cash','رصيد الخزينة',report?.snapshot?.cash,'الرصيد الحالي','coins',cashPanel)):null;
+    const decisions=el('div',{className:'operating-decision-block'},el('div',{className:'operating-block-head'},el('div',{},el('h3',{},'متابعة العمليات'),el('small',{},'من أحدث '+state.orders.length+' طلب معروض')),open('عرض الطلبات',orderPanel)),
+      el('div',{className:'operating-decision-grid'},
+      row('بانتظار الاعتماد',waiting,'check',orderPanel),
+      row('تجهيز أو جاهز للشحن',inPreparation,'box',orderPanel),
+      row('تم الشحن',shipped,'truck',orderPanel),
+      row('إشعارات غير مقروءة',state.notifications_unread,'bell',inbox.section)));
+    const ordersCard=el('div',{className:'operating-detail-card'},el('div',{className:'operating-block-head'},el('h3',{},'أحدث الطلبات'),open('كل الطلبات',orderPanel)),el('div',{className:'operating-data-window'},liveOrders));
+    const stockCard=el('div',{className:'operating-detail-card'},el('div',{className:'operating-block-head'},el('h3',{},data.role==='rep'?'عهدتي من الأصناف':'المخزون الرئيسي')),el('div',{className:'operating-data-window'},stock));
+    return [fresh,...(reportCards?[reportCards]:[]),decisions,el('div',{className:'operating-detail-grid'},ordersCard,stockCard)];
+  }
   async function updateLivePanel(){
     const ticket=++liveTicket;
     try{
-      const state=await api(path+'/live-summary');
+      const today=cairoDate.format(new Date());
+      const requests=[api(path+'/live-summary')];
+      if(operatingPreview&&data.role!=='rep')requests.push(api(path+'/reports?'+new URLSearchParams({from:today,to:today})));
+      const [liveResult,reportResult]=await Promise.allSettled(requests);
       if(ticket!==liveTicket||version!==viewVersion||!livePanelBody.isConnected)return;
-      const liveOrders=table(['الطلب','العميل','المبلغ','الحالة'],state.orders.map(o=>[String(o.number)+(o.channel==='ONLINE_STORE'?' · ONLINE STORE':''),o.customer_name,money.format(o.total/100),labels[o.state]||o.state]));
-      liveOrders.querySelectorAll('tbody tr').forEach((row,i)=>{if(state.orders[i])row.dataset.liveOrder=state.orders[i].id;});
-      livePanelBody.replaceChildren(el('small',{},'آخر قراءة ناجحة: '+new Date().toLocaleTimeString('ar-EG')),
+      if(liveResult.status!=='fulfilled')throw liveResult.reason;
+      const state=liveResult.value;
+      const liveOrders=table(['الطلب','العميل','المبلغ','الحالة'],state.orders.map(o=>[String(o.number)+(o.channel==='ONLINE_STORE'?' · ONLINE STORE':''),o.customer_name,money.format(o.total/100),operatingPreview?el('span',{className:'operating-order-state'},labels[o.state]||o.state):labels[o.state]||o.state]));
+      liveOrders.querySelectorAll('tbody tr').forEach((row,i)=>{if(state.orders[i]){row.dataset.liveOrder=state.orders[i].id;const badge=row.querySelector('.operating-order-state');if(badge)badge.dataset.status=state.orders[i].state;}});
+      if(operatingPreview){
+        livePanelBody.replaceChildren(...projectedOverview(state,reportResult?.status==='fulfilled'?reportResult.value:null,liveOrders));
+      }else livePanelBody.replaceChildren(el('small',{},'آخر قراءة ناجحة: '+new Date().toLocaleTimeString('ar-EG')),
         stockMetric('إشعارات غير مقروءة',state.notifications_unread),panel('أحدث الطلبات',liveOrders),
         panel(data.role==='rep'?'عهدتي من الأصناف':'المخزون الرئيسي',table(['الصنف','الكمية','المحجوز'],state.inventory.map(r=>[r.name,String(r.stock),String(r.reserved)]))));
     }catch(e){if(ticket===liveTicket&&livePanelBody.isConnected)livePanelBody.replaceChildren(el('p',{className:'error'},'تعذر تحديث القراءة: '+errorMessage(e)));}

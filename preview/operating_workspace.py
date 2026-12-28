@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import time
 import unittest
+from datetime import datetime
+from madar import reports
 
 from playwright.sync_api import expect, sync_playwright
 from test_postgres_http_staging import PostgresFinanceTests
@@ -21,11 +23,37 @@ class OperatingWorkspace(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         fixture.setUp()
         c=fixture.case
+        # Populated, entirely synthetic business records created by the normal API.
+        client_a=fixture.post("/customers",{"name":"صيدلية الرواد - اختبار","phone":"01000000001","address":"عنوان تجريبي","rep":c.rep_id})["id"]
+        client_b=fixture.post("/customers",{"name":"متجر النور - اختبار","phone":"01000000002","address":"عنوان تجريبي","rep":c.rep_id})["id"]
+        product_a=fixture.post("/products",{"name":"كريم ترطيب 100 مل","price":18500,"stock":120,"category":None})["id"]
+        product_b=fixture.post("/products",{"name":"سيروم عناية 50 مل","price":9500,"stock":85,"category":None})["id"]
+        def order(customer,product,price,qty,stage):
+            result=fixture.post("/sales-documents/orders",{"customer":customer,"lines":[{"product":product,"qty":qty,"expected_unit_price":price}]})
+            self.assertEqual("waiting",result["status"])
+            endpoint="/orders/"+result["lines"][0]["id"]
+            if stage!="waiting":
+                for act in ("approve","ready","ship"):
+                    fixture.post(endpoint+"/"+act,{})
+            if stage=="delivered":
+                posted=fixture.post(endpoint+"/deliver",{"recipient":"مستلم تجريبي","delivery_note":"اختبار تشغيل","receipt_amount":50000})
+                self.assertEqual("invoiced",posted["status"])
+            return result
+        order(client_a,product_a,18500,12,"waiting")
+        order(client_b,product_b,9500,8,"shipped")
+        order(client_a,product_a,18500,10,"delivered")
+        fixture.post("/customers/"+c.rep_customer+"/receipts",{"amount":6000},fixture.rep)
+        fixture.post("/handovers",{"amount":4000},fixture.rep)
+        today=datetime.now(reports.CAIRO).date().isoformat()
+        daily=fixture.get("/reports?from="+today+"&to="+today)
+        expected_metrics={"net_sales":daily["net_sales"],"receipts":daily["totals"]["receipt"]["amount"],"due":daily["snapshot"]["due"],"cash":daily["snapshot"]["cash"]}
+        self.assertGreater(expected_metrics["net_sales"],0)
+        self.assertGreater(expected_metrics["receipts"],0)
         evidence=Path(os.environ.get("MADAR_SCREENSHOTS","ux-evidence"))
         evidence.mkdir(parents=True,exist_ok=True)
         url=f"http://127.0.0.1:{c.server.server_port}/"
         proof={"source_sha":os.environ.get("GITHUB_SHA","local"),"synthetic":True,
-               "production_approved":False,"role_checks":{},"viewports":[]}
+               "production_approved":False,"role_checks":{},"viewports":[],"verified_owner_metrics_minor":expected_metrics}
         errors=[]
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),
@@ -83,7 +111,21 @@ class OperatingWorkspace(unittest.TestCase):
                 visible_buttons=page.locator(selector+" button").evaluate_all(
                     "(nodes)=>nodes.filter(n=>n.getClientRects().length).map(n=>({h:n.getBoundingClientRect().height,w:n.getBoundingClientRect().width}))")
                 self.assertTrue(visible_buttons and all(x["h"]>=44 and x["w"]>=24 for x in visible_buttons),visible_buttons)
-                proof["viewports"].append({"role":role,"width":w,"height":h,"screen":screen})
+                # Verify the previously observed wrong fill/low contrast is fixed.
+                colors=page.locator(selector).evaluate("""nav=>{
+                  const active=nav.querySelector('button[aria-current=page]'),inactive=nav.querySelector('button:not([aria-current])');
+                  const rgb=s=>s.match(/[\\d.]+/g).map(Number);
+                  const luminance=c=>c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+                  const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+                  const measure=b=>{const css=getComputedStyle(b);let bg=rgb(css.backgroundColor);if(bg.length===4&&bg[3]===0)bg=rgb(getComputedStyle(nav).backgroundColor);
+                    return {background:css.backgroundColor,contrast:contrast(rgb(css.color),bg)};};
+                  return {active:active?measure(active):null,inactive:inactive?measure(inactive):null};
+                }""")
+                if colors["active"] and colors["inactive"]:
+                    self.assertNotEqual(colors["active"]["background"],colors["inactive"]["background"])
+                    self.assertGreaterEqual(colors["active"]["contrast"],4.5)
+                    self.assertGreaterEqual(colors["inactive"]["contrast"],4.5)
+                proof["viewports"].append({"role":role,"width":w,"height":h,"screen":screen,"nav_contrast":colors})
 
             for email,role,w,h in [("approval","owner",1440,960),
                                    ("procurement-accountant","accountant",1280,800),
@@ -103,6 +145,9 @@ class OperatingWorkspace(unittest.TestCase):
                 if role=="owner":
                     navigate(page,"today")
                     page.get_by_text("آخر قراءة ناجحة:",exact=False).wait_for()
+                    for key,value in expected_metrics.items():
+                        expect(page.locator(".operating-kpi[data-metric="+key+"]")).to_have_attribute("data-minor",str(value))
+                    expect(page.get_by_text("صيدلية الرواد - اختبار",exact=True).first).to_be_visible()
                     for width,height in [(1440,960),(1280,800),(768,1024)]:
                         viewport(page,width,height,role,"today")
                     page.set_viewport_size({"width":1440,"height":960})
@@ -119,6 +164,13 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-shell")).to_have_attribute("data-page","finance")
                     viewport(page,w,h,role,"finance")
                     expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).to_be_visible()
+                    picker=page.locator(".operating-page:not([hidden]) .operating-section-select")
+                    expect(picker).to_be_visible()
+                    picker.select_option(label="ميزان مراجعة القيود التشغيلية")
+                    focused=page.evaluate("document.activeElement.querySelector('h2')?.textContent")
+                    self.assertEqual("ميزان مراجعة القيود التشغيلية",focused)
+                    proof["finance_section_jump"]=True
+                    page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
                     capture(page,"accountant-desktop.png")
                     navigate(page,"customers")
                     expect(page.get_by_role("heading",name="كشف حساب العميل",exact=True)).to_be_visible()
@@ -153,9 +205,6 @@ class OperatingWorkspace(unittest.TestCase):
                     self.assertEqual(before-2500,fixture.get(statement)["balance"])
                     proof["rep_receipt_minor"]=2500
                     proof["rep_draft_preserved"]=True
-                    from datetime import datetime
-                    from madar import reports
-                    today=datetime.now(reports.CAIRO).date().isoformat()
                     fixture.get("/trial-balance?from="+today+"&to="+today,fixture.rep,status=403)
                     proof["rep_finance_ledger_denied"]=True
                 page.close()
