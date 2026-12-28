@@ -4,7 +4,6 @@ This is a presentation preview, not production acceptance or a new runtime.
 """
 from collections import Counter
 import hashlib
-import base64
 import json
 import os
 from pathlib import Path
@@ -68,12 +67,18 @@ class OperatingWorkspace(unittest.TestCase):
                     art=page.get_by_role("img",name="هوية مدار الرسمية الكاملة")
                     expect(art).to_be_visible()
                     value=art.evaluate("(n)=>getComputedStyle(n).backgroundImage")
-                    payload=value.split("base64,",1)[1].rstrip('")')
-                    digest=hashlib.sha256(base64.b64decode(payload)).hexdigest()
+                    self.assertIn("/madar-identity.webp",value)
+                    response=page.request.get(url+"madar-identity.webp")
+                    self.assertTrue(response.ok)
+                    self.assertEqual("image/webp",response.headers["content-type"])
+                    self.assertIn("img-src 'self'",response.headers["content-security-policy"])
+                    digest=hashlib.sha256(response.body()).hexdigest()
                     self.assertEqual("6ec81c2e25dd0bd93d2b78411a2524c17dbdda45f54c9bc1d9ff5a58ff2d247b",digest)
                     loaded=art.evaluate("""async n=>{
-                      const img=new Image();img.src=getComputedStyle(n).backgroundImage.slice(5,-2);
-                      await img.decode();return [img.naturalWidth,img.naturalHeight];
+                      const img=new Image();img.src='/madar-identity.webp';
+                      await img.decode();
+                      if(!getComputedStyle(n).backgroundImage.includes('/madar-identity.webp'))throw Error('brand artwork not applied');
+                      return [img.naturalWidth,img.naturalHeight];
                     }""")
                     self.assertEqual([1536,512],loaded)
                     proof["owner_brand_sha256"]=digest

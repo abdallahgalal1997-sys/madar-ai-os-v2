@@ -21,6 +21,7 @@ STATIC = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascri
           '/style.css': ('style.css', 'text/css'), '/sw.js': ('sw.js', 'text/javascript'),
           '/connectivity.js': ('connectivity.js', 'text/javascript'),
           '/experiences.css': ('experiences.css', 'text/css'),
+          '/madar-identity.webp': ('madar-identity.webp', 'image/webp'),
           '/blanca': ('blanca.html', 'text/html'), '/blanca/affiliate': ('blanca.html', 'text/html'), '/blanca/b2b': ('blanca.html', 'text/html'),
           '/blanca/manage': ('blanca.html', 'text/html'), '/blanca.css': ('blanca.css','text/css'),
           '/blanca.js': ('blanca.js','text/javascript')}
@@ -224,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
     def postgres_request(self, method, path, query):
         runtime = self.server.postgres_runtime
         try:
-            if method == 'GET' and path in ('/', '/app.js', '/style.css', '/experiences.css', '/connectivity.js'):
+            if method == 'GET' and path in ('/', '/app.js', '/style.css', '/experiences.css', '/connectivity.js', '/madar-identity.webp'):
                 filename, kind = STATIC[path]
                 self.send(200, (WEB / filename).read_bytes(), kind)
                 return
