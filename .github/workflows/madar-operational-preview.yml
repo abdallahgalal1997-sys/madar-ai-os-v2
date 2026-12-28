@@ -2,12 +2,12 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["tests/test_b2b_catalog.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["web/app.js", "web/experiences.css", "preview/operating_workspace.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: madar-closure-b2b
+  group: madar-closure-operating-workspace
   cancel-in-progress: false
 env:
   MADAR_ENV: test
@@ -18,10 +18,10 @@ env:
   PYTHONPATH: tests:.
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
-  b2b-journey:
-    name: "B2B - verified wholesale journey and regression"
+  operating-workspace:
+    name: "Operating workspace - real role preview"
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 25
     services:
       source:
         image: postgres:16
@@ -48,21 +48,20 @@ jobs:
         with:
           fetch-depth: 3
           persist-credentials: false
-      - name: Verify exact prior candidate and allowlisted changes
+      - name: Verify exact accepted product and presentation-only diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "89eb277dfc4b1fd22f7880ca546bfddca2ba5a49"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(madar\/(online_commerce|postgres_online_commerce|postgres_public_execution|blanca_gateway|server)\.py|web\/blanca\.(html|js)|tests\/test_b2b_catalog\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "15d8491fe05aed26505adfed84a26be4b2a764b0"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/operating_workspace\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          mkdir -p ux-evidence
+          git rev-parse HEAD > ux-evidence/source-sha.txt
+          git diff --stat HEAD^ HEAD > ux-evidence/diff-stat.txt
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
       - name: Prepare disposable staging dependencies
         run: |
           sudo apt-get update
@@ -71,56 +70,27 @@ jobs:
           python -m pip install -r requirements-postgres.txt -r requirements-push.txt -r requirements-excel.txt playwright
           python -m playwright install --with-deps chromium
           echo "CHROMIUM_PATH=$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')" >> "$GITHUB_ENV"
-      - name: Reproduce the missing B2B HTTP route on the exact previous tree
+      - name: Verify existing JavaScript contracts
         run: |
           set -euo pipefail
-          mkdir -p b2b-evidence
-          evidence="$GITHUB_WORKSPACE/b2b-evidence"
-          previous="$RUNNER_TEMP/madar-b2b-before"
-          git worktree add --detach "$previous" HEAD^
-          trap 'git worktree remove --force "$previous"' EXIT
-          cp tests/test_b2b_catalog.py "$previous/tests/test_b2b_catalog.py"
-          set +e
-          (cd "$previous" && python -m unittest -v test_b2b_catalog.WholesaleJourneyTests.test_http_wholesale_checkout) > "$evidence/red.log" 2>&1
-          rc=$?
-          set -e
-          cat "$evidence/red.log"
-          test "$rc" = 1
-          grep -q 'AssertionError: MADAR-B2B-HTTP:' "$evidence/red.log"
-          grep -q '^Ran 1 test ' "$evidence/red.log"
-          grep -q '^FAILED (failures=1)' "$evidence/red.log"
-      - name: Verify B2B HTTP checkout and real browser journey
+          node --check web/app.js
+          node --test --test-reporter=tap tests/test*.cjs | tee ux-evidence/javascript.tap
+          grep -q '^# fail 0$' ux-evidence/javascript.tap
+          grep -q '^# skipped 0$' ux-evidence/javascript.tap
+      - name: Real PostgreSQL role previews, panel parity, mobile receipt and navigation
         env:
           MADAR_BROWSER_TEST: '1'
         run: |
           set -euo pipefail
-          mkdir -p b2b-evidence
-          MADAR_SCREENSHOTS="$GITHUB_WORKSPACE/b2b-evidence" python -m unittest -v test_b2b_catalog.PrivateB2BCatalogTests test_b2b_catalog.WholesaleJourneyTests 2>&1 | tee b2b-evidence/green.log
-          grep -q '^Ran 3 tests ' b2b-evidence/green.log
-          grep -q '^OK$' b2b-evidence/green.log
-      - name: Validate complete PostgreSQL staging once for the integrated change
-        env:
-          MADAR_BROWSER_TEST: '1'
-        run: |
-          mkdir -p b2b-evidence
-          set -o pipefail
-          python tools/run_staging_acceptance.py --report b2b-evidence/python.json 2>&1 | tee b2b-evidence/python.log
-      - name: JavaScript and Android core regression
-        run: |
-          set -euo pipefail
-          node --test --test-reporter=tap tests/test*.cjs | tee b2b-evidence/javascript.tap
-          python - <<'PY'
-          import pathlib,re
-          tap=pathlib.Path("b2b-evidence/javascript.tap").read_text()
-          counts={k:int(n) for k,n in re.findall(r"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$",tap,re.M)}
-          if counts["pass"]!=counts["tests"] or counts["pass"]<12 or any(counts[k] for k in ("fail","cancelled","skipped","todo")):raise SystemExit("Incomplete JS regression")
-          PY
-          bash android/test-core.sh
-      - name: Retain verified evidence
+          MADAR_SCREENSHOTS="$GITHUB_WORKSPACE/ux-evidence" python -m unittest -v preview.operating_workspace.OperatingWorkspace 2>&1 | tee ux-evidence/browser.log
+          grep -q '^Ran 1 test ' ux-evidence/browser.log
+          grep -q '^OK$' ux-evidence/browser.log
+          test -s ux-evidence/ux-proof.json
+      - name: Retain preview evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-b2b-wholesale-journey
-          path: b2b-evidence/
+          name: madar-operating-workspace-preview
+          path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

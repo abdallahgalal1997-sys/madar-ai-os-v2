@@ -90,3 +90,83 @@
  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .luxe-exec-mid{grid-template-columns:minmax(0,1fr)}
  :root[data-ui=luxe][data-experience=productivity] .luxe-shell .luxe-exec-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* MADAR Operating Workspace. Explicit PG preview on the existing runtime;
+   solid surfaces, logical RTL/LTR layout, role-oriented routes and actions. */
+:root[data-experience=operating] {
+  --canvas:#f4f6f9; --surface:#fff; --ink:#15283d; --muted:#52667c;
+  --line:#d9e1eb; --control-border:#aebdcd; --secondary-border:#b8c6d2;
+  --v2-active:#e8eff9; --v2-active-ink:#103d74; --teal:#1a5a90;
+  --luxe-primary:#184a7a; --luxe-primary-text:#fff; --luxe-metal:#315777;
+  --glass-fill:var(--surface); --glass-edge:var(--line); --glass-shadow:none;
+  --luxe-panel:var(--surface); --luxe-highlight:none; --luxe-hairline:var(--line);
+  --luxe-control:var(--surface); --luxe-active-surface:var(--v2-active);
+  --luxe-active-text:var(--v2-active-ink); --scene:var(--canvas);
+  --operating-focus:#1c65ad;
+}
+:root[data-experience=operating][data-theme=navy]{
+  --canvas:#101a29;--surface:#1b293b;--ink:#eaf1fb;--muted:#b0c2d8;
+  --line:#3b5068;--control-border:#667c96;--secondary-border:#667c96;
+  --v2-active:#24476c;--v2-active-ink:#f1f6ff;--teal:#8bb8ef;
+  --luxe-primary:#8bb8ef;--luxe-primary-text:#14253c;--luxe-metal:#a9c9ef;
+  --operating-focus:#a9c9ef;
+}
+:root[data-experience=operating] body[data-workspace=company]>header{
+  background:var(--surface);border-bottom:1px solid var(--line);box-shadow:none;backdrop-filter:none;
+}
+:root[data-experience=operating] body[data-workspace=company]>main{
+  width:100%;max-width:none;margin:0;padding:0;background:var(--canvas);
+}
+:root[data-experience=operating] #workspace{width:100%;max-width:none;min-width:0}
+:root[data-experience=operating] .operating-shell{display:grid;grid-template-columns:232px minmax(0,1fr);align-items:start;min-height:calc(100dvh - 72px);color:var(--ink);background:var(--canvas)}
+:root[data-experience=operating] .operating-sidebar{position:sticky;top:var(--v2-header);max-height:calc(100dvh - var(--v2-header));overflow:auto;display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:var(--surface);border-inline-end:1px solid var(--line);align-self:stretch}
+:root[data-experience=operating] .operating-nav-button{display:flex;align-items:center;gap:10px;min-height:46px;width:100%;text-align:start;padding:9px 12px;border:1px solid transparent;background:transparent;color:var(--ink);border-radius:8px;font:inherit;font-weight:500;box-shadow:none;cursor:pointer;white-space:normal}
+:root[data-experience=operating] .operating-nav-button .v2-icon{width:21px;height:21px;flex:none;color:var(--muted)}
+:root[data-experience=operating] .operating-nav-button:hover{background:var(--raised-tint,var(--v2-active))}
+:root[data-experience=operating] .operating-nav-button[aria-current=page]{color:var(--v2-active-ink);background:var(--v2-active);border-color:var(--line);font-weight:700;box-shadow:inset -3px 0 var(--teal)}
+:root[data-experience=operating][dir=ltr] .operating-nav-button[aria-current=page]{box-shadow:inset 3px 0 var(--teal)}
+:root[data-experience=operating] .operating-nav-button[aria-current=page] .v2-icon{color:var(--v2-active-ink)}
+:root[data-experience=operating] .operating-main{min-width:0;padding:22px clamp(16px,2.6vw,38px) 48px;max-width:1600px;width:100%;margin-inline:auto}
+:root[data-experience=operating] .operating-page-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:15px}
+:root[data-experience=operating] .operating-page-heading{min-width:0}
+:root[data-experience=operating] .operating-role{font-size:.83rem;color:var(--muted);font-weight:650}
+:root[data-experience=operating] .operating-page-heading h1{font-size:clamp(1.55rem,2.4vw,2.15rem);line-height:1.35;margin:3px 0;color:var(--ink);overflow-wrap:anywhere}
+:root[data-experience=operating] .operating-actions{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 17px}
+:root[data-experience=operating] .operating-action{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:8px 15px;text-align:start;border-radius:8px;border:1px solid var(--control-border);background:var(--surface);color:var(--ink);font-weight:650}
+:root[data-experience=operating] .operating-action:first-child{background:var(--luxe-primary);color:var(--luxe-primary-text);border-color:var(--luxe-primary)}
+:root[data-experience=operating] .operating-page{display:grid;gap:16px;min-width:0;align-items:start}
+:root[data-experience=operating] :is(.operating-page,.operating-actions)[hidden]{display:none!important}
+:root[data-experience=operating] body[data-workspace=company] #workspace .operating-page>section{margin:0;min-width:0;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:clamp(12px,1.5vw,20px);box-shadow:none;backdrop-filter:none;scroll-margin-top:calc(var(--v2-header) + 12px)}
+:root[data-experience=operating] .operating-page>section h2{font-size:1.15rem;line-height:1.5}
+:root[data-experience=operating] .operating-page :is(.scroll,.table-wrap,.stock-responsive){max-width:100%;overflow-x:auto}
+:root[data-experience=operating] .operating-page :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;min-height:44px}
+:root[data-experience=operating] .operating-page :is(.toolbar,.grid,.sale-setup){min-width:0}
+:root[data-experience=operating] .operating-shell :focus-visible{outline:3px solid var(--operating-focus);outline-offset:2px}
+:root[data-experience=operating] .operating-bottom,:root[data-experience=operating] .operating-menu-trigger{display:none}
+:root[data-experience=operating] .operating-menu{width:min(420px,94vw);max-height:85dvh;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:16px;box-shadow:none}
+:root[data-experience=operating] .operating-menu::backdrop{background:#101a2988}
+:root[data-experience=operating] .operating-menu-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+:root[data-experience=operating] .operating-menu nav{display:grid;gap:5px}
+:root[data-experience=operating] .operating-menu h2{margin:0;font-size:1.2rem}
+@media(max-width:900px){
+ :root[data-experience=operating] .operating-shell{grid-template-columns:195px minmax(0,1fr)}
+ :root[data-experience=operating] .operating-main{padding-inline:14px}
+}
+@media(max-width:740px){
+ :root[data-experience=operating] .operating-shell{display:block}
+ :root[data-experience=operating] .operating-sidebar{display:none}
+ :root[data-experience=operating] .operating-main{padding:15px 12px calc(90px + env(safe-area-inset-bottom));width:100%;box-sizing:border-box}
+ :root[data-experience=operating] .operating-page-head{margin-bottom:12px}
+ :root[data-experience=operating] .operating-menu-trigger{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+ :root[data-experience=operating] .operating-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:13px}
+ :root[data-experience=operating] .operating-action{padding:8px 9px;min-height:50px;justify-content:center;font-size:.88rem;white-space:normal}
+ :root[data-experience=operating] .operating-page{gap:12px}
+ :root[data-experience=operating] .operating-bottom{position:fixed;z-index:35;inset-inline:0;bottom:0;display:flex;justify-content:space-around;align-items:stretch;gap:2px;padding:4px 5px calc(5px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--control-border)}
+ :root[data-experience=operating] .operating-bottom .operating-nav-button{width:0;flex:1;min-width:0;min-height:58px;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:5px 2px;text-align:center;font-size:.72rem;line-height:1.2}
+ :root[data-experience=operating] .operating-bottom .operating-nav-button[aria-current=page]{box-shadow:inset 0 3px var(--teal)}
+ :root[data-experience=operating] .operating-bottom .v2-icon{height:22px;width:22px}
+ :root[data-experience=operating] .operating-page>section{scroll-margin-bottom:82px}
+}
+@media(prefers-reduced-motion:reduce){
+ :root[data-experience=operating] .operating-shell *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}
+}

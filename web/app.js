@@ -18,14 +18,16 @@ const MadarExperiences = (()=>{
 // All four experiences share the complete Candidate 44 workspace. The old
 // non-Luxe implementation is retained as an explicit diagnostic reference only.
 const requestedUI = new URLSearchParams(location.search).get('ui');
+// Explicit staging preview; never changes the saved legacy presentation.
+const operatingPreview = requestedUI === 'operating';
 const luxePreview = new URLSearchParams(location.search).get('ui') === 'luxe' || (requestedUI !== 'legacy' && /^https?:$/.test(location.protocol));
 const experienceStorageKey = 'madar-ui-experience-v102';
 let savedExperience;try{savedExperience=localStorage.getItem(experienceStorageKey);}catch{}
-let activeExperience = MadarExperiences.select(requestedUI,savedExperience);
+let activeExperience = operatingPreview ? 'operating' : MadarExperiences.select(requestedUI,savedExperience);
 if(luxePreview){document.documentElement.dataset.ui='luxe';document.documentElement.dataset.experience=activeExperience;}
-function experienceName(){return MadarExperiences.options.find(o=>o.id===activeExperience).name;}
+function experienceName(){return operatingPreview?'مساحة العمل':MadarExperiences.options.find(o=>o.id===activeExperience).name;}
 function changeExperience(id){
-  if(!MadarExperiences.valid(id)||!luxePreview)return;
+  if(operatingPreview||!MadarExperiences.valid(id)||!luxePreview)return;
   activeExperience=id;document.documentElement.dataset.experience=id;
   try{localStorage.setItem(experienceStorageKey,id);}catch{}
   if(/^https?:$/.test(location.protocol)){const url=new URL(location.href);url.searchParams.set('ui',id);history.replaceState(null,'',url);}
@@ -34,7 +36,7 @@ function changeExperience(id){
   document.querySelector('#workspace .v2-shell')?.dispatchEvent(new Event('madar-experience-change'));
 }
 function experienceControl(){
-  if(!luxePreview)return '';
+  if(operatingPreview||!luxePreview)return '';
   const picker=el('select',{className:'experience-picker',onchange:()=>changeExperience(picker.value)},
     MadarExperiences.options.map(o=>el('option',{value:o.id},o.name)));
   picker.value=activeExperience;picker.setAttribute('aria-label','تجربة واجهة مدار');
@@ -5789,7 +5791,7 @@ function restrictedCompany(path,data){
     }catch(e){if(stamp===ticket&&result.isConnected)result.replaceChildren(el('p',{className:'empty'},errorMessage(e)));}}
     groups.push([cfg.nav,cfg.title,[panel(cfg.title,el('div',{className:'toolbar'},search,el('button',{type:'button',onclick:()=>load()},'عرض البيانات')),result,pager)]]);
   }
-  const keys=groups.map(g=>g[0]);const nav=companyNavigation(path,groups,data.branding,data.role,{home:'today',order:keys,mobile:keys.slice(0,4),readOnly:true});
+  const keys=groups.map(g=>g[0]);const nav=operatingPreview?operatingWorkspace(path,data,groups.flatMap(([id,,nodes])=>nodes.map(node=>[id,node])),[]):companyNavigation(path,groups,data.branding,data.role,{home:'today',order:keys,mobile:keys.slice(0,4),readOnly:true});
   document.body.dataset.workspace='company';workspace.replaceChildren(nav.layout);
 }
 
@@ -6051,8 +6053,76 @@ function postgresOpeningBalancePanel(path,customer,data,refresh){
   return section;
 }
 
+// A single navigation shell for the real isolated PostgreSQL workspace.
+// All existing operational nodes remain mounted, including unsaved form values.
+function operatingWorkspace(path, data, parts, quick) {
+  const role=data.role, groups=new Map(), buttons=new Map(), panels=new Map();
+  const titles={today:role==='rep'?'يومي':'نظرة عامة',sales:'المبيعات والطلبات',customers:'العملاء',field:'الزيارات والمتابعات',inventory:role==='rep'?'عهدة الأصناف':'المخزون',procurement:'المشتريات',finance:'المالية والحسابات',reports:'التقارير',notifications:'الإشعارات',commerce:'التجارة الإلكترونية',settings:'المستخدمون والإعدادات'};
+  const plan=role==='rep'?['today','customers','sales','field','inventory','finance','reports','notifications','commerce','procurement','settings']:
+    role==='accountant'?['today','finance','customers','sales','inventory','procurement','reports','field','notifications','commerce','settings']:
+    ['today','sales','customers','inventory','procurement','finance','reports','field','commerce','notifications','settings'];
+  for(const [id,node] of parts){if(!groups.has(id))groups.set(id,[]);groups.get(id).push(node);}
+  const keys=plan.filter(id=>groups.has(id));
+  const header=el('div',{className:'operating-page-heading'},el('span',{className:'operating-role'},roles[role]||role));
+  const title=el('h1',{tabIndex:-1});header.append(title);
+  const toolbar=el('div',{className:'operating-actions'});
+  const content=el('div',{className:'operating-pages'});
+  const sidebar=el('nav',{className:'operating-sidebar'});sidebar.setAttribute('aria-label','أقسام العمل');
+  const menu=el('dialog',{className:'operating-menu'});menu.setAttribute('aria-label','كل أقسام العمل');
+  const menuList=el('nav');menuList.setAttribute('aria-label','كل الأقسام');
+  const bottom=el('nav',{className:'operating-bottom'});bottom.setAttribute('aria-label','التنقل السريع');
+  const layout=el('div',{className:'operating-shell'});layout.dataset.role=role;
+  let current='';
+  function link(id,where){
+    const btn=el('button',{type:'button',className:'operating-nav-button',onclick:()=>{if(menu.open)menu.close();open(id,true);}},uiIcon(navIcons[id]|| (id==='commerce'?'store':'layers')),el('span',{},titles[id]));
+    btn.dataset.section=id;btn.setAttribute('aria-controls','operating-page-'+id);
+    if(!buttons.has(id))buttons.set(id,[]);buttons.get(id).push(btn);
+    where.append(btn);return btn;
+  }
+  for(const id of keys){
+    const page=el('div',{className:'operating-page',id:'operating-page-'+id});
+    page.hidden=true;page.append(...groups.get(id));panels.set(id,page);content.append(page);
+    link(id,sidebar);link(id,menuList);
+  }
+  const mobilePlan=role==='rep'?['today','customers','sales','field']:role==='accountant'?['today','finance','customers','reports']:['today','sales','finance','customers'];
+  for(const id of mobilePlan.filter(k=>groups.has(k)))link(id,bottom);
+  const more=el('button',{type:'button',className:'operating-nav-button',onclick:()=>menu.showModal()},uiIcon('menu'),el('span',{},'المزيد'));
+  more.setAttribute('aria-haspopup','dialog');bottom.append(more);
+  const openMenu=el('button',{type:'button',className:'secondary operating-menu-trigger',onclick:()=>menu.showModal()},uiIcon('menu'),'الأقسام');
+  openMenu.setAttribute('aria-haspopup','dialog');
+  menu.append(el('div',{className:'operating-menu-head'},el('h2',{},'أقسام العمل'),el('button',{type:'button',className:'secondary',onclick:()=>menu.close()},'إغلاق')),menuList);
+  function open(id,moveFocus=false){
+    if(!groups.has(id))return false;
+    const changed=current!==id;current=id;companyPages.set(path,id);
+    title.textContent=titles[id];layout.dataset.page=id;
+    for(const [key,page] of panels){page.hidden=key!==id;for(const b of buttons.get(key))key===id?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');}
+    toolbar.replaceChildren(...quick.filter(a=>(a.page===id||id==='today'&&a.home)&&panels.has(a.page)).map(a=>{
+      const b=el('button',{type:'button',className:'secondary operating-action',onclick:()=>openNode(a.node,true)},uiIcon(a.icon),a.label);
+      b.dataset.action=a.id;return b;
+    }));
+    toolbar.hidden=!toolbar.children.length;
+    if(changed){for(const n of groups.get(id))n.luxeActivate?.();}
+    if(moveFocus&&layout.isConnected){title.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
+    return true;
+  }
+  function openNode(node,focus=false){
+    const match=parts.find(([id,part])=>part===node||part.contains(node));
+    if(!match||!open(match[0]))return false;
+    node.scrollIntoView({block:'start',behavior:'instant'});
+    if(focus){node.tabIndex=-1;node.focus({preventScroll:true});}
+    return true;
+  }
+  const chrome=el('div',{className:'operating-main'},el('div',{className:'operating-page-head'},header,openMenu),toolbar,content);
+  layout.append(sidebar,chrome,bottom,menu);
+  const preferred=companyPages.get(path);
+  open(groups.has(preferred)?preferred:!data.restricted&&role==='accountant'&&groups.has('finance')?'finance':keys[0]);
+  return {layout,open,openNode};
+}
+
 function postgresStagingCompany(path, data, refresh, version) {
   document.body.dataset.workspace = 'company';
+  let operatingNav=null;
+  const goNode=(node,focus=false)=>operatingNav?operatingNav.openNode(node,focus):node.scrollIntoView({block:'start'});
   const canSales = luxeActionAllowed(data.access_config, 'sales');
   const canCollect = luxeActionAllowed(data.access_config, 'collections');
   const locations = [['main','المخزن الرئيسي'],
@@ -6112,17 +6182,17 @@ function postgresStagingCompany(path, data, refresh, version) {
   const fieldPanel=fieldworkPanel(path,data.role,data.customers,refresh,data.return_locations.map(r=>({...r,role:'rep'})),luxeActionAllowed(data.access_config,'field'));
   const followPanel=followupsPanel(path,data.customers,refresh,null,luxeActionAllowed(data.access_config,'field'));
   const inbox=inboxPanel(path,async (target,item)=>{
-    if(target==='field'&&item.plan_week)return fieldPanel.openPlan(item.subject,item.plan_week);
-    if(target==='customer'&&item.customer_id){followPanel.scrollIntoView({block:'center'});return true;}
+    if(target==='field'&&item.plan_week){if(operatingNav)goNode(fieldPanel.section);return fieldPanel.openPlan(item.subject,item.plan_week);}
+    if(target==='customer'&&item.customer_id){if(operatingNav)goNode(followPanel,true);else followPanel.scrollIntoView({block:'center'});return true;}
     return false;
   },()=>{},data.access_config,{push:false,canOpen:item=>!!item.plan_week||!!item.customer_id});
   const salesPanel=canSales&&data.flow?salesComposer(path,data,locations,refresh,'orders'):null;
   const collectionPanel=canCollect?salesReceiptPanel(data.customers,refresh).section:null;
   const orderPanel=panel('أحدث 100 طلب',orders);
   const cashPanel=treasuryPanel(data.treasury,data.role,refresh,luxeActionAllowed(data.access_config,'finance'));
-  const openPanel=node=>()=>node.scrollIntoView({block:'start'});
+  const openPanel=node=>()=>goNode(node,true);
   const legacyReport=reportPanel(path,data.role);
-  const insights=data.access_config.modules.analytics!==false?businessIntelligencePanel(path,data.role,legacyReport,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}):legacyReport;
+  const insights=data.access_config.modules.analytics!==false?businessIntelligencePanel(path,data.role,legacyReport,id=>{customer.value=id;accountForm.requestSubmit();goNode(accountForm);}):legacyReport;
   const dayPanel=data.role==='rep'?todayPanel(path,[
     ['المبيعات',openPanel(salesPanel||orderPanel)],['التحصيل',openPanel(collectionPanel||cashPanel)],
     ['الزيارات',openPanel(fieldPanel.section)],['المتابعات',openPanel(followPanel)],
@@ -6143,48 +6213,72 @@ function postgresStagingCompany(path, data, refresh, version) {
         panel(data.role==='rep'?'عهدتي من الأصناف':'المخزون الرئيسي',table(['الصنف','الكمية','المحجوز'],state.inventory.map(r=>[r.name,String(r.stock),String(r.reserved)]))));
     }catch(e){if(ticket===liveTicket&&livePanelBody.isConnected)livePanelBody.replaceChildren(el('p',{className:'error'},'تعذر تحديث القراءة: '+errorMessage(e)));}
   }
-  workspace.replaceChildren(
-    el('h1',{},data.branding.public_name),
-    el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
-    livePanel,...(data.commerce_pilot_enabled?[panel('ONLINE COMMERCE · اختبار',el('p',{},'المتجر التجريبي متصل بقاعدة بيانات هذه الشركة. لا توجد مدفوعات أو شحن فعلي.'),el('a',{href:'/blanca/manage',target:'_blank',rel:'noopener'},'إدارة متجر BLANCA'))]:[]),...(dayPanel?[dayPanel]:[]),...(salesPanel?[salesPanel]:[]),orderPanel,
-    postgresStagingTransfers(path,data,locations,refresh),
-    ...(data.products.length ? [postgresStagingCounts(path,data,locations,refresh)] : []),
-    ...(data.role !== 'rep' ? [inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path)] : []),
-    ...(data.role !== 'rep' && data.access_config.modules.procurement ? [procurementPanel(path,data,refresh)] : []),
-    cashPanel,
-    expensesPanel(data.expenses,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
-    ...(data.role !== 'rep' ? [panel('الحسابات والمحافظ المالية',wallets[0]),
+  // Build each existing panel once, preserving its original mount order in the
+  // diagnostic view; only the explicit operating preview groups those DOM nodes.
+  const parts=[];
+  const add=(id,...nodes)=>nodes.filter(Boolean).forEach(node=>parts.push([id,node]));
+  add('today',livePanel);
+  if(data.commerce_pilot_enabled)add('commerce',panel('ONLINE COMMERCE · اختبار',el('p',{},'المتجر التجريبي متصل بقاعدة بيانات هذه الشركة. لا توجد مدفوعات أو شحن فعلي.'),el('a',{href:'/blanca/manage',target:'_blank',rel:'noopener'},'إدارة متجر BLANCA')));
+  if(dayPanel)add('today',dayPanel);
+  if(salesPanel)add('sales',salesPanel);
+  add('sales',orderPanel);
+  add('inventory',postgresStagingTransfers(path,data,locations,refresh));
+  if(data.products.length)add('inventory',postgresStagingCounts(path,data,locations,refresh));
+  if(data.role!=='rep')add('inventory',inventoryValuationPanel(path,data.role,luxeActionAllowed(data.access_config,'inventory')),stockReconciliationPanel(path));
+  if(data.role!=='rep'&&data.access_config.modules.procurement)add('procurement',procurementPanel(path,data,refresh));
+  add('finance',cashPanel,expensesPanel(data.expenses,data.role,refresh,luxeActionAllowed(data.access_config,'finance')));
+  if(data.role!=='rep')add('finance',panel('الحسابات والمحافظ المالية',wallets[0]),
       cashCountsPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
       postingPeriodPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
       chartAccountsPanel(path,data.role,refresh,luxeActionAllowed(data.access_config,'finance')),
-      trialBalancePanel(path),reconciliationPanel(path)] : []),
-    ...(!['owner','accountant'].includes(data.role)?[]:[dispatchIncidentReportPanel(path,
+      trialBalancePanel(path),reconciliationPanel(path));
+  if(['owner','accountant'].includes(data.role))add('inventory',dispatchIncidentReportPanel(path,
       {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
         const endpoint='/stock-transfers/'+id;
         const detail=await api(path+endpoint+'/incidents/'+incident);
         const dialog=el('dialog',{},el('button',{type:'button',onclick:()=>dialog.close()},'إغلاق'),
           dispatchIncidents(path,endpoint,luxeActionAllowed(data.access_config,'inventory')?data.role:'reader',async (...args)=>{await refresh(...args);dialog.close();},false,detail));
         dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
-      })]),
-    returnsPanel(path,data.sales_returns,data.role,locations,refresh,canSales),
-    ...(canSales ? [salesComposer(path,data,locations,refresh,'quotations')] : []),
-    panel('أحدث 100 عرض سعر',quotes),
-    ...(collectionPanel?[collectionPanel]:[]),
-    ...(data.role!=='rep'?[postgresStagingCatalog(path,data,refresh)]:[]),
-    ...(data.role==='owner'?[panel('حسابات الموظفين',table(['البريد','الدور','الجلسات'],data.members.map(m=>[m.email,roles[m.role]||m.role,
+      }));
+  add('sales',returnsPanel(path,data.sales_returns,data.role,locations,refresh,canSales));
+  if(canSales)add('sales',salesComposer(path,data,locations,refresh,'quotations'));
+  add('sales',panel('أحدث 100 عرض سعر',quotes));
+  if(collectionPanel)add('finance',collectionPanel);
+  if(data.role!=='rep')add('inventory',postgresStagingCatalog(path,data,refresh));
+  if(data.role==='owner')add('settings',panel('حسابات الموظفين',table(['البريد','الدور','الجلسات'],data.members.map(m=>[m.email,roles[m.role]||m.role,
       form([],'إنهاء الجلسات',async()=>{if(!window.confirm('إنهاء الجلسات الحالية للموظف؟ يمكنه تسجيل الدخول مجددًا.'))return;const r=await api(path+'/members/'+m.id+'/revoke-sessions',{confirm:true});status('تم إنهاء الجلسات: '+r.revoked_sessions);})])),form([
       label('البريد',input('email','email',{dir:'ltr'})),label('كلمة المرور',password()),label('الدور',select('role',[['rep','مندوب'],['accountant','محاسب']]))
-    ],'إضافة مستخدم',fields=>refresh('/members',fields,'تم إنشاء حساب المستخدم.')))]:[]),
-    ...(crm?[panel('إدارة العملاء',crm.create,crm.importBox)]:[]),
-    ...(data.opening_balances_enabled&&data.role==='owner'&&luxeActionAllowed(data.access_config,'finance')?[postgresOpeningBatchPanel(path,data,refresh)]:[]),
-    fieldPanel.section,followPanel,inbox.section,
-    performancePanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,data.role==='owner'&&luxeActionAllowed(data.access_config,'field')),
-    insights,...(data.role!=='rep'?[deliveryOverviewPanel(path),deliveryPerformancePanel(path)]:[]),
-    ...(data.role==='owner'?[trackingDashboard(path,data.return_locations.map(r=>({...r,role:'rep'})),data.customers)]:[]),
-    growthPanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,{canWrite:luxeActionAllowed(data.access_config,'field')}),
-    postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();accountForm.scrollIntoView({block:'start'});}),
-    panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report)
-  );
+    ],'إضافة مستخدم',fields=>refresh('/members',fields,'تم إنشاء حساب المستخدم.'))));
+  if(crm)add('customers',panel('إدارة العملاء',crm.create,crm.importBox));
+  if(data.opening_balances_enabled&&data.role==='owner'&&luxeActionAllowed(data.access_config,'finance'))add('finance',postgresOpeningBatchPanel(path,data,refresh));
+  add('field',fieldPanel.section,followPanel);
+  add('notifications',inbox.section);
+  add('field',performancePanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,data.role==='owner'&&luxeActionAllowed(data.access_config,'field')));
+  add('reports',insights);
+  if(data.role!=='rep')add('reports',deliveryOverviewPanel(path),deliveryPerformancePanel(path));
+  if(data.role==='owner')add('field',trackingDashboard(path,data.return_locations.map(r=>({...r,role:'rep'})),data.customers));
+  add('field',growthPanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,{canWrite:luxeActionAllowed(data.access_config,'field')}));
+  add('finance',postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();goNode(accountForm);}));
+  const accounts=panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report);
+  add('customers',accounts);
+  if(operatingPreview){
+    const quick=[
+      ...(salesPanel?[{id:'new-order',page:'sales',node:salesPanel,label:'طلب بيع جديد',icon:'plus',home:data.role!=='accountant'}]:[]),
+      ...(collectionPanel?[{id:'collect',page:'finance',node:collectionPanel,label:'تسجيل تحصيل',icon:'wallet',home:true}]:[]),
+      {id:'customer-account',page:'customers',node:accounts,label:'كشف حساب عميل',icon:'statement',home:data.role==='accountant'},
+      {id:'orders',page:'sales',node:orderPanel,label:'متابعة الطلبات',icon:'bag',home:data.role==='owner'},
+      {id:'field',page:'field',node:fieldPanel.section,label:'الزيارات',icon:'pin',home:data.role==='rep'},
+      {id:'cash',page:'finance',node:cashPanel,label:data.role==='rep'?'عهدة التحصيل':'الخزينة',icon:'wallet',home:data.role==='accountant'}
+    ];
+    // Rep daily work is first; the live summary remains available below it.
+    if(dayPanel){const ix=parts.findIndex(([,node])=>node===dayPanel);parts.unshift(parts.splice(ix,1)[0]);}
+    operatingNav=operatingWorkspace(path,data,parts,quick);
+    workspace.replaceChildren(operatingNav.layout);
+  }else{
+    workspace.replaceChildren(el('h1',{},data.branding.public_name),
+      el('p',{},'بيئة قبول PostgreSQL معزولة · الطلبات والمخزون والعهدة والتحصيل وكشف الحساب'),
+      ...parts.map(([,node])=>node));
+  }
   if(wallets)wallets[1]();
   updateLivePanel();
   return ()=>{updateLivePanel();inbox.poll();};
@@ -6464,7 +6558,7 @@ function applyAppearance(settings) {
     delete root.dataset.font;
     return;
   }
-  root.dataset.theme = settings.mode === 'dark' ? settings.dark_theme : settings.light_theme;
+  root.dataset.theme = operatingPreview ? (settings.mode==='dark'?'navy':'classic') : settings.mode === 'dark' ? settings.dark_theme : settings.light_theme;
   root.dataset.font = settings.font_size;
 }
 
@@ -6507,8 +6601,8 @@ function appearanceControls(activeUser) {
       label('المظهر الداكن المفضّل',select('dark_theme',[['navy',luxePreview?'Midnight':'كحلي داكن'],['graphite',luxePreview?'Obsidian':'جرافيت داكن']],current.dark_theme)),
       label('حجم الخط',select('font_size',[['normal','عادي'],['large','كبير']],current.font_size))
     ];
-    const options = form(fields,'حفظ المظهر',values =>
-      save({...values,mode:current.mode,revision:current.revision}));
+    const options = form(operatingPreview?fields.slice(-1):fields,'حفظ المظهر',values =>
+      save(operatingPreview?{light_theme:current.light_theme,dark_theme:current.dark_theme,font_size:values.font_size,mode:current.mode,revision:current.revision}:{...values,mode:current.mode,revision:current.revision}));
     const settings = el('details',{className:'appearance-settings'},el('summary',{},'المظهر'),
       el('div',{className:'appearance-popover'},options));
     element.replaceChildren(toggle,settings);
