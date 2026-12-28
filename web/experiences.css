@@ -828,7 +828,7 @@
 }
 :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace .operating-sidebar .operating-nav-button[aria-current=page] .v2-icon{color:var(--unity-gold)!important}
 :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace .operating-sidebar .operating-nav-button[aria-current=page]::before{background:var(--unity-gold);inset-inline-start:0}
-:root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace .operating-sidebar .operating-sidebar-task-toggle{display:grid;place-items:center;flex:0 0 32px;padding:0;color:var(--unity-nav-muted)!important}
+:root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace .operating-sidebar .operating-sidebar-task-toggle{display:grid;place-items:center;flex:0 0 44px;padding:0;color:var(--unity-nav-muted)!important}
 :root[data-experience=operating] .operating-sidebar-task-toggle .v2-icon{width:14px!important;height:14px!important;transform:rotate(-90deg)}
 :root[data-experience=operating] .operating-sidebar-task-toggle[aria-expanded=true] .v2-icon{transform:rotate(90deg);color:var(--unity-gold)}
 :root[data-experience=operating] .operating-sidebar-tasks{
@@ -905,7 +905,7 @@
  :root[data-ui=luxe][data-experience=operating] #workspace .operating-menu .operating-menu-search{
   background:var(--unity-nav-raised)!important;color:var(--unity-nav-text)!important;border-color:var(--unity-nav-line)!important
  }
- :root[data-experience=operating] .operating-menu-search::placeholder{color:var(--unity-nav-muted)}
+ :root[data-experience=operating] .operating-menu .operating-menu-search::placeholder{color:var(--unity-nav-muted)}
  :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace .operating-menu :is(.operating-nav-button,.operating-directory-close,.operating-search-task){
   background:var(--unity-nav-raised)!important;color:var(--unity-nav-text)!important;border:1px solid var(--unity-nav-line)!important;
   border-radius:var(--unity-control-radius)!important;box-shadow:none!important
