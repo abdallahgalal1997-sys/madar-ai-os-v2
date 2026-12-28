@@ -179,6 +179,20 @@ class BlancaGateway:
 
     def dispatch(self, method, path, token, key, data):
         from madar import postgres_online_commerce as commerce
+        if path in ('/b2b/catalog','/b2b/checkout'):
+            if not token:raise core.Problem(401,'login_required')
+            if self.public_reader is None or self.public_auth is None or self.intent_writer is None or self.public_executor is None:
+                raise core.Problem(503,'blanca_not_ready')
+            if method=='GET' and path=='/b2b/catalog':
+                return self.public_reader.b2b_catalog(token)
+            if method=='POST' and path=='/b2b/checkout':
+                if not isinstance(data,dict) or set(data)!={'lines'}:
+                    raise core.Problem(400,'invalid_online_checkout')
+                online_commerce.checkout_lines(data)
+                actor=self.intent_writer.admit(token,key,'checkout',commerce.checkout_admission_payload(data,None,wholesale=True))
+                return commerce.checkout(self.dsn,self.schema,self.company,self.service_actor,actor['customer'],key,data,
+                    public_actor=actor['actor'],admission_token=token,executor=self.public_executor,wholesale=True)
+            raise core.Problem(404,'route_not_found')
         if method=='GET' and path=='/catalog':
             if self.public_reader is not None:
                 result=self.public_reader.catalog()

@@ -54,8 +54,10 @@ def attribution(source, referral):
     raise core.Problem(400,'unsupported_online_attribution')
 
 
-def price_checkout(data, lookup, offer_lookup=None):
+def price_checkout(data, lookup, offer_lookup=None, *, tier_name='retail'):
     lines=checkout_lines(data)
+    if tier_name not in ('retail','wholesale') or (tier_name=='wholesale' and 'offer' in data):
+        raise core.Problem(400,'invalid_online_checkout')
     cache={}
     def product_lookup(product):
         row=lookup(product)
@@ -63,11 +65,11 @@ def price_checkout(data, lookup, offer_lookup=None):
             raise core.Problem(404,'online_product_not_found')
         cache[product]=row
         return {'id':product,'price':row['online_price']}
-    # Reuse the commercial calculation, with public price as an explicit retail
-    # snapshot. No fallback to the internal price and no client-set discounts.
+    # The trusted lookup supplies the explicit channel price; never use a
+    # client tier, internal-price fallback or client-set discounts.
     def calculate(discount):
-        return commercial.calculate('owner',lines,discount,tier_name='retail',limits={},product_lookup=product_lookup,
-                                    settings_lookup=lambda p:{'pack_size':1,'retail_price':cache[p]['online_price']})
+        return commercial.calculate('owner',lines,discount,tier_name=tier_name,limits={},product_lookup=product_lookup,
+                                    settings_lookup=lambda p:{'pack_size':1,tier_name+'_price':cache[p]['online_price']})
     result=calculate(0)
     if 'offer' not in data:
         return result

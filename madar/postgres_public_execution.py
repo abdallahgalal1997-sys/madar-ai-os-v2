@@ -87,6 +87,24 @@ FUNCTIONS={
    RETURN QUERY SELECT 'accepted'::text,c.actor,c.customer;
  END;
  """),
+ 'public_exec_wholesale_price':('p_company text,p_product text','text,text','allowed boolean,price bigint',"""
+ BEGIN
+   IF NOT ({binding}) THEN RAISE EXCEPTION 'execution scope mismatch' USING ERRCODE='42501'; END IF;
+   RETURN QUERY WITH admitted AS (
+     SELECT EXISTS(SELECT 1 FROM public_exec_context(p_company) c
+       JOIN commercial_customers cc ON cc.company=p_company AND cc.customer=c.customer
+       WHERE c.operation='checkout' AND cc.price_tier='wholesale') AS eligible
+   )
+   SELECT a.eligible, p.wholesale_price
+   FROM admitted a LEFT JOIN LATERAL (
+     SELECT cp.wholesale_price FROM commercial_products cp
+     JOIN online_products o ON o.company=cp.company AND o.product=cp.product
+     LEFT JOIN product_settings ps ON ps.company=cp.company AND ps.product=cp.product
+     WHERE a.eligible AND cp.company=p_company AND cp.product=p_product
+       AND o.published AND COALESCE(ps.active,1)=1 AND cp.wholesale_price IS NOT NULL
+   ) p ON true;
+ END;
+ """),
  'public_exec_complete':('p_company text,p_key text','text,text','applied boolean',"""
  BEGIN
    IF NOT EXISTS(SELECT 1 FROM public_exec_context(p_company) c WHERE c.command_key=p_key AND c.operation<>'affiliate.dashboard')

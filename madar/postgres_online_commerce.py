@@ -148,8 +148,27 @@ def _execution(dsn,schema,company,token,executor):
             yield db
 
 
-def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None,admission_token=None,executor=None):
+def checkout_admission_payload(data,referral,*,wholesale=False):
+    payload={'payload':data,'referral':referral}
+    if wholesale:payload['pricing']='wholesale'
+    return payload
+
+
+def _wholesale_price(db,company,product=None):
+    row=pg.one(db,'SELECT * FROM public_exec_wholesale_price(%s,%s)',company,product)
+    if not row or not row['allowed']:
+        raise core.Problem(403,'commerce_b2b_access_denied')
+    if product is not None and row['price'] is None:
+        raise core.Problem(404,'online_product_not_found')
+    return row['price']
+
+
+def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANIC',referral=None,public_actor=None,admission_token=None,executor=None,wholesale=False):
     _scope(dsn,schema); online.checkout_lines(data)
+    if wholesale and (executor is None or admission_token is None or public_actor is None):
+        raise core.Problem(403,'public_mutation_admission_required')
+    if wholesale and (source!='ORGANIC' or referral is not None or 'offer' in data):
+        raise core.Problem(400,'invalid_online_checkout')
     if admission_token is not None and source!=('AFFILIATE' if referral else 'ORGANIC'):
         raise core.Problem(400,'invalid_public_attribution')
     if source=='AFFILIATE' and schema.startswith(('madar_pilot_c07_','madar_pilot_c14_')):
@@ -159,13 +178,16 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
         online.attribution(source,referral)
     # Include trusted identity and attribution in fingerprint to prevent cross-customer replay.
     command_data={'customer':customer,'source':source,'referral':referral,'checkout':data}
+    if wholesale:command_data['pricing']='wholesale'
     with _execution(dsn,schema,company,admission_token,executor) as db:
         scoped=executor is not None
         if pg.public_intents_available(db) and (admission_token is None or not scoped):
             raise core.Problem(403,'public_mutation_admission_required')
         if admission_token is not None:
             from madar import postgres_public_mutations as admission
-            admission.authorize(db,company,public_actor,customer,key,'checkout',{'payload':data,'referral':referral},admission_token,scoped=scoped)
+            admission.authorize(db,company,public_actor,customer,key,'checkout',checkout_admission_payload(data,referral,wholesale=wholesale),admission_token,scoped=scoped)
+        # Recheck eligibility under the existing sale lock even on replay.
+        if wholesale:_wholesale_price(db,company)
         _owner(db,company,service_actor)
         if public_actor is not None and not scoped:
             # Revalidate reviewed identity under the same business lock as pricing,
@@ -190,8 +212,14 @@ def checkout(dsn,schema,company,service_actor,customer,key,data,*,source='ORGANI
             # Fail closed until pending-approval reservations are supported by every stock writer.
             if not flow or flow['approval'] or not flow['fulfillment']:
                 raise core.Problem(409,'online_fulfillment_policy_unsupported')
-            lines=online.price_checkout(data,lambda p:_product(db,company,p),
-                lambda code:pg.one(db,'SELECT published,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND code=%s',company,code))
+            def priced_product(product):
+                row=_product(db,company,product)
+                if wholesale and row and row['published'] and row['active']:
+                    row=dict(row,online_price=_wholesale_price(db,company,product))
+                return row
+            lines=online.price_checkout(data,priced_product,
+                lambda code:pg.one(db,'SELECT published,quantity,fixed_total,collection,revision FROM online_offers WHERE company=%s AND code=%s',company,code),
+                tier_name='wholesale' if wholesale else 'retail')
             doc=tx._sale(db,company,service_actor,'owner',customer,{'lines':data['lines']},lifecycle=True,priced_lines=lines,scoped=scoped,public_checkout=scoped)
             offer=data.get('offer',{})
             db.execute('INSERT INTO online_orders(company,document,acquisition_source,referral,offer_code,offer_revision) VALUES (%s,%s,%s,%s,%s,%s)',

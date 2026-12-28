@@ -21,7 +21,7 @@ STATIC = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascri
           '/style.css': ('style.css', 'text/css'), '/sw.js': ('sw.js', 'text/javascript'),
           '/connectivity.js': ('connectivity.js', 'text/javascript'),
           '/experiences.css': ('experiences.css', 'text/css'),
-          '/blanca': ('blanca.html', 'text/html'), '/blanca/affiliate': ('blanca.html', 'text/html'),
+          '/blanca': ('blanca.html', 'text/html'), '/blanca/affiliate': ('blanca.html', 'text/html'), '/blanca/b2b': ('blanca.html', 'text/html'),
           '/blanca/manage': ('blanca.html', 'text/html'), '/blanca.css': ('blanca.css','text/css'),
           '/blanca.js': ('blanca.js','text/javascript')}
 
@@ -152,7 +152,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path==blanca_gateway.PREFIX or path.startswith(blanca_gateway.PREFIX+'/'):
                     self.blanca_request(method,path,target.query)
                     return
-                if method=='GET' and path in ('/blanca','/blanca/affiliate','/blanca/manage','/blanca.js','/blanca.css'):
+                if method=='GET' and path in ('/blanca','/blanca/affiliate','/blanca/b2b','/blanca/manage','/blanca.js','/blanca.css'):
                     filename,kind=STATIC[path]
                     self.send(200,(WEB/filename).read_bytes(),kind)
                     return
