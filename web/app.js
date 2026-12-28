@@ -6113,11 +6113,28 @@ function operatingWorkspace(path, data, parts, quick) {
   const sidebar=el('nav',{className:'operating-sidebar'});sidebar.setAttribute('aria-label','أقسام العمل');
   const menu=el('dialog',{className:'operating-menu'});menu.setAttribute('aria-label','كل أقسام العمل');
   const menuList=el('nav');menuList.setAttribute('aria-label','كل الأقسام');
-  const menuSearch=el('input',{type:'search',placeholder:'ابحث عن قسم',className:'operating-menu-search'});
-  menuSearch.setAttribute('aria-label','ابحث عن قسم');
-  const menuEmpty=el('p',{className:'empty',hidden:true},'لا يوجد قسم مطابق.');
-  menuSearch.addEventListener('input',()=>{const q=menuSearch.value.trim();let count=0;for(const b of menuList.querySelectorAll('button[data-section]')){b.hidden=!b.textContent.includes(q);if(!b.hidden)count++;}menuEmpty.hidden=count>0;});
-  function openDirectory(){menuSearch.value='';menuSearch.dispatchEvent(new Event('input'));menu.showModal();menuSearch.focus();}
+  const menuSearch=el('input',{type:'search',placeholder:'ابحث عن قسم أو وظيفة',className:'operating-menu-search'});
+  menuSearch.setAttribute('aria-label','ابحث عن قسم أو وظيفة');
+  const menuEmpty=el('p',{className:'empty',hidden:true},'لا توجد نتائج مطابقة.');
+  const menuTaskList=el('nav',{className:'operating-search-tasks',hidden:true});menuTaskList.setAttribute('aria-label','الوظائف المطابقة');
+  const menuTaskTitle=el('h3',{className:'operating-search-title',hidden:true},'الوظائف');
+  const norm=value=>String(value||'').normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').trim().toLowerCase();
+  function searchDirectory(){
+    const q=norm(menuSearch.value);let count=0;
+    for(const b of menuList.querySelectorAll('button[data-section]')){b.hidden=!norm(b.textContent).includes(q);if(!b.hidden)count++;}
+    const matches=[];
+    if(q)for(const [id,t] of tasks)for(const [index,name] of t.labels.entries()){
+      if(!norm(name+' '+titles[id]).includes(q))continue;
+      const button=el('button',{type:'button',className:'secondary operating-search-task',onclick:()=>{menu.close();open(id);selectTask(id,index,true);}},uiIcon(navIcons[id]||'layers'),el('span',{},el('strong',{},name),el('small',{},titles[id])),uiIcon('arrow'));
+      button.dataset.taskSection=id;matches.push(button);
+    }
+    menuTaskList.replaceChildren(...matches);
+    menuTaskList.hidden=!matches.length;menuTaskTitle.hidden=!matches.length;
+    menuEmpty.hidden=count+matches.length>0;
+  }
+  menuSearch.addEventListener('input',searchDirectory);
+  menuSearch.addEventListener('keydown',e=>{if(e.key==='Enter'){const match=menuList.querySelector('button[data-section]:not([hidden])')||menuTaskList.querySelector('button');if(match){e.preventDefault();match.click();}}});
+  function openDirectory(){menuSearch.value='';searchDirectory();if(!menu.open)menu.showModal();menuSearch.focus();}
   const taskDialog=el('dialog',{className:'operating-task-menu'});taskDialog.setAttribute('aria-label','وظائف القسم');
   const taskList=el('nav',{className:'operating-task-list'});taskList.setAttribute('aria-label','اختيار الوظيفة');
   const taskSearch=el('input',{type:'search',className:'operating-menu-search',placeholder:'ابحث عن وظيفة'});taskSearch.setAttribute('aria-label','ابحث عن وظيفة');
@@ -6159,13 +6176,19 @@ function operatingWorkspace(path, data, parts, quick) {
     const labels=nodes.map(node=>node.querySelector('h2')?.textContent?.trim());
     if(id!=='today'&&nodes.length>1&&labels.every(Boolean)){
       const selectedLabel=el('strong',{className:'operating-task-current'});
-      const trigger=el('button',{className:'secondary operating-task-trigger',type:'button',onclick:()=>openTaskDirectory(id)},uiIcon('layers'),'وظائف القسم',uiIcon('arrow'));
+      selectedLabel.setAttribute('aria-live','polite');
+      const trigger=el('button',{className:'secondary operating-task-trigger',type:'button',onclick:()=>openTaskDirectory(id)},uiIcon('layers'),'كل الوظائف');
       trigger.setAttribute('aria-haspopup','dialog');
+      const tabStrip=el('div',{className:'operating-task-tabs'});tabStrip.setAttribute('aria-label','وظائف مباشرة');
+      const tabButtons=labels.map((name,index)=>{
+        const b=el('button',{type:'button',className:'secondary operating-task-tab',onclick:()=>selectTask(id,index,true)},name);
+        b.dataset.taskIndex=String(index);tabStrip.append(b);return b;
+      });
       const saved=operatingTaskPages.get(path+':'+id);
       const initial=role==='accountant'&&id==='customers'?nodes.indexOf(quick.find(a=>a.id==='customer-account')?.node):0;
       const chosen=labels.includes(saved)?labels.indexOf(saved):Math.max(0,initial);
-      tasks.set(id,{nodes,labels,index:chosen,selectedLabel});
-      page.append(el('nav',{className:'operating-task-bar','ariaLabel':'التنقل داخل القسم'},el('div',{},el('small',{},'الوظيفة الحالية'),selectedLabel),trigger));
+      tasks.set(id,{nodes,labels,index:chosen,selectedLabel,tabStrip,tabButtons});
+      page.append(el('nav',{className:'operating-task-bar','ariaLabel':'التنقل داخل القسم'},tabStrip,trigger,selectedLabel));
       selectTask(id,chosen);
     }
     page.append(...nodes);panels.set(id,page);content.append(page);
@@ -6175,16 +6198,18 @@ function operatingWorkspace(path, data, parts, quick) {
   for(const id of mobilePlan.filter(k=>groups.has(k)))link(id,bottom);
   const more=el('button',{type:'button',className:'operating-nav-button',onclick:openDirectory},uiIcon('menu'),el('span',{},'الأقسام'));
   more.setAttribute('aria-haspopup','dialog');bottom.append(more);
-  const openMenu=el('button',{type:'button',className:'secondary operating-menu-trigger',onclick:openDirectory},uiIcon('search'),'بحث في الأقسام');
-  openMenu.setAttribute('aria-haspopup','dialog');
-  menu.append(el('div',{className:'operating-menu-head'},el('h2',{},'أقسام العمل'),el('button',{type:'button',className:'secondary',onclick:()=>menu.close()},'إغلاق')),menuSearch,menuList,menuEmpty);
+  const openMenu=el('button',{type:'button',className:'secondary operating-menu-trigger',onclick:openDirectory},uiIcon('search'),el('span',{},'بحث'),el('kbd',{className:'operating-search-key'},'Ctrl K'));
+  openMenu.setAttribute('aria-haspopup','dialog');openMenu.setAttribute('aria-label','بحث في الأقسام والوظائف');
+  menu.append(el('div',{className:'operating-menu-head'},el('h2',{},'بحث في مساحة العمل'),el('button',{type:'button',className:'secondary',onclick:()=>menu.close()},'إغلاق')),menuSearch,menuList,menuTaskTitle,menuTaskList,menuEmpty);
+  layout.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openDirectory();}});
   function selectTask(id,index,focus=false){
     const t=tasks.get(id);if(!t||!t.nodes[index])return false;
     t.index=index;operatingTaskPages.set(path+':'+id,t.labels[index]);
     t.selectedLabel.textContent=t.labels[index];
+    for(const [i,button] of t.tabButtons.entries())button.setAttribute('aria-pressed',String(i===index));
     for(const [i,node] of t.nodes.entries())node.hidden=i!==index;
     if(layout.isConnected&&current===id)t.nodes[index].luxeActivate?.();
-    if(focus&&layout.isConnected){window.scrollTo({top:0,behavior:'instant'});t.nodes[index].tabIndex=-1;t.nodes[index].focus({preventScroll:true});}
+    if(focus&&layout.isConnected){window.scrollTo({top:0,behavior:'instant'});t.tabButtons[index].scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});t.nodes[index].tabIndex=-1;t.nodes[index].focus({preventScroll:true});}
     return true;
   }
   function openTaskDirectory(id){
@@ -6206,7 +6231,7 @@ function operatingWorkspace(path, data, parts, quick) {
     }));
     toolbar.hidden=!toolbar.children.length;
     if(mobilePlan.includes(id))more.removeAttribute('aria-current');else more.setAttribute('aria-current','page');
-    if(changed){const task=tasks.get(id);if(task)task.nodes[task.index].luxeActivate?.();else for(const n of groups.get(id))n.luxeActivate?.();}
+    if(changed){const task=tasks.get(id);if(task){task.nodes[task.index].luxeActivate?.();if(layout.isConnected)task.tabButtons[task.index].scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});}else for(const n of groups.get(id))n.luxeActivate?.();}
     if(moveFocus&&layout.isConnected){title.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});}
     return true;
   }
@@ -6221,7 +6246,7 @@ function operatingWorkspace(path, data, parts, quick) {
   }
   const chrome=el('div',{className:'operating-main'},
     el('div',{className:'operating-page-head'},header,el('div',{className:'operating-page-tools'},openMenu,toolbar)),content);
-  layout.dataset.foundation='orbit';
+  layout.dataset.foundation='meridian';
   layout.append(sidebar,chrome,bottom,menu,taskDialog);
   const preferred=companyPages.get(path);
   open(groups.has(preferred)?preferred:!data.restricted&&role==='accountant'&&groups.has('finance')?'finance':keys[0]);
@@ -6317,7 +6342,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     const available=typeof value==='number'&&Number.isFinite(value);
     const node=el('button',{type:'button',className:'secondary operating-kpi',onclick:()=>goNode(target,true)},
       el('div',{className:'operating-kpi-head'},el('span',{},title),el('span',{className:'operating-kpi-icon'},uiIcon(icon))),
-      el('strong',{},available?el('bdi',{},money.format(value/100)):'—'),
+      el('strong',{className:'operating-kpi-value',ariaLabel:available?money.format(value/100):'غير متاح'},available?el('bdi',{className:'operating-kpi-amount'},money.formatToParts(value/100).filter(p=>!['currency','literal'].includes(p.type)).map(p=>p.value).join('')):'—',...(available?[el('span',{className:'operating-kpi-currency'},'ج.م.')]:[])),
       el('small',{},available?period:'لم تتوفر قراءة هذا المؤشر'));
     node.dataset.metric=key;if(available)node.dataset.minor=String(value);return node;
   }
@@ -6327,7 +6352,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     const shipped=state.orders.filter(x=>x.state==='shipped').length;
     const row=(title,count,icon,node)=>{
       const b=el('button',{type:'button',className:'secondary operating-decision',onclick:()=>goNode(node,true)},el('span',{className:'operating-decision-icon'},uiIcon(icon)),el('span',{},title),el('strong',{},String(count)),uiIcon('arrow'));
-      return b;
+      b.dataset.hasWork=String(count>0);return b;
     };
     const open=(title,node)=>el('button',{type:'button',className:'secondary operating-view-link',onclick:()=>goNode(node,true)},title,uiIcon('arrow'));
     const fresh=el('p',{className:'operating-fresh'},el('span',{className:'operating-status-dot'}),'آخر قراءة ناجحة: '+new Date().toLocaleTimeString('ar-EG'));
@@ -6796,7 +6821,11 @@ function showLogin() {
     await api('/login', data);
     await start();
   });
-  workspace.replaceChildren(el('div',{className:'login v2-login'+(operatingPreview?' operating-login':'')},operatingPreview?el('div',{className:'operating-login-art',role:'img',ariaLabel:'هوية مدار الرسمية الكاملة'}):el('div',{className:'v2-login-brand'},el('span',{className:'v2-mark'},'M'),el('span',{},'MADAR OS')),el('h1',{},'مرحبًا بك في مدار'),el('p',{className:'empty'},'مساحة واحدة لإدارة أعمالك.'),panel('تسجيل الدخول',signIn)));
+  if(operatingPreview){
+    workspace.replaceChildren(el('div',{className:'login v2-login operating-login'},
+      el('div',{className:'operating-login-visual'},el('div',{className:'operating-login-art',role:'img',ariaLabel:'هوية مدار الرسمية الكاملة'})),
+      el('div',{className:'operating-login-content'},el('h1',{},'مرحبًا بك في مدار'),panel('تسجيل الدخول',signIn))));
+  }else workspace.replaceChildren(el('div',{className:'login v2-login'},el('div',{className:'v2-login-brand'},el('span',{className:'v2-mark'},'M'),el('span',{},'MADAR OS')),el('h1',{},'مرحبًا بك في مدار'),el('p',{className:'empty'},'مساحة واحدة لإدارة أعمالك.'),panel('تسجيل الدخول',signIn)));
 }
 
 async function start() {

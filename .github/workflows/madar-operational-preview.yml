@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Orbit - real role workspace"
+    name: "MADAR Meridian - real role workspace"
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -51,13 +51,11 @@ jobs:
       - name: Verify exact proven preview and presentation-only diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "f96d94cd55b656290e7f82d1a57d7ec88e452ddb"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css|madar-identity\.webp)|madar\/server\.py|preview\/operating_workspace\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "39528d4114fb2ec50797e0f0f0f829521ba17c9d"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/operating_workspace\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           python3 - <<'PY'
           import hashlib,subprocess
-          old=subprocess.check_output(['git','show','HEAD^:madar/server.py'],text=True)
-          expected=old.replace("          '/experiences.css': ('experiences.css', 'text/css'),","          '/experiences.css': ('experiences.css', 'text/css'),\n          '/madar-identity.webp': ('madar-identity.webp', 'image/webp'),").replace("('/', '/app.js', '/style.css', '/experiences.css', '/connectivity.js')","('/', '/app.js', '/style.css', '/experiences.css', '/connectivity.js', '/madar-identity.webp')")
-          assert open('madar/server.py').read()==expected, 'Only the exact public artwork static route is authorized'
+          assert subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'', 'Backend and original artwork must remain unchanged'
           assert hashlib.sha256(open('web/madar-identity.webp','rb').read()).hexdigest()=='6ec81c2e25dd0bd93d2b78411a2524c17dbdda45f54c9bc1d9ff5a58ff2d247b'
           PY
           mkdir -p ux-evidence
@@ -97,7 +95,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-orbit-branded-workspace
+          name: madar-meridian-workspace
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

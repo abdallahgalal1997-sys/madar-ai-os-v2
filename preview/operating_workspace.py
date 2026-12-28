@@ -93,7 +93,7 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-shell")).to_have_count(1)
                     expect(page.locator(".experience-picker")).to_have_count(0)
                     expect(page.locator(".operating-page:not([hidden])")).to_have_count(1)
-                    expect(page.locator(".operating-shell")).to_have_attribute("data-foundation","orbit")
+                    expect(page.locator(".operating-shell")).to_have_attribute("data-foundation","meridian")
                     expect(page.get_by_role("img",name="هوية مدار الرسمية",exact=True)).to_be_visible()
                     expect(page.locator(".operating-account > summary")).to_be_visible()
                     expect(page.locator(".operating-signout")).not_to_be_visible()
@@ -177,7 +177,12 @@ class OperatingWorkspace(unittest.TestCase):
                     navigate(page,"today")
                     page.get_by_text("آخر قراءة ناجحة:",exact=False).wait_for()
                     for key,value in expected_metrics.items():
-                        expect(page.locator(".operating-kpi[data-metric="+key+"]")).to_have_attribute("data-minor",str(value))
+                        metric=page.locator(".operating-kpi[data-metric="+key+"]")
+                        expect(metric).to_have_attribute("data-minor",str(value))
+                        expect(metric.locator(".operating-kpi-amount")).to_be_visible()
+                        self.assertEqual(value,round(float(metric.locator(".operating-kpi-amount").inner_text().replace(",",""))*100))
+                        expect(metric.locator(".operating-kpi-currency")).to_have_text("ج.م.")
+                    proof["currency_value_preserved"]=True
                     expect(page.get_by_text("صيدلية الرواد - اختبار",exact=True).first).to_be_visible()
                     for width,height in [(1440,960),(1280,800),(768,1024)]:
                         viewport(page,width,height,role,"today")
@@ -194,12 +199,22 @@ class OperatingWorkspace(unittest.TestCase):
                     page.locator(".operating-connection > summary").click()
                     expect(page.locator("#madar-connectivity")).not_to_be_visible()
                     page.locator(".operating-menu-trigger").click()
-                    page.get_by_role("searchbox",name="ابحث عن قسم").fill("العملاء")
+                    page.get_by_role("searchbox",name="ابحث عن قسم أو وظيفة").fill("العملاء")
                     expect(page.locator(".operating-menu [data-section=customers]")).to_be_visible()
                     expect(page.locator(".operating-menu [data-section=sales]")).not_to_be_visible()
                     page.locator(".operating-menu [data-section=customers]").click()
                     expect(page.locator(".operating-shell")).to_have_attribute("data-page","customers")
                     proof["account_and_directory"]=True
+                    # A global search result opens the existing authorized panel directly.
+                    page.locator(".operating-menu-trigger").click()
+                    page.get_by_role("searchbox",name="ابحث عن قسم أو وظيفة").fill("ميزان مراجعة")
+                    direct=page.locator(".operating-search-tasks [data-task-section=finance]").filter(has_text="ميزان مراجعة القيود التشغيلية")
+                    expect(direct).to_be_visible()
+                    capture(page,"owner-global-function-search.png")
+                    direct.click()
+                    expect(page.locator(".operating-shell")).to_have_attribute("data-page","finance")
+                    expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).to_be_visible()
+                    proof["cross_section_function_search"]=True
                     # Keyboard navigation uses the same existing, named buttons.
                     btn=page.locator(".operating-sidebar [data-section=customers]")
                     btn.focus()
@@ -218,6 +233,15 @@ class OperatingWorkspace(unittest.TestCase):
                     viewport(page,w,h,role,"finance")
                     expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).not_to_be_visible()
                     capture(page,"accountant-desktop.png")
+                    tabs=page.locator(".operating-page:not([hidden]) .operating-task-tabs")
+                    expect(tabs).to_be_visible()
+                    direct=tabs.get_by_role("button",name="ميزان مراجعة القيود التشغيلية",exact=True)
+                    direct.click()
+                    expect(direct).to_have_attribute("aria-pressed","true")
+                    expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).to_be_visible()
+                    expect(page.get_by_role("heading",name="الخزينة وعهد المناديب",exact=True)).not_to_be_visible()
+                    proof["accountant_direct_function_clicks"]=1
+                    tabs.get_by_role("button",name="الخزينة وعهد المناديب",exact=True).click()
                     picker=page.locator(".operating-page:not([hidden]) .operating-task-trigger")
                     expect(picker).to_be_visible()
                     picker.click()
@@ -240,6 +264,14 @@ class OperatingWorkspace(unittest.TestCase):
                         viewport(page,width,height,role,"today")
                     page.get_by_text("آخر قراءة ناجحة:",exact=False).wait_for()
                     capture(page,"rep-mobile.png")
+                    # The same action search is usable from the mobile page header.
+                    expect(page.locator(".operating-menu-trigger")).to_be_visible()
+                    page.locator(".operating-menu-trigger").click()
+                    page.get_by_role("searchbox",name="ابحث عن قسم أو وظيفة").fill("ميزان مراجعة")
+                    expect(page.locator(".operating-search-tasks [data-task-section=finance]")).to_have_count(0)
+                    expect(page.locator(".operating-menu .empty")).to_be_visible()
+                    page.locator(".operating-menu button",has_text="إغلاق").click()
+                    proof["mobile_search_role_scoped"]=True
                     page.locator(".operating-bottom button[aria-haspopup=dialog]").click()
                     capture(page,"rep-sections.png")
                     page.locator(".operating-menu button",has_text="إغلاق").click()
