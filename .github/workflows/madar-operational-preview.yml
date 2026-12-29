@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity native returns read and shared transaction regression"
+    name: "MADAR Unity native return actions and shared transaction regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -51,22 +51,20 @@ jobs:
       - name: Verify exact accepted parent and bounded native change
         run: |
           set -euo pipefail
-          parent=a7c1138edc607a8ef310a9a0558e9852d5a0a542
+          parent=796204ba043f2a7538997c3413e06d54ca1fcad4
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='a7c1138edc607a8ef310a9a0558e9852d5a0a542'
+          parent='796204ba043f2a7538997c3413e06d54ca1fcad4'
           allowed={
               'madar/postgres_http.py','tests/test_postgres_http_staging.py',
-              'android/src/main/AndroidManifest.xml',
-              'android/src/main/java/com/madar/field/FieldActivity.java',
-              'android/src/main/java/com/madar/field/OfficeActivity.java',
               'android/src/main/java/com/madar/field/ReturnActivity.java',
-              'android/src/main/java/com/madar/field/ReturnWorkspace.java',
-              'android/test-core.sh','android/tests/ReturnWorkspaceTest.java',
+              'android/src/main/java/com/madar/field/ReturnCommand.java',
+              'android/src/main/java/com/madar/field/ReturnPendingStore.java',
+              'android/test-core.sh','android/tests/ReturnCommandTest.java',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
@@ -74,12 +72,15 @@ jobs:
           previous=subprocess.check_output(['git','show',parent+':madar/postgres_http.py'],text=True)
           current=open('madar/postgres_http.py').read()
           manifest=open('android/src/main/AndroidManifest.xml').read()
-          assert "'/mobile/returns-context'" not in previous
+          assert "'/mobile/returns-context'" in previous
           assert "'/mobile/returns-context'" in current
           assert 'def sales_return_rows(' in current
           assert 'ReturnActivity" android:exported="false"' in manifest
           assert 'request(ReturnWorkspace.path(company,role),null,cookie,null)' in open('android/src/main/java/com/madar/field/ReturnActivity.java').read()
-          print('Parent has no native returns context; new route is read-only, screen non-exported, transaction handlers unchanged.')
+          assert 'can_request' in current and 'can_review' in current
+          assert 'command.key.toString()' in open('android/src/main/java/com/madar/field/ReturnActivity.java').read()
+          assert 'TrackingQueue.cipher()' in open('android/src/main/java/com/madar/field/ReturnPendingStore.java').read()
+          print('Existing transaction handlers unchanged; native screen adds explicit typed requests with encrypted retry state.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -119,7 +120,7 @@ jobs:
           python -m unittest -v test_postgres_http_staging.PostgresHTTPTests.test_native_office_read_contract 2>&1 | tee ux-evidence/native-office-contract.log
           grep -q '^Ran 1 test ' ux-evidence/native-office-contract.log
           grep -q '^OK$' ux-evidence/native-office-contract.log
-      - name: Verify native return projection and actual partial return phases on PostgreSQL
+      - name: Verify native return projection, commands, replay and actual partial return phases on PostgreSQL
         run: |
           set -euo pipefail
           python -m unittest -v test_postgres_http_staging.PostgresHTTPTests.test_native_returns_read_contract test_postgres_http_staging.PostgresHTTPTests.test_company_bound_partial_return_and_cash_refund 2>&1 | tee ux-evidence/native-return-contract.log
@@ -159,7 +160,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-unity-native-returns-read-verified
+          name: madar-unity-native-returns-actions-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

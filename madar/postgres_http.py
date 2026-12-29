@@ -155,6 +155,11 @@ class StagingRuntime:
                     invoices.append({**{k:document[k] for k in ('id','number','customer_name')},
                                      'returnable':lines})
                 return {'company':company,'account_id':actor,'role':role,'limit':100,
+                        'can_request': access['write'] is None or 'sales' in access['write'],
+                        'can_review': role in ('owner','accountant') and
+                                      (access['write'] is None or 'sales' in access['write']),
+                        'locations':self.return_locations(db,company,None)[:100] if role in ('owner','accountant') and
+                                      (access['write'] is None or 'sales' in access['write']) else [],
                         'invoices':invoices,'returns':self.sales_return_rows(db,company,rep)}
             if action is None:
                 with self.workspace_read(db, company, user, role, access) as data_db:
@@ -481,16 +486,20 @@ class StagingRuntime:
             'stock_custody': {'positions': stock},
             'stock_transfer_approval': stock_custody.approval_required(db,company,postgres=True),
             'stock_transfers': postgres_stock_custody.staff_transfers(db,company,rep),
-            'return_locations': pg.rows(db, """
-                SELECT m.user_id AS id,u.email
-                FROM members m JOIN users u ON u.id=m.user_id
-                WHERE m.company=%s AND m.role='rep' AND (%s::text IS NULL OR m.user_id=%s)
-                ORDER BY u.email,m.user_id
-            """, company, rep, rep),
+            'return_locations': self.return_locations(db,company,rep),
             'order_documents': orders,
             'quote_documents': postgres_quotations.documents(db, company, rep),
             'sales_returns': self.sales_return_rows(db,company,rep),
         }
+
+    @staticmethod
+    def return_locations(db, company, rep):
+        return pg.rows(db, """
+                SELECT m.user_id AS id,u.email
+                FROM members m JOIN users u ON u.id=m.user_id
+                WHERE m.company=%s AND m.role='rep' AND (%s::text IS NULL OR m.user_id=%s)
+                ORDER BY u.email,m.user_id
+            """, company, rep, rep)
 
     @staticmethod
     def sales_return_rows(db, company, rep):

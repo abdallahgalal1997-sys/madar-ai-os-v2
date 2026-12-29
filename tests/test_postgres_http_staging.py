@@ -951,7 +951,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         return writers
 
     def test_native_returns_read_contract(self):
-        """Read projection is bounded, role scoped, and uses actual invoice-line availability."""
+        """Native projection, four real return commands, replay and permission boundaries."""
         self.configure_sales_writers()
         direct, owner, accountant, rep = (self.login(name) for name in ('direct','approval','accountant','rep'))
         endpoint=self.company_b+'/mobile/returns-context'
@@ -968,14 +968,20 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 self.request(self.company_b+'/orders/'+ref+'/'+action,owner,key=uuid4(),data={})
             sales.append((sale['id'],ref))
         created=[]
-        for _,ref in sales:
-            returned=self.request(self.company_b+'/orders/'+ref+'/returns',owner,key=uuid4(),data={'qty':1})[0]
-            self.assertEqual('pending',returned['status'])
+        for index,(_,ref) in enumerate(sales):
+            path=self.company_b+'/orders/'+ref+'/returns'
+            session=rep if index==0 else owner
+            if index==1:
+                self.request(path,rep,key=uuid4(),data={'qty':1},status=404)
+            key=uuid4()
+            returned=self.request(path,session,key=key,data={'qty':1})[0]
+            self.assertEqual(('pending',4750),(returned['status'],returned['amount']))
+            self.assertEqual(returned,self.request(path,session,key=key,data={'qty':1})[0])
             created.append(returned['id'])
         for session,role,visible in ((owner,'owner',sales),(accountant,'accountant',sales),(rep,'rep',sales[:1])):
             me=self.request('/me',session)[0]
             result=self.request(endpoint,session)[0]
-            self.assertEqual({'company','account_id','role','limit','invoices','returns'},set(result))
+            self.assertEqual({'company','account_id','role','limit','invoices','returns','can_request','can_review','locations'},set(result))
             self.assertEqual((self.company_b.rsplit('/',1)[-1],me['account_id'],role,100),
                              (result['company'],result['account_id'],result['role'],result['limit']))
             full=self.request(self.company_b,session)[0]
@@ -983,6 +989,9 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                       for d in full['order_documents'] if d['returnable']]
             self.assertEqual(expected,result['invoices'])
             self.assertEqual(full['sales_returns'],result['returns'])
+            self.assertIs(result['can_request'],True)
+            self.assertIs(result['can_review'],role!='rep')
+            self.assertEqual(full['return_locations'][:100] if role!='rep' else [],result['locations'])
             for doc_id,line_id in visible:
                 doc=next(d for d in result['invoices'] if d['id']==doc_id)
                 line=next(l for l in doc['returnable'] if l['id']==line_id)
@@ -991,11 +1000,29 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
                 self.assertNotIn(sales[1][0],{d['id'] for d in result['invoices']})
                 self.assertNotIn(created[1],{r['id'] for r in result['returns']})
         ref=self.company_b+'/returns/'+created[0]
-        self.request(ref+'/approve',owner,key=uuid4(),data={})
+        self.request(ref+'/approve',rep,key=uuid4(),data={},status=403)
+        self.request(self.company_a+'/returns/'+created[0]+'/approve',direct,key=uuid4(),data={},status=404)
+        approve_key=uuid4()
+        approved=self.request(ref+'/approve',accountant,key=approve_key,data={})[0]
+        self.assertEqual({'id':created[0],'status':'approved','amount':4750,'sellable_qty':None},approved)
+        self.assertEqual(approved,self.request(ref+'/approve',accountant,key=approve_key,data={})[0])
         self.assertEqual('approved',next(r for r in self.request(endpoint,rep)[0]['returns'] if r['id']==created[0])['status'])
-        self.request(ref+'/receive',owner,key=uuid4(),data={'sellable_qty':1})
+        receive_key=uuid4()
+        received=self.request(ref+'/receive',owner,key=receive_key,data={'sellable_qty':1})[0]
+        self.assertEqual({'id':created[0],'status':'received','amount':4750,'sellable_qty':1},received)
+        self.assertEqual(received,self.request(ref+'/receive',owner,key=receive_key,data={'sellable_qty':1})[0])
         record=next(r for r in self.request(endpoint,rep)[0]['returns'] if r['id']==created[0])
         self.assertEqual(('received',1,4750),(record['status'],record['sellable_qty'],record['amount']))
+        reject_path=self.company_b+'/returns/'+created[1]+'/reject'
+        reject_key=uuid4()
+        rejected=self.request(reject_path,accountant,key=reject_key,data={})[0]
+        self.assertEqual({'id':created[1],'status':'rejected','amount':4750,'sellable_qty':None},rejected)
+        self.assertEqual(rejected,self.request(reject_path,accountant,key=reject_key,data={})[0])
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.read(db):
+            self.assertEqual(1,self.pg.one(db,'SELECT COUNT(*) AS n FROM journal WHERE company=%s AND ref=%s',
+                                          self.company_b.rsplit('/',1)[-1],created[0])['n'])
+            self.assertEqual(0,self.pg.one(db,'SELECT COUNT(*) AS n FROM journal WHERE company=%s AND ref=%s',
+                                          self.company_b.rsplit('/',1)[-1],created[1])['n'])
         config=master_access.defaults()
         config['profiles']['returns-restricted']={'name':'Customers only','base':'rep','write':[], 'read':['customers']}
         config['assignments'][self.rep_id]='returns-restricted'

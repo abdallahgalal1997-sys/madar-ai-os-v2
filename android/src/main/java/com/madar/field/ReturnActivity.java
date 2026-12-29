@@ -1,6 +1,11 @@
 package com.madar.field;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.text.InputType;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
+import java.util.UUID;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -18,12 +23,21 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Real scoped PostgreSQL return reads. No local estimate, cache or mutation. */
+/** Scoped online return journey. Financial effects require an exact server acknowledgement. */
 public final class ReturnActivity extends Activity {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private String company;
     private int generation;
-    private boolean visible,showInvoices;
+    private boolean visible,showInvoices,busy,canRequest,canReview;
+    private ReturnCommand.Scope scope;
+    private ReturnCommand.Pending pending;
+    private String role="",notice="";
+    private List<Location> locations=new ArrayList<>();
+    private AlertDialog confirmation;
+    private static final class Location {
+        final String id,label;
+        Location(String id,String label){this.id=id;this.label=label;}
+    }
     private MadarUnityUi unity;
     private LinearLayout area,result;
     private List<Item> invoices=new ArrayList<>(),returns=new ArrayList<>();
@@ -31,8 +45,12 @@ public final class ReturnActivity extends Activity {
     private int shown=20;
     private String query="";
     private static final class Item {
-        final String title,sub,detail;
-        Item(String title,String sub,String detail){this.title=title;this.sub=sub;this.detail=detail;}
+        final String title,sub,detail,ref,status;
+        final long qty,amount;
+        final boolean custody;
+        Item(String title,String sub,String detail,String ref,String status,long qty,long amount,boolean custody){
+            this.title=title;this.sub=sub;this.detail=detail;this.ref=ref;this.status=status;this.qty=qty;this.amount=amount;this.custody=custody;
+        }
         boolean matches(String q){return ReturnWorkspace.includes(q,title+" "+sub+" "+detail);}
     }
     @Override protected void onCreate(Bundle saved){
@@ -43,7 +61,9 @@ public final class ReturnActivity extends Activity {
     }
     @Override protected void onResume(){super.onResume();visible=true;if(company!=null)refresh();}
     @Override protected void onPause(){
-        visible=false;generation++;invoices.clear();returns.clear();
+        visible=false;generation++;invoices.clear();returns.clear();locations.clear();
+        if(confirmation!=null){confirmation.dismiss();confirmation=null;}
+        scope=null;pending=null;role="";canRequest=false;canReview=false;busy=false;notice="";
         if(area!=null)area.removeAllViews();
         search=null;result=null;query="";super.onPause();
     }
@@ -87,24 +107,39 @@ public final class ReturnActivity extends Activity {
         return OfficeWorkspace.same(a.optString("origin"),a.optString("account_id"),a.optString("cookie"),
                 b.optString("origin"),b.optString("account_id"),b.optString("cookie"));
     }
+    private JSONObject context(FieldApi api,JSONObject p,String role)throws Exception{
+        String cookie=p.getString("cookie");
+        JSONObject data=api.request(ReturnWorkspace.path(company,role),null,cookie,null).body;
+        if(!ReturnWorkspace.matches(company,p.getString("account_id"),role,data.getString("company"),
+                data.getString("account_id"),data.getString("role"))||data.getInt("limit")!=ReturnWorkspace.LIMIT)
+            throw new IllegalStateException("return_scope_denied");
+        return data;
+    }
+    private ReturnCommand.Scope scope(FieldApi api,JSONObject p)throws Exception{
+        return new ReturnCommand.Scope(api.origin.toString(),p.getString("account_id"),company);
+    }
     private void refresh(){
         final int request=++generation;
-        invoices.clear();returns.clear();result=null;search=null;query="";shown=20;
+        invoices.clear();returns.clear();result=null;search=null;query="";shown=20;busy=true;
         message("جارٍ تحميل المرتجعات من الخادم…",false);
         io.execute(()->{
             JSONObject p=null;
             try{
                 p=profile();FieldApi api=new FieldApi(p.getString("origin"));
-                JSONObject m=member(api,p);String role=m.getString("role"),cookie=p.getString("cookie");
-                JSONObject data=api.request(ReturnWorkspace.path(company,role),null,cookie,null).body;
-                if(!ReturnWorkspace.matches(company,p.getString("account_id"),role,data.getString("company"),
-                        data.getString("account_id"),data.getString("role"))||data.getInt("limit")!=ReturnWorkspace.LIMIT)
-                    throw new IllegalStateException("return_scope_denied");
+                JSONObject m=member(api,p);String role=m.getString("role");
+                JSONObject data=context(api,p,role);
                 List<Item> ii=parseInvoices(data.getJSONArray("invoices")),rr=parseReturns(data.getJSONArray("returns"));
+                final boolean requestAllowed=data.getBoolean("can_request"),reviewAllowed=data.getBoolean("can_review");
+                List<Location> ll=parseLocations(data.getJSONArray("locations"),reviewAllowed);
+                ReturnCommand.Scope currentScope=scope(api,p);
+                ReturnCommand.Pending currentPending=new ReturnPendingStore(this).read(currentScope);
                 JSONObject latest=member(api,p);
                 if(!role.equals(latest.getString("role"))||!same(p,profile()))throw new IllegalStateException("account_changed");
                 String companyName=latest.getString("name");
-                runOnUiThread(()->{if(visible&&!isDestroyed()&&request==generation){invoices=ii;returns=rr;render(companyName);}});
+                runOnUiThread(()->{if(visible&&!isDestroyed()&&request==generation){
+                    invoices=ii;returns=rr;locations=ll;scope=currentScope;pending=currentPending;
+                    this.role=role;canRequest=requestAllowed;canReview=reviewAllowed;busy=false;render(companyName);
+                }});
             }catch(Exception error){
                 if(p!=null&&error instanceof FieldApi.Failure&&((FieldApi.Failure)error).status==401)
                     try{new FieldState(this).clearAuthentication(p.optString("cookie"));}catch(Exception ignored){}
@@ -114,7 +149,7 @@ public final class ReturnActivity extends Activity {
                     (((FieldApi.Failure)error).status==403||((FieldApi.Failure)error).status==404))?
                     "المرتجعات غير متاحة لهذا الحساب أو هذه البيئة. راجع الصلاحيات.":
                     "تعذر تحميل بيانات المرتجعات. تحقق من الاتصال وأعد المحاولة.";
-                runOnUiThread(()->{if(visible&&!isDestroyed()&&request==generation)message(msg,true);});
+                runOnUiThread(()->{if(visible&&!isDestroyed()&&request==generation){busy=false;message(msg,true);}});
             }
         });
     }
@@ -128,7 +163,7 @@ public final class ReturnActivity extends Activity {
                 JSONObject row=lines.getJSONObject(j);BusinessIntent.canonical(row.getString("id"));
                 long remaining=ReturnWorkspace.quantity(row.get("remaining"));
                 items.add(new Item(doc.getString("customer_name"),"فاتورة "+doc.getString("number")+" · "+row.getString("product"),
-                        "الكمية المتاحة للرد: "+remaining));
+                        "الكمية المتاحة للرد: "+remaining,row.getString("id"),"eligible",remaining,-1,false));
                 if(items.size()>ReturnWorkspace.LIMIT)throw new IllegalArgumentException("return_limit");
             }
         }return items;
@@ -149,12 +184,26 @@ public final class ReturnActivity extends Activity {
                 detail+=" · صالح للبيع: "+sellable+" · تالف: "+(qty-sellable)+"\nجهة الاستلام: "+destination;
             }
             items.add(new Item(row.getString("customer")+" · "+row.getString("product"),
-                    ReturnWorkspace.status(status)+" · مرجع بند "+original.substring(0,8),detail));
+                    ReturnWorkspace.status(status)+" · مرجع بند "+original.substring(0,8),detail,row.getString("id"),status,qty,amount,row.getBoolean("custody_source")));
+        }return items;
+    }
+    private static List<Location> parseLocations(JSONArray array,boolean review)throws Exception{
+        if(array.length()>100||(!review&&array.length()!=0))throw new IllegalArgumentException("invalid_return_locations");
+        List<Location> items=new ArrayList<>();
+        for(int i=0;i<array.length();i++){
+            JSONObject row=array.getJSONObject(i);items.add(new Location(BusinessIntent.canonical(row.getString("id")).toString(),row.getString("email")));
         }return items;
     }
     private void render(String name){
         shell();line(area,name);
-        unity.status(line(area,"قراءة مباشرة من الخادم · حتى 100 بند ضمن أحدث الفواتير و100 مرتجع. لا اعتماد أو تعديل من هذه الشاشة."));
+        unity.status(line(area,"أحدث 100 مرتجع وبند فاتورة متاح · بيانات مباشرة من الخادم."));
+        if(!notice.isEmpty())unity.status(line(area,notice));
+        if(pending!=null){
+            unity.status(line(area,"عملية "+label(pending.command.kind)+" محفوظة بانتظار تأكيد الخادم. لا تبدأ عملية جديدة قبل حسمها."));
+            if(pending.command.allowed(role,canRequest,canReview))
+                button(area,"إعادة إرسال العملية نفسها",false,()->submit(pending.command,true));
+            else line(area,"لا تسمح صلاحيتك الحالية بإعادة الإرسال. راجع الإدارة.");
+        }
         LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(LinearLayout.HORIZONTAL);
         area.addView(tabs);
         Button existing=button(tabs,"المرتجعات",showInvoices,()->{showInvoices=false;shown=20;render(name);});
@@ -188,7 +237,102 @@ public final class ReturnActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=unity.dp(10);result.addView(c,lp);
             TextView heading=line(c,item.title);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             line(c,item.sub);line(c,item.detail);
+            if(!busy&&pending==null&&scope!=null){
+                if("eligible".equals(item.status)&&canRequest)button(c,"طلب مرتجع",false,()->confirm(item,"request"));
+                if(canReview&&"pending".equals(item.status))button(c,"اعتماد الطلب",false,()->confirm(item,"approve"));
+                if(canReview&&"approved".equals(item.status))button(c,"استلام البضاعة",false,()->confirm(item,"receive"));
+                if(canReview&&("pending".equals(item.status)||"approved".equals(item.status)))button(c,"رفض الطلب",true,()->confirm(item,"reject"));
+            }
         }
         if(matching.size()>shown)button(result,"عرض المزيد",true,()->{shown+=20;renderResults();});
     }
+    private static String label(String kind){
+        switch(kind){case "request":return "طلب مرتجع";case "approve":return "اعتماد المرتجع";case "reject":return "رفض المرتجع";default:return "استلام وترحيل المرتجع";}
+    }
+    private void confirm(Item item,String kind){
+        if(busy||pending!=null||scope==null||!visible)return;
+        final int confirmedGeneration=generation;
+        final ReturnCommand.Scope confirmedScope=scope;
+        LinearLayout form=new LinearLayout(this);form.setOrientation(LinearLayout.VERTICAL);
+        int pad=unity.dp(20);form.setPadding(pad,pad,pad,pad);
+        line(form,item.title);line(form,item.sub);
+        boolean request="request".equals(kind),receive="receive".equals(kind);
+        final EditText qty=new EditText(this);final Spinner destination=new Spinner(this);
+        final List<Location> choices=new ArrayList<>();
+        if(request||receive){
+            line(form,request?"كمية الرد (1 إلى "+Math.min(item.qty,10000)+")":"الكمية الصالحة للبيع (0 إلى "+item.qty+")");
+            qty.setInputType(InputType.TYPE_CLASS_NUMBER);qty.setSingleLine(true);unity.input(qty);
+            qty.setText(request?"1":Long.toString(item.qty));form.addView(qty);
+        }
+        if(receive){
+            line(form,"جهة الاستلام");
+            if(item.custody)choices.add(new Location("","العهدة الأصلية"));
+            choices.add(new Location("main","المخزن الرئيسي"));
+            if(item.custody)choices.addAll(locations);
+            ArrayList<String> labels=new ArrayList<>();for(Location location:choices)labels.add(location.label);
+            ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
+            adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);destination.setAdapter(adapter);form.addView(destination);
+            line(form,"سيعيد الخادم الصالح للبيع إلى المخزون ويرحّل القيمة الثابتة "+OfficeWorkspace.money(item.amount)+" ج.م إلى حساب العميل عند نجاح الاستلام.");
+        }else line(form,request?"سيحسب الخادم قيمة المرتجع من الفاتورة الأصلية. لا ترحيل مالي عند الطلب.":
+                "لا يترتب على هذا الإجراء ترحيل مالي أو حركة مخزون.");
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(label(kind)).setView(form)
+                .setNegativeButton("إلغاء",null).setPositiveButton("تأكيد",null).create();
+        confirmation=dialog;dialog.setOnDismissListener(d->{if(confirmation==dialog)confirmation=null;});dialog.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(!visible||generation!=confirmedGeneration||!confirmedScope.same(scope)){dialog.dismiss();return;}
+            try{
+                long amount=-1;String location="";
+                if(request||receive){
+                    amount=Long.parseLong(qty.getText().toString().trim());
+                    if(request?(amount<1||amount>Math.min(item.qty,10000)):(amount<0||amount>item.qty))throw new IllegalArgumentException();
+                }
+                if(receive)location=choices.get(destination.getSelectedItemPosition()).id;
+                ReturnCommand cmd=new ReturnCommand(confirmedScope,UUID.randomUUID(),kind,item.ref,amount,request?-1:item.amount,location);
+                dialog.dismiss();submit(cmd,false);
+            }catch(RuntimeException invalid){qty.setError("أدخل كمية صحيحة ضمن الحد المتاح");}
+        });
+    }
+    private void submit(ReturnCommand command,boolean retry){
+        if(!visible||busy||scope==null||!scope.same(command.scope)||!command.allowed(role,canRequest,canReview)||
+                (retry?(pending==null||!pending.command.key.equals(command.key)):pending!=null))return;
+        final int request=++generation;final String confirmedRole=role;
+        busy=true;notice="";message("جارٍ التحقق وتنفيذ "+label(command.kind)+"…",false);
+        io.execute(()->{
+            JSONObject p=null;ReturnCommand.Pending attempt=null;
+            ReturnPendingStore store=new ReturnPendingStore(this);
+            String outcome;
+            try{
+                p=profile();FieldApi api=new FieldApi(p.getString("origin"));String cookie=p.getString("cookie");
+                if(!command.scope.same(scope(api,p)))throw new IllegalStateException("account_changed");
+                String currentRole=member(api,p).getString("role");
+                JSONObject data=context(api,p,currentRole);
+                if(!confirmedRole.equals(currentRole)||!command.allowed(currentRole,data.getBoolean("can_request"),data.getBoolean("can_review"))||
+                        !same(p,profile()))throw new IllegalStateException("return_scope_denied");
+                if(!retry)store.saveNew(command);
+                attempt=store.beginAttempt(command.scope,command.key);
+                if(!same(p,profile()))throw new IllegalStateException("account_changed");
+                JSONObject ack=api.request(command.path(),new JSONObject(command.body()),cookie,null,command.key.toString()).body;
+                Long sellable=ack.isNull("sellable_qty")?null:ReturnWorkspace.amount(ack.get("sellable_qty"));
+                if(!command.accepts(ack.getString("id"),ack.getString("status"),ReturnWorkspace.amount(ack.get("amount")),sellable))
+                    throw new IllegalStateException("return_ack_mismatch");
+                store.resolve(command.scope,command.key);
+                outcome="أكد الخادم "+label(command.kind)+"؛ راجع الحالة المحدثة.";
+            }catch(Exception failure){
+                boolean rejected=false;
+                if(failure instanceof FieldApi.Failure){
+                    FieldApi.Failure f=(FieldApi.Failure)failure;
+                    if(p!=null&&f.status==401)try{new FieldState(this).clearAuthentication(p.optString("cookie"));}catch(Exception ignored){}
+                    if(attempt!=null&&ReturnCommand.definiteRejection(attempt.attempts,f.status,f.code))
+                        try{store.resolve(command.scope,command.key);rejected=true;}catch(Exception ignored){}
+                }
+                outcome=rejected?"رفض الخادم العملية دون تنفيذ. راجع الحالة والكمية.":
+                        "لم يصل تأكيد صالح. إن كانت العملية محفوظة، أعد إرسالها بنفس المرجع بعد التحقق من الاتصال.";
+            }
+            final String resultNotice=outcome;
+            runOnUiThread(()->{if(visible&&!isDestroyed()&&request==generation){
+                busy=false;notice=resultNotice;refresh();
+            }});
+        });
+    }
+
 }
