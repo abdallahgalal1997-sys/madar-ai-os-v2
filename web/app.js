@@ -892,7 +892,7 @@ function salesReceiptPanel(customers, refresh, path=null) {
   customer.required = true;
   const payment = amount('amount');
   const enhanced=operatingPreview&&path;
-  const search=input('receipt_customer_search','search',{required:false,placeholder:'الاسم، الهاتف أو الكود'});
+  const search=input('receipt_customer_search','search',{required:false,placeholder:customers.some(c=>c.phone||c.code)?'الاسم، الهاتف أو الكود':'اسم العميل أو المعرّف'});
   search.setAttribute('aria-label','بحث عميل التحصيل');
   const identity=el('div',{className:'madar-transaction-customer',role:'status'});
   const snapshot=el('div',{className:'madar-receipt-snapshot',role:'status'});
@@ -3206,6 +3206,7 @@ function madarDailyAccountCard(account,day,title){
   return el('section',{className:'madar-day-account'},el('div',{className:'madar-transaction-title'},el('h3',{},title),el('small',{},day||'تاريخ غير متاح')),el('div',{className:'madar-day-account-grid'},...items.map(([key,label,n,signed])=>{const cell=el('div',{className:'madar-account-fact'},el('small',{},label),el('strong',{},value(n,signed)));cell.dataset.dayField=key;if(Number.isSafeInteger(n))cell.dataset.amountMinor=String(n);return cell;})),el('p',{className:'madar-account-explanation'},d?'تحصيلات اليوم تشمل كل التحصيلات المسجلة لحساب العميل، ولا تُخصم مرة ثانية من الرصيد.':'لا يمكن تأكيد إجماليات اليوم من الحساب المتاح.'));
 }
 // The PG workspace returns one document total and first line reference; do not invent its line details.
+function madarPostedOrder(order){return order.state==='invoiced'||order.state==='delivered';}
 function madarPostedAccountButton(path,order){
   const dialog=el('dialog',{className:'sale-review madar-posted-account'});
   dialog.setAttribute('aria-label','حساب يوم الفاتورة');
@@ -3280,7 +3281,7 @@ function salesComposer(path,data,locations,refresh,kind) {
   const section=el('section',{className:'sales-composer'});
   if(!data.customers.length||!products.length){section.append(el('h2',{},quote?'عرض سعر جديد':'طلب جديد'),el('p',{className:'empty'},'أضف عميلًا وصنفًا نشطًا ضمن صلاحياتك أولًا.'));return section;}
   const customer=select('customer',data.customers.map(c=>[c.id,c.name]));
-  const customerSearch=input('customer_search','search',{required:false,placeholder:operatingPreview?'الاسم، الهاتف أو الكود':'بحث باسم العميل'});
+  const customerSearch=input('customer_search','search',{required:false,placeholder:operatingPreview?(data.customers.some(c=>c.phone||c.code)?'الاسم، الهاتف أو الكود':'اسم العميل أو المعرّف'):'بحث باسم العميل'});
   const source=select('stock_source',locations);
   const date=quote?input('valid_until','date',{required:false,min:cairoDate.format(new Date())}):input('expected_delivery_on','date',{required:false});
   const search=input('product_search','search',{required:false,placeholder:'ابحث باسم الصنف أو المعرّف'});
@@ -6641,7 +6642,7 @@ function postgresStagingCompany(path, data, refresh, version) {
   };
   const orders = table(['رقم الطلب','العميل','الإجمالي','الحالة','الإجراءات'], data.order_documents.map(order => [
     String(order.number)+(order.channel==='ONLINE_STORE'?' · ONLINE STORE':''), order.customer_name, money.format(order.total/100), labels[order.state] || order.state,
-    el('div',{className:'toolbar'},...(order.state==='invoiced'?[...(operatingPreview?[madarPostedAccountButton(path,order)]:[]),el('a',{href:path+'/sales-documents/'+order.id+'/print',target:'_blank',rel:'noopener'},'طباعة الفاتورة')]:[]),...order.actions.map(action => {
+    el('div',{className:'toolbar'},...(madarPostedOrder(order)?[...(operatingPreview?[madarPostedAccountButton(path,order)]:[]),el('a',{href:path+'/sales-documents/'+order.id+'/print',target:'_blank',rel:'noopener'},'طباعة الفاتورة')]:[]),...order.actions.map(action => {
       if (action === 'deliver') return deliveryForm(order.first_line, refresh, canCollect);
       const [label, message] = actions[action];
       return form([], label, () => refresh('/orders/'+order.first_line+'/'+action, {}, message, true));

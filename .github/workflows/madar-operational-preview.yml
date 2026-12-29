@@ -51,7 +51,7 @@ jobs:
       - name: Verify exact proven preview and presentation-only diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "e59c3031f1df9666affb54e39877b249c23f4c0f"
+          test "$(git rev-parse HEAD^)" = "1b494e1de2e12ad4c4caa345c090465f7acaf53f"
           test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/(operating_workspace\.py|export_owner_review\.py)|tests\/test_unity_transactions\.cjs|docs\/unity\/TRANSACTION-JOURNEYS\.md|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           python3 - <<'PY'
           import hashlib,subprocess

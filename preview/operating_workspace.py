@@ -529,6 +529,7 @@ class OperatingWorkspace(unittest.TestCase):
                     def collect_post(req):
                         if req.method=="POST":sent.append(req.url)
                     page.on("request",collect_post)
+                    composer.locator("select[name=customer]").select_option(client_a)
                     product.get_by_role("button",name="+ إضافة",exact=True).click()
                     cart=composer.locator(".sale-cart")
                     expect(cart.locator(".sale-cart-row")).to_have_count(1)
@@ -545,15 +546,16 @@ class OperatingWorkspace(unittest.TestCase):
                     customer_select=composer.locator("select[name=customer]")
                     selected=customer_select.input_value()
                     customer_search=composer.locator("input[name=customer_search]")
-                    customer_search.fill("٠١٠٠٠٠٠٠٠٠٢")
+                    customer_search.fill("متجر النور")
                     expect(customer_select).to_have_value(selected)
-                    # Select a different authorized customer only if visible: the
-                    # populated draft must keep its original pricing/customer.
-                    other=customer_select.locator("option").evaluate_all("(nodes)=>nodes.map(n=>n.value).find(v=>v!=="+json.dumps(selected)+")")
-                    if other:
-                        customer_select.select_option(other)
-                        expect(customer_select).to_have_value(selected)
-                        expect(composer.locator(".madar-transaction-hint")).to_contain_text("مسودة البيع")
+                    # The real PG projection exposes only name/id here. Never
+                    # downgrade the test to a no-match path: choose the second
+                    # authorized customer and verify the active draft is protected.
+                    expect(customer_select.locator("option[value='"+client_b+"']")).to_have_count(1)
+                    self.assertEqual(client_a,selected)
+                    customer_select.select_option(client_b)
+                    expect(customer_select).to_have_value(selected)
+                    expect(composer.locator(".madar-transaction-hint")).to_contain_text("مسودة البيع")
                     expect(cart.locator("input[name=qty]")).to_have_value("3")
                     capture(page,"rep-sales-line-draft.png")
                     proof["sale_search_preserves_selected_customer_and_draft"]=True
@@ -605,10 +607,10 @@ class OperatingWorkspace(unittest.TestCase):
                     collection.locator("input[name=amount]").fill("٢٥")
                     expect(collection.locator("input[name=amount]")).to_have_value("25")
                     expect(collection.locator(".madar-receipt-projection")).to_have_attribute("data-amount-minor",str(before-2500))
-                    collection.get_by_role("searchbox",name="بحث عميل التحصيل").fill("٠١٠٠٠٠٠٠٠٠٢")
+                    collection.get_by_role("searchbox",name="بحث عميل التحصيل").fill("متجر النور")
                     expect(collection.locator("select[name=customer]")).to_have_value(c.rep_customer)
-                    other=collection.locator("select[name=customer] option").evaluate_all("(nodes)=>nodes.map(n=>n.value).find(v=>v&&v!=="+json.dumps(c.rep_customer)+")")
-                    if other:collection.locator("select[name=customer]").select_option(other)
+                    expect(collection.locator("select[name=customer] option[value='"+client_b+"']")).to_have_count(1)
+                    collection.locator("select[name=customer]").select_option(client_b)
                     expect(collection.locator("select[name=customer]")).to_have_value(c.rep_customer)
                     expect(collection.locator("input[name=amount]")).to_have_value("25")
                     capture(page,"rep-receipt-account-projection.png")
