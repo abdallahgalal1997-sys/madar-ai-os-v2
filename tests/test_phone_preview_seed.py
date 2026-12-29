@@ -31,7 +31,10 @@ class PhonePreviewSeedTests(unittest.TestCase):
                 self.assertEqual(report["excluded_sessions"], 0)
                 with closing(core.connect(snapshot)) as db:
                     users={r["email"]:r for r in db.execute("SELECT id,email,password,master FROM users")}
-                    self.assertEqual(set(users), set(ACCOUNTS.values()) | {MASTER})
+                    # The schema itself includes a non-login dispatch audit actor.
+                    self.assertEqual(set(users), set(ACCOUNTS.values()) | {MASTER, "system:dispatch-overdue"})
+                    with self.assertRaises(core.Problem):
+                        core.email_address({"email":"system:dispatch-overdue"})
                     for role,email in ACCOUNTS.items():
                         core.verify_login({"password":credentials[role]},users[email])
                         with self.assertRaises(core.Problem):
@@ -44,5 +47,6 @@ class PhonePreviewSeedTests(unittest.TestCase):
                     for role in ("owner","rep","accountant"):
                         self.assertEqual(memberships[ACCOUNTS[role]],(memberships[ACCOUNTS["owner"]][0],role))
                     self.assertNotEqual(memberships[ACCOUNTS["other_owner"]][0],memberships[ACCOUNTS["owner"]][0])
+                    self.assertNotIn("system:dispatch-overdue",memberships)
                     self.assertEqual(db.execute("SELECT COUNT(*) FROM sessions").fetchone()[0],0)
             self.assertFalse(snapshot.exists())

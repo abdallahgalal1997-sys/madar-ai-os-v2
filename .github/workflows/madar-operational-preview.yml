@@ -51,27 +51,21 @@ jobs:
       - name: Verify exact accepted parent and bounded phone preview preparation
         run: |
           set -euo pipefail
-          parent=e340370a296bad5d18f21fded060972236d206ad
+          parent=7d66866c534f755172ae8fd093e92700a737238f
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='e340370a296bad5d18f21fded060972236d206ad'
+          parent='7d66866c534f755172ae8fd093e92700a737238f'
           allowed={
-              'android/src/main/java/com/madar/field/LoginExperience.java',
-              'android/src/main/java/com/madar/field/FieldActivity.java',
-              'android/build.gradle',
-              'android/build-apk.sh',
-              'android/tests/LoginExperienceTest.java',
-              'preview/phone_seed.py',
               'tests/test_phone_preview_seed.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact accepted parent; no server/production guard changed.')
+          print('Exact rejected parent; recognize schema system actor, no runtime guard change.')
           PY
       - uses: actions/setup-python@v5
         with:
