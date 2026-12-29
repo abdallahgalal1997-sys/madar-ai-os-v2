@@ -956,17 +956,21 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
 
         self.configure_sales_writers()
         owner, rep = self.login('direct'), self.login('rep')
-        # Normalize undated historical synthetic fixture rows only; the pure
-        # projection test separately proves an undated statement stays unavailable.
+        # New synthetic account has no historical undated entries. Never UPDATE
+        # the derived sales-account view or existing ledger records.
+        customer_id=str(uuid4())
         with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
-            db.execute("UPDATE sales_account_entries SET posted_at=now()-interval '2 days' WHERE company=%s AND customer=%s AND posted_at IS NULL",
-                       (self.company,self.customer))
+            db.execute("INSERT INTO customers(company,id,name,rep) VALUES (%s,%s,%s,NULL)",
+                       (self.company,customer_id,'Synthetic day-print customer'))
+            db.execute("INSERT INTO commercial_customers(company,customer,price_tier) VALUES (%s,%s,'wholesale')",
+                       (self.company,customer_id))
+        receipt_path=self.company_a+'/customers/'+customer_id+'/receipts'
         sale, _ = self.request(self.company_a+'/sales-documents/orders',owner,key=uuid4(),data={
-            'customer':self.customer,
+            'customer':customer_id,
             'lines':[{'product':self.product,'qty':2,'expected_unit_price':4000}],
             'receipt_amount':800})
-        self.request(self.receipt_path,owner,key=uuid4(),data={'amount':1200})
-        statement_path = self.receipt_path.removesuffix('/receipts')+'/statement'
+        self.request(receipt_path,owner,key=uuid4(),data={'amount':1200})
+        statement_path = receipt_path.removesuffix('/receipts')+'/statement'
         before, _ = self.request(statement_path,owner)
         ref=sale['lines'][0]['id']
         invoice=next(e for e in before['entries'] if e['kind']=='invoice' and e['ref']==ref)
