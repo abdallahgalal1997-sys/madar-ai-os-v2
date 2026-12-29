@@ -161,6 +161,23 @@ class StagingRuntime:
                         'locations':self.return_locations(db,company,None)[:100] if role in ('owner','accountant') and
                                       (access['write'] is None or 'sales' in access['write']) else [],
                         'invoices':invoices,'returns':self.sales_return_rows(db,company,rep)}
+            if action=='/mobile/custody-context':
+                core.require_role(role,'owner','accountant','rep')
+                # Match existing company-workspace inventory authorization and treasury scope.
+                stock_allowed=access['write'] is None or bool({'sales','inventory','procurement'}.intersection(access['write']))
+                positions=[]
+                if stock_allowed:
+                    positions=pg.rows(db, """SELECT s.rep,s.product,p.name AS product_name,u.email,
+                        s.stock::bigint AS stock,s.reserved::bigint AS reserved
+                        FROM stock_custody s JOIN products p ON p.company=s.company AND p.id=s.product
+                        JOIN users u ON u.id=s.rep WHERE s.company=%s AND (%s::text IS NULL OR s.rep=%s)
+                        ORDER BY p.name,p.id,s.rep LIMIT 100""",company,rep,rep)
+                cash=treasury.workspace(db,company,{'id':actor},role,postgres=True)
+                return {'company':company,'account_id':actor,'role':role,'limit':100,
+                        'stock_available':stock_allowed,'positions':positions,
+                        'transfers':postgres_stock_custody.staff_transfers(db,company,rep) if stock_allowed else [],
+                        'balances':cash['balances'][:100],'handovers':cash['handovers'][:100],
+                        'cash':cash['cash'] if rep is None else None}
             if action is None:
                 with self.workspace_read(db, company, user, role, access) as data_db:
                     customers = self.customers(data_db, company, rep)

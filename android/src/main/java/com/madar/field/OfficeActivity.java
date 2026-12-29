@@ -182,6 +182,10 @@ public final class OfficeActivity extends Activity {
             android.content.Intent intent=new android.content.Intent(this,ReturnActivity.class);
             intent.putExtra("company",company);startActivity(intent);
         });
+        button("العهدة المخزنية وتسليم النقدية",()->{
+            android.content.Intent intent=new android.content.Intent(this,CustodyActivity.class);
+            intent.putExtra("company",company);startActivity(intent);
+        });
         button("تحديث البيانات",this::refresh);
         button("ألوان ومظهر مدار",()->unity.appearance(this::refresh));
         button("رجوع",this::finish);

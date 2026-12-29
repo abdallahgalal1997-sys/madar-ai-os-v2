@@ -330,6 +330,11 @@ public final class FieldActivity extends Activity {
             String role = company.optString("role");
             if ("rep".equals(role)) {
                 representative = true;
+                button("عهدتي · " + company.optString("name"), () -> {
+                    Intent intent = new Intent(this, CustodyActivity.class);
+                    intent.putExtra("company", company.optString("id"));
+                    startActivity(intent);
+                });
                 button("مرتجعات البيع · " + company.optString("name"), () -> {
                     Intent intent = new Intent(this, ReturnActivity.class);
                     intent.putExtra("company", company.optString("id"));

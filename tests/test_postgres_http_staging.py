@@ -950,6 +950,57 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start(sales_write_config=config)
         return writers
 
+    def test_native_custody_read_contract(self):
+        """Native custody snapshot uses existing stock and treasury scopes and real handover phases."""
+        self.configure_sales_writers()
+        direct,owner,accountant,rep=(self.login(name) for name in ('direct','approval','accountant','rep'))
+        endpoint=self.company_b+'/mobile/custody-context'
+        self.request(endpoint,status=401)
+        self.request(endpoint,direct,status=404)
+        self.request(self.company_a+'/mobile/custody-context',rep,status=404)
+        transfer=self.request(self.company_b+'/stock-transfers',owner,key=uuid4(),data={
+            'product':self.rep_product,'rep':self.rep_id,'direction':'issue','qty':2})[0]['id']
+        route=self.company_b+'/stock-transfers/'+transfer
+        self.request(route+'/approve',owner,key=uuid4(),data={})
+        self.request(route+'/receive',rep,key=uuid4(),data={'qty':2})
+        self.request(self.company_b+'/customers/'+self.rep_customer+'/receipts',rep,key=uuid4(),data={'amount':6000})
+        handover=self.request(self.company_b+'/handovers',rep,key=uuid4(),data={'amount':4000})[0]['id']
+        for session,role in ((owner,'owner'),(accountant,'accountant'),(rep,'rep')):
+            result=self.request(endpoint,session)[0]
+            full=self.request(self.company_b,session)[0]
+            me=self.request('/me',session)[0]
+            self.assertEqual((self.company_b.rsplit('/',1)[-1],me['account_id'],role,100),
+                             (result['company'],result['account_id'],result['role'],result['limit']))
+            self.assertEqual(full['treasury']['balances'][:100],result['balances'])
+            self.assertEqual(full['treasury']['handovers'][:100],result['handovers'])
+            self.assertEqual(full['treasury'].get('cash'),result['cash'])
+            self.assertEqual(full['stock_transfers'],result['transfers'])
+            self.assertTrue(result['stock_available'])
+            position=next(r for r in result['positions'] if r['product']==self.rep_product and r['rep']==self.rep_id)
+            self.assertEqual((2,0),(position['stock'],position['reserved']))
+            self.assertEqual('pending',next(h for h in result['handovers'] if h['id']==handover)['status'])
+            if role=='rep':
+                self.assertTrue(all(r['rep']==self.rep_id for r in result['positions']+result['balances']+result['transfers']))
+                self.assertIsNone(result['cash'])
+        review=self.company_b+'/handovers/'+handover+'/approve'
+        self.request(review,rep,key=uuid4(),data={},status=403)
+        key=uuid4()
+        approved=self.request(review,accountant,key=key,data={})[0]
+        self.assertEqual(approved,self.request(review,accountant,key=key,data={})[0])
+        result=self.request(endpoint,rep)[0]
+        self.assertEqual('approved',next(h for h in result['handovers'] if h['id']==handover)['status'])
+        self.assertEqual(2000,result['balances'][0]['custody'])
+        config=master_access.defaults()
+        config['profiles']['custody-restricted']={'name':'Customers only','base':'rep','write':[], 'read':['customers']}
+        config['assignments'][self.rep_id]='custody-restricted'
+        company=self.company_b.rsplit('/',1)[-1]
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                          SELECT company,1,%s,user_id FROM members WHERE company=%s AND role='owner'""",
+                       (json.dumps(config),company))
+        self.assertEqual('profile_read_denied',self.request(endpoint,rep,status=403)[0]['error'])
+        self.request(endpoint,owner)
+
     def test_native_returns_read_contract(self):
         """Native projection, four real return commands, replay and permission boundaries."""
         self.configure_sales_writers()
