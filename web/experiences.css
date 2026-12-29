@@ -925,9 +925,110 @@
 /* Position the modal as a true, viewport-attached RTL drawer, not a centered sheet. */
 @media(max-width:740px){
  :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace dialog.operating-menu{
-  position:fixed!important;inset:0 0 0 auto!important;margin:0!important;transform:none!important;translate:none!important;
+  position:fixed!important;inset:0 0 0 auto!important;margin:0!important;transform:none;translate:none;
   width:min(360px,calc(100vw - 18px))!important;max-width:none!important;height:100dvh!important;max-height:100dvh!important;
   box-sizing:border-box!important;border-radius:18px 0 0 18px!important;
  }
  :root[data-ui=luxe][data-experience=operating][dir=ltr] body[data-workspace=company] #workspace dialog.operating-menu{inset:0 auto 0 0!important;border-radius:0 18px 18px 0!important}
+}
+
+
+/* MADAR Unity / Native-feel: progressive enhancement on the existing web UI. */
+:root[data-ui=luxe][data-experience=operating]{
+ --madar-safe-top:env(safe-area-inset-top, 0px);
+ --madar-safe-right:env(safe-area-inset-right, 0px);
+ --madar-safe-bottom:env(safe-area-inset-bottom, 0px);
+ --madar-safe-left:env(safe-area-inset-left, 0px);
+ --madar-motion-duration:320ms;
+ --madar-skeleton-fill:color-mix(in srgb,var(--muted) 13%,var(--surface));
+ --madar-skeleton-glint:color-mix(in srgb,var(--surface) 80%,var(--madar-skeleton-fill));
+}
+:root[data-experience=operating] .madar-skeleton{display:grid;gap:12px;padding:6px 0 12px;min-width:0}
+:root[data-experience=operating] .madar-loading-label{font-size:13px;color:var(--muted);font-weight:600}
+:root[data-experience=operating] .madar-skeleton-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+:root[data-experience=operating] .madar-skeleton-rows{display:grid;gap:10px}
+:root[data-experience=operating] :is(.madar-skeleton-card,.madar-skeleton-row){display:grid;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--unity-radius);padding:16px;min-width:0}
+:root[data-experience=operating] .madar-skeleton-card{min-height:118px;align-content:center}
+:root[data-experience=operating] .madar-skeleton-row{min-height:62px;grid-template-columns:1fr 2fr;align-items:center}
+:root[data-experience=operating] :is(.madar-skeleton-card,.madar-skeleton-row)>span{
+ display:block;height:12px;border-radius:6px;background:var(--madar-skeleton-fill);
+ background-image:linear-gradient(100deg,transparent 15%,var(--madar-skeleton-glint) 50%,transparent 85%);
+ background-size:240% 100%;
+}
+:root[data-experience=operating] .madar-skeleton-card>span:first-child{width:54%}
+:root[data-experience=operating] .madar-skeleton-card>span:nth-child(2){height:26px;width:77%}
+:root[data-experience=operating] .madar-skeleton-card>span:last-child{width:42%}
+:root[data-experience=operating] .madar-skeleton-row>span:last-child{width:80%}
+:root[data-experience=operating] #workspace> .madar-skeleton{margin:22px auto;padding:0 16px;max-width:1100px}
+:root[data-experience=operating] .madar-load-error{padding:20px}
+:root[data-experience=operating] .luxe-notice-row[data-read-pending=true]{opacity:.8}
+:root[data-experience=operating] .madar-notice-read-button[hidden]{display:none!important}
+:root[data-experience=operating] .madar-notice-read-state{font-variant-numeric:tabular-nums}
+:root[data-experience=operating] button[data-pending=true]::after{
+ content:"";display:inline-block;vertical-align:middle;margin-inline-start:9px;width:13px;height:13px;
+ border:2px solid currentColor;border-inline-end-color:transparent;border-radius:50%;flex:none
+}
+:root[data-experience=operating] .madar-sheet-grip{display:none}
+@media (max-width:740px){
+ :root[data-ui=luxe][data-experience=operating]{--v2-header:calc(62px + var(--madar-safe-top))}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company]>header{
+  box-sizing:border-box;min-height:var(--v2-header);
+  padding-top:calc(8px + var(--madar-safe-top));
+  padding-left:max(10px,var(--madar-safe-left));padding-right:max(10px,var(--madar-safe-right));
+ }
+ :root[data-ui=luxe][data-experience=operating] #workspace .operating-main{
+  padding-left:max(14px,var(--madar-safe-left));padding-right:max(14px,var(--madar-safe-right));
+  padding-bottom:calc(100px + var(--madar-safe-bottom));
+ }
+ :root[data-ui=luxe][data-experience=operating] #workspace .operating-bottom{
+  bottom:max(10px,var(--madar-safe-bottom));left:max(10px,var(--madar-safe-left));right:max(10px,var(--madar-safe-right));
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace dialog.operating-menu{
+  padding-top:calc(18px + var(--madar-safe-top));padding-bottom:calc(18px + var(--madar-safe-bottom));
+  padding-left:max(14px,var(--madar-safe-left));padding-right:max(14px,var(--madar-safe-right));
+ }
+ :root[data-ui=luxe][data-experience=operating] :is(dialog.madar-bottom-sheet,dialog.sale-review,dialog.luxe-operation-popup),
+ :root[data-ui=luxe][data-experience=operating] #workspace dialog.operating-task-menu{
+  position:fixed!important;inset:auto 0 0 0!important;margin:0!important;
+  width:100%!important;max-width:100%!important;height:auto!important;
+  max-height:calc(100dvh - max(20px,var(--madar-safe-top)))!important;
+  box-sizing:border-box;overflow:auto;border-radius:24px 24px 0 0!important;
+  padding:12px max(16px,var(--madar-safe-right)) calc(18px + var(--madar-safe-bottom)) max(16px,var(--madar-safe-left));
+  background:var(--surface);color:var(--ink);box-shadow:0 -12px 48px #06132045;
+  overscroll-behavior:contain;
+ }
+ :root[data-ui=luxe][data-experience=operating] .madar-sheet-grip{
+  display:grid;place-items:center;height:24px;margin:-8px auto 6px;width:100%;touch-action:none;cursor:grab;
+ }
+ :root[data-ui=luxe][data-experience=operating] .madar-sheet-grip::after{
+  content:"";width:36px;height:4px;border-radius:99px;background:var(--muted);opacity:.55
+ }
+ :root[data-experience=operating] .madar-skeleton-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ :root[data-experience=operating] .madar-skeleton-card{min-height:108px;padding:12px}
+ :root[data-experience=operating] body:has(.operating-login) #workspace{padding-top:var(--madar-safe-top);padding-bottom:var(--madar-safe-bottom);padding-left:var(--madar-safe-left);padding-right:var(--madar-safe-right)}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-experience=operating] :is(.madar-skeleton-card,.madar-skeleton-row)>span{animation:madar-skeleton-flow 1.5s ease-in-out infinite}
+ :root[data-experience=operating] button[data-pending=true]::after{animation:madar-pending-spin .8s linear infinite}
+ :root[data-experience=operating] :is(.operating-nav-button,.operating-action,.operating-task-tab,.operating-task-option){transition:background-color .15s ease,transform .28s cubic-bezier(.18,1.55,.35,1)}
+ :root[data-experience=operating] :is(.operating-nav-button,.operating-action,.operating-task-tab,.operating-task-option):active{transform:scale(.97)}
+ :root[data-experience=operating] .luxe-notice-row{transition:opacity .18s ease,background-color .18s ease}
+ @media(max-width:740px){
+  :root[data-ui=luxe][data-experience=operating] :is(dialog.madar-bottom-sheet,dialog.sale-review,dialog.luxe-operation-popup)[open]{
+   animation:madar-sheet-spring var(--madar-motion-duration) cubic-bezier(.18,1.22,.3,1) both!important;
+  }
+  :root[data-ui=luxe][data-experience=operating] dialog.operating-menu[open]{animation:madar-drawer-spring var(--madar-motion-duration) cubic-bezier(.18,1.13,.3,1) both!important}
+  :root[data-ui=luxe][data-experience=operating][dir=ltr] dialog.operating-menu[open]{animation-name:madar-drawer-spring-ltr!important}
+ }
+}
+@keyframes madar-skeleton-flow{from{background-position:130% 0}to{background-position:-90% 0}}
+@keyframes madar-pending-spin{to{rotate:360deg}}
+@keyframes madar-sheet-spring{from{translate:0 100%;opacity:.8}to{translate:0 0;opacity:1}}
+@keyframes madar-drawer-spring{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes madar-drawer-spring-ltr{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+@media(prefers-reduced-motion:reduce){
+ :root[data-experience=operating] :is(.madar-skeleton-card,.madar-skeleton-row)>span,
+ :root[data-experience=operating] button[data-pending=true]::after,
+ :root[data-experience=operating] :is(.operating-nav-button,.operating-action,.operating-task-tab,.operating-task-option,.luxe-notice-row),
+ :root[data-experience=operating] dialog[open]{animation:none!important;transition:none!important}
 }

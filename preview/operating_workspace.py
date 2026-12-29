@@ -59,7 +59,15 @@ class OperatingWorkspace(unittest.TestCase):
             browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),
                                      args=["--no-sandbox","--no-proxy-server"])
             def login(email, mode, width, height):
-                page=browser.new_page(viewport={"width":width,"height":height})
+                page=browser.new_page(viewport={"width":width,"height":height},has_touch=width<=740)
+                page.add_init_script("""Object.defineProperty(navigator,'vibrate',{configurable:true,value:(pattern)=>{(window.__madarTestHaptics ||= []).push(pattern);return true;}});""")
+                # Keep a genuine live summary request in flight: no synthetic
+                # success or placeholder figures can appear before its response.
+                held=[]
+                def hold_live(route):
+                    if not held: held.append(route)
+                    else: route.continue_()
+                if mode and email=="approval":page.route("**/api/v1/companies/*/live-summary",hold_live)
                 page.set_default_timeout(20000)
                 page.on("pageerror",lambda exc:errors.append(str(exc)))
                 page.goto(url+("?ui=operating" if mode else ""))
@@ -99,6 +107,18 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-signout")).not_to_be_visible()
                     expect(page.locator(".operating-connection > summary")).to_be_visible()
                     expect(page.locator("#madar-connectivity")).not_to_be_visible()
+                    if email=="approval":
+                        skeleton=page.locator(".operating-overview .madar-skeleton")
+                        expect(skeleton).to_be_visible()
+                        expect(skeleton).to_have_attribute("aria-busy","true")
+                        expect(skeleton.locator(".madar-skeleton-card")).to_have_count(4)
+                        expect(page.locator(".operating-overview [data-minor]")).to_have_count(0)
+                        capture(page,"owner-skeleton.png")
+                        self.assertTrue(held,"Expected delayed live summary request")
+                        held[0].continue_()
+                        page.unroute("**/api/v1/companies/*/live-summary",hold_live)
+                        expect(skeleton).to_have_count(0)
+                        proof["skeleton_waits_for_real_data"]=True
                 return page
 
             def headings(page, selector):
@@ -238,6 +258,40 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-page-heading h1")).to_be_focused()
                     navigate(page,"sales")
                     expect(page.get_by_role("heading",name="طلب جديد",exact=True)).to_be_visible()
+                    # A non-financial optimistic read must visibly roll back on
+                    # a rejected POST, then synchronize against real PostgreSQL.
+                    navigate(page,"notifications")
+                    row=page.locator(".luxe-notice-row.is-unread").first
+                    expect(row).to_be_visible()
+                    row_id=row.get_attribute("data-notice-id")
+                    row=page.locator('.luxe-notice-row[data-notice-id="'+row_id+'"]')
+                    read=row.locator(".madar-notice-read-button")
+                    expect(read).to_be_visible()
+                    held_read=[]
+                    receipt_pattern="**/api/v1/companies/*/notifications/"+row_id+"/read"
+                    def hold_read(route):held_read.append(route)
+                    page.route(receipt_pattern,hold_read)
+                    read.click()
+                    expect(row).to_have_attribute("data-read-pending","true")
+                    expect(read).to_be_disabled()
+                    expect(row.locator(".madar-notice-read-state")).to_contain_text("جارٍ الحفظ")
+                    capture(page,"owner-optimistic-notification.png")
+                    self.assertEqual(1,len(held_read))
+                    held_read.pop().fulfill(status=503,content_type="application/json",body='{"error":"network"}')
+                    expect(row).not_to_have_attribute("data-read-pending","true")
+                    expect(row.locator(".madar-notice-read-state")).to_have_text("جديد")
+                    expect(read).to_be_enabled()
+                    expect(page.locator("#notice")).to_have_class("error")
+                    read.click()
+                    expect(row).to_have_attribute("data-read-pending","true")
+                    self.assertEqual(1,len(held_read))
+                    held_read.pop().continue_()
+                    expect(row.locator(".madar-notice-read-state")).to_have_text("مقروء")
+                    expect(read).not_to_be_visible()
+                    page.unroute(receipt_pattern,hold_read)
+                    page.get_by_role("button",name="تحديث",exact=True).last.click()
+                    expect(row.locator(".madar-notice-read-state")).to_have_text("مقروء")
+                    proof["optimistic_notice_pending_rollback_and_reconcile"]=True
                     page.locator(".operating-account > summary").click()
                     page.locator(".operating-signout").click()
                     expect(page.locator("input[name=email]")).to_be_visible()
@@ -296,6 +350,14 @@ class OperatingWorkspace(unittest.TestCase):
                         viewport(page,width,height,role,"today")
                     page.get_by_text("آخر قراءة ناجحة:",exact=False).wait_for()
                     capture(page,"rep-mobile.png")
+                    # Emulate a notched portrait screen, independent of the
+                    # runner's physical display; actual CSS uses env safe areas.
+                    page.evaluate("""() => {const s=document.documentElement.style;s.setProperty('--madar-safe-top','32px');s.setProperty('--madar-safe-bottom','28px');s.setProperty('--madar-safe-left','12px');s.setProperty('--madar-safe-right','12px');}""")
+                    self.assertGreaterEqual(page.locator("body>header").evaluate("(n)=>parseFloat(getComputedStyle(n).paddingTop)"),32)
+                    self.assertGreaterEqual(page.locator(".operating-bottom").evaluate("(n)=>innerHeight-n.getBoundingClientRect().bottom"),27)
+                    capture(page,"rep-safe-area.png")
+                    page.evaluate("""() => {const s=document.documentElement.style;for(const k of ['top','bottom','left','right'])s.removeProperty('--madar-safe-'+k);}""")
+                    proof["safe_area_insets"]=True
                     # The same action search is usable from the mobile page header.
                     expect(page.locator(".operating-menu-trigger")).to_be_visible()
                     page.locator(".operating-menu-trigger").click()
@@ -329,6 +391,30 @@ class OperatingWorkspace(unittest.TestCase):
                     proof["rep_single_task"]=True
                     proof["rep_collect_action_clicks"]=1
                     proof["rep_collect_form_open_seconds"]=round(time.monotonic()-t,3)
+                    # Real mobile task chooser is a native modal at the bottom,
+                    # with the existing role-authorized tasks and keyboard close.
+                    picker=page.locator(".operating-page:not([hidden]) .operating-task-trigger")
+                    picker.click()
+                    sheet=page.locator(".operating-task-menu")
+                    expect(sheet).to_be_visible()
+                    expect(sheet.locator(".madar-sheet-grip")).to_be_visible()
+                    page.wait_for_function("Math.abs(document.querySelector('.operating-task-menu').getBoundingClientRect().bottom-innerHeight)<2")
+                    self.assertLessEqual(abs(sheet.bounding_box()["x"]),1)
+                    self.assertAlmostEqual(sheet.bounding_box()["width"],390,delta=2)
+                    self.assertEqual("madar-sheet-spring",sheet.evaluate("(n)=>getComputedStyle(n).animationName"))
+                    capture(page,"rep-bottom-sheet.png")
+                    sheet.get_by_role("button",name="إغلاق",exact=True).click()
+                    expect(sheet).not_to_be_visible()
+                    page.emulate_media(reduced_motion="reduce")
+                    picker.click()
+                    expect(sheet).to_be_visible()
+                    self.assertEqual("none",sheet.evaluate("(n)=>getComputedStyle(n).animationName"))
+                    sheet.press("Escape")
+                    expect(sheet).not_to_be_visible()
+                    page.emulate_media(reduced_motion="no-preference")
+                    proof["mobile_bottom_sheet_and_reduced_motion"]=True
+                    self.assertIn(8,page.evaluate("window.__madarTestHaptics||[]"))
+                    proof["touch_haptic_api_supported_path"]=True
                     collection.locator("select[name=customer]").select_option(c.rep_customer)
                     collection.locator("input[name=amount]").fill("25")
                     navigate(page,"customers")
@@ -339,11 +425,28 @@ class OperatingWorkspace(unittest.TestCase):
                     capture(page,"rep-collection.png")
                     statement="/customers/"+c.rep_customer+"/statement"
                     before=fixture.get(statement)["balance"]
+                    receipt_route="**/api/v1/companies/*/customers/"+c.rep_customer+"/receipts"
+                    held_receipt=[]
+                    def hold_receipt(route):held_receipt.append(route)
+                    page.route(receipt_route,hold_receipt)
+                    submit=collection.get_by_role("button",name="تسجيل تحصيل",exact=True)
+                    confirmed_before=page.evaluate("(window.__madarTestHaptics||[]).filter(Array.isArray).length")
+                    submit.click()
+                    expect(submit).to_be_disabled()
+                    expect(submit).to_have_attribute("aria-busy","true")
+                    self.assertNotIn("تم تسجيل التحصيل",page.locator("#notice").inner_text())
+                    self.assertEqual(before,fixture.get(statement)["balance"])
+                    self.assertEqual(confirmed_before,page.evaluate("(window.__madarTestHaptics||[]).filter(Array.isArray).length"))
+                    self.assertEqual(1,len(held_receipt))
+                    capture(page,"rep-receipt-pending.png")
                     with page.expect_response(lambda r:r.url.endswith("/customers/"+c.rep_customer+"/receipts") and r.request.method=="POST") as response:
-                        collection.get_by_role("button",name="تسجيل تحصيل",exact=True).click()
+                        held_receipt[0].continue_()
                     self.assertTrue(response.value.ok,response.value.text())
+                    page.unroute(receipt_route,hold_receipt)
                     expect(page.locator("#notice")).to_contain_text("تم تسجيل التحصيل")
                     self.assertEqual(before-2500,fixture.get(statement)["balance"])
+                    self.assertEqual(confirmed_before+1,page.evaluate("(window.__madarTestHaptics||[]).filter(Array.isArray).length"))
+                    proof["financial_pending_no_optimistic_success"]=True
                     proof["rep_receipt_minor"]=2500
                     proof["rep_draft_preserved"]=True
                     fixture.get("/trial-balance?from="+today+"&to="+today,fixture.rep,status=403)
@@ -355,3 +458,4 @@ class OperatingWorkspace(unittest.TestCase):
         proof["runtime_sqlite_file"]=False
         proof["screenshots"]={f.name:hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(evidence.glob("*.png"))}
         (evidence/"ux-proof.json").write_text(json.dumps(proof,ensure_ascii=False,indent=2)+"\n")
+

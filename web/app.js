@@ -290,6 +290,28 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+// MADAR Unity touch feedback: progressive enhancement, no native bridge or
+// success state is inferred from a tap. Financial success follows the API.
+function madarHaptic(kind='selection') {
+  if(!operatingPreview||!navigator.maxTouchPoints||typeof navigator.vibrate!=='function')return;
+  try{navigator.vibrate(kind==='confirmed'?[12,35,12]:8);}catch{/* Unsupported or disabled hardware: visual feedback remains. */}
+}
+function madarSkeleton(message,shape='rows'){
+  const indicator=el('div',{className:'madar-skeleton',role:'status'});
+  indicator.setAttribute('aria-busy','true');
+  indicator.append(el('span',{className:'madar-loading-label'},message));
+  const placeholders=el('div',{className:'madar-skeleton-'+shape});
+  placeholders.setAttribute('aria-hidden','true');
+  for(let i=0;i<(shape==='cards'?4:3);i++){
+    if(shape==='cards')placeholders.append(el('div',{className:'madar-skeleton-card'},el('span'),el('span'),el('span')));
+    else placeholders.append(el('div',{className:'madar-skeleton-row'},el('span'),el('span')));
+  }
+  indicator.append(placeholders);return indicator;
+}
+if(operatingPreview)document.addEventListener('click',event=>{
+  const button=event.target.closest?.('button');
+  if(event.isTrusted&&button&&!button.disabled&&button.matches('.operating-nav-button,.operating-task-tab,.operating-task-trigger,.operating-task-option,.operating-sidebar-task,.operating-sidebar-collapse,.operating-sidebar-task-toggle,.operating-action'))madarHaptic();
+});
 function status(message = '', error = false) {
   notice.textContent = message;
   notice.className = error ? 'error' : '';
@@ -349,8 +371,10 @@ function form(controls, buttonText, submit) {
   const button = el('button', {type:'submit'}, buttonText);
   return el('form', {onsubmit: async event => {
     event.preventDefault();
+    if(operatingPreview&&button.disabled)return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     button.disabled = true;
+    if(operatingPreview){button.setAttribute('aria-busy','true');button.dataset.pending='true';}
     status();
     try {
       await submit(data);
@@ -358,6 +382,7 @@ function form(controls, buttonText, submit) {
       status(errorMessage(error), true);
     } finally {
       button.disabled = false;
+      if(operatingPreview){button.removeAttribute('aria-busy');delete button.dataset.pending;}
     }
   }}, controls, button);
 }
@@ -3624,10 +3649,45 @@ function inboxPanel(path, goTo, setCount, access, {push=true, canOpen=()=>true}=
   const markAll = el('button',{type:'button',className:'secondary',hidden:!canMark},'قراءة الكل');
   let page = 1;
   let serial = 0;
+  const pendingReads=new Set();
+  let lastUnread=0;
+  const updateMarkAll=()=>{markAll.disabled=!lastUnread||!canMark||pendingReads.size>0;};
+  function updateReadRow(id,pending,read){
+    const row=[...results.querySelectorAll('[data-notice-id]')].find(n=>n.dataset.noticeId===String(id));
+    if(!row)return;
+    const state=row.querySelector('.madar-notice-read-state'),button=row.querySelector('.madar-notice-read-button');
+    row.classList.toggle('is-unread',!read&&!pending);
+    if(pending){row.dataset.readPending='true';row.setAttribute('aria-busy','true');}
+    else{delete row.dataset.readPending;row.removeAttribute('aria-busy');}
+    if(state)state.textContent=pending?'مقروء · جارٍ الحفظ':read?'مقروء':'جديد';
+    if(button){button.disabled=pending||read;button.hidden=read&&!pending;}
+  }
+  async function optimisticRead(item){
+    if(pendingReads.has(item.id))return;
+    pendingReads.add(item.id);updateMarkAll();status();updateReadRow(item.id,true,false);
+    try{
+      await api(path+'/notifications/'+item.id+'/read',{});
+    }catch(error){
+      pendingReads.delete(item.id);updateMarkAll();updateReadRow(item.id,false,false);
+      throw error;
+    }
+    pendingReads.delete(item.id);updateMarkAll();updateReadRow(item.id,false,true);madarHaptic('confirmed');
+    status('تم حفظ حالة القراءة.');
+    // A failed refresh does not undo an acknowledged read. Server counts remain
+    // authoritative; a later manual or live refresh reconciles them.
+    await load(page);
+  }
 
   async function load(destination = 1) {
     const ticket = ++serial;
-    const data = await api(path + '/notifications?' + new URLSearchParams({status:filter.value,page:String(destination),...(luxePreview?{category:category.value,priority:priority.value}:{})}));
+    if(operatingPreview&&!results.children.length)results.replaceChildren(madarSkeleton('جارٍ تحميل الإشعارات…'));
+    let data;
+    try{
+      data = await api(path + '/notifications?' + new URLSearchParams({status:filter.value,page:String(destination),...(luxePreview?{category:category.value,priority:priority.value}:{})}));
+    }catch(error){
+      if(ticket===serial&&results.isConnected&&results.querySelector('.madar-skeleton'))results.replaceChildren(el('p',{className:'error'},errorMessage(error)));
+      throw error;
+    }
     if (ticket !== serial || !results.isConnected) return;
     if (!data.items.length && destination > 1) {
       await load(destination-1);
@@ -3635,7 +3695,7 @@ function inboxPanel(path, goTo, setCount, access, {push=true, canOpen=()=>true}=
     }
     page = destination;
     setCount(data.unread);
-    markAll.disabled = !data.unread || !canMark;
+    lastUnread=data.unread;updateMarkAll();
     if(luxePreview)metrics.replaceChildren(...[['الإشعارات النشطة',data.total,'all','all'],['غير المقروءة',data.unread,'unread','all'],['أولوية عالية غير مقروءة',data.high_unread,'unread','high']].map(([t,n,f,p])=>{const b=el('button',{type:'button',className:'secondary luxe-notice-metric',onclick:()=>{filter.value=f;category.value='all';priority.value=p;saveFilters();change(()=>load());}},el('span',{},t),el('strong',{},String(n)));b.setAttribute('aria-pressed',String(filter.value===f&&priority.value===p&&category.value==='all'));return b;}));
     const rows = data.items.map(item => {
       const [label] = notificationLabels[item.kind]||[item.kind];
@@ -3647,13 +3707,14 @@ function inboxPanel(path, goTo, setCount, access, {push=true, canOpen=()=>true}=
           await openItem(current);
           await load(page);
         })},action);
-      const read = !item.read_at && canMark ? [el('button',{type:'button',className:'secondary',onclick:() =>
+      const read = !item.read_at && canMark ? [el('button',{type:'button',className:'secondary madar-notice-read-button',onclick:() =>
         change(async () => {
+          if(operatingPreview)return optimisticRead(item);
           await api(path + '/notifications/' + item.id + '/read',{});
           await load(page);
         })},'تمت القراءة')] : [];
       const time=cairoTime.format(new Date(item.created.replace(' ','T')+'Z'));
-      if(luxePreview){const icon={sales:'bag',finance:'wallet',field:'pin',inventory:'box'}[item.category]||'bell';const row=el('article',{className:'luxe-notice-row'+(item.read_at?'':' is-unread')},el('div',{className:'luxe-notice-icon'},uiIcon(icon)),el('div',{className:'luxe-notice-copy'},el('small',{},categories[item.category]||'النظام',' · ',time),el('strong',{},label),el('span',{},item.detail||''),el('div',{className:'luxe-notice-state'},item.priority==='high'?el('span',{className:'luxe-notice-priority'},'أولوية عالية'):'',el('span',{},item.read_at?'مقروء':'جديد'))),el('div',{className:'luxe-notice-actions'},open,...read));row.dataset.noticeId=item.id;return row;}
+      if(luxePreview){const icon={sales:'bag',finance:'wallet',field:'pin',inventory:'box'}[item.category]||'bell';const row=el('article',{className:'luxe-notice-row'+(item.read_at?'':' is-unread')},el('div',{className:'luxe-notice-icon'},uiIcon(icon)),el('div',{className:'luxe-notice-copy'},el('small',{},categories[item.category]||'النظام',' · ',time),el('strong',{},label),el('span',{},item.detail||''),el('div',{className:'luxe-notice-state'},item.priority==='high'?el('span',{className:'luxe-notice-priority'},'أولوية عالية'):'',el('span',{className:'madar-notice-read-state'},item.read_at?'مقروء':'جديد'))),el('div',{className:'luxe-notice-actions'},open,...read));row.dataset.noticeId=item.id;return row;}
       return [label,item.detail || '—',time,
         item.read_at ? 'مقروء' : el('span',{className:'badge'},'جديد'),el('div',{className:'toolbar'},open,...read)];
     });
@@ -3664,6 +3725,7 @@ function inboxPanel(path, goTo, setCount, access, {push=true, canOpen=()=>true}=
     const pages = data.count>data.page_size
       ? el('div',{className:'toolbar report-pager'},previous,el('span',{},'صفحة '+page),next) : '';
     results.replaceChildren(luxePreview?el('div',{className:'luxe-notice-list'},...rows,...(!rows.length?[el('p',{className:'empty'},'لا توجد إشعارات مطابقة.')]:[])):table(['الإشعار','التفاصيل','الوقت','الحالة','الإجراء'],rows),pages);
+    if(operatingPreview)for(const id of pendingReads)updateReadRow(id,true,false);
   }
 
   async function openItem(item) {
@@ -6140,12 +6202,17 @@ function operatingWorkspace(path, data, parts, quick) {
   menuSearch.addEventListener('input',searchDirectory);
   menuSearch.addEventListener('keydown',e=>{if(e.key==='Enter'){const match=menuList.querySelector('button[data-section]:not([hidden])')||menuTaskList.querySelector('button');if(match){e.preventDefault();match.click();}}});
   function openDirectory(focusSearch=true){menuSearch.value='';searchDirectory();if(!menu.open)menu.showModal();if(focusSearch)menuSearch.focus();else menuClose.focus();}
-  const taskDialog=el('dialog',{className:'operating-task-menu'});taskDialog.setAttribute('aria-label','وظائف القسم');
+  const taskDialog=el('dialog',{className:'operating-task-menu madar-bottom-sheet'});taskDialog.setAttribute('aria-label','وظائف القسم');
   const taskList=el('nav',{className:'operating-task-list'});taskList.setAttribute('aria-label','اختيار الوظيفة');
   const taskSearch=el('input',{type:'search',className:'operating-menu-search',placeholder:'ابحث عن وظيفة'});taskSearch.setAttribute('aria-label','ابحث عن وظيفة');
   const taskEmpty=el('p',{className:'empty',hidden:true},'لا توجد وظيفة مطابقة.');
   taskSearch.addEventListener('input',()=>{const q=taskSearch.value.trim();let count=0;for(const b of taskList.querySelectorAll('button')){b.hidden=!b.textContent.includes(q);if(!b.hidden)count++;}taskEmpty.hidden=count>0;});
-  taskDialog.append(el('div',{className:'operating-menu-head'},el('h2',{},'وظائف القسم'),el('button',{type:'button',className:'secondary',onclick:()=>taskDialog.close()},'إغلاق')),taskSearch,taskList,taskEmpty);
+  const sheetGrip=el('div',{className:'madar-sheet-grip'});sheetGrip.setAttribute('aria-hidden','true');
+  let gripStart=null;
+  sheetGrip.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'){gripStart={id:e.pointerId,y:e.clientY,x:e.clientX};sheetGrip.setPointerCapture(e.pointerId);}});
+  sheetGrip.addEventListener('pointercancel',()=>{gripStart=null;});
+  sheetGrip.addEventListener('pointerup',e=>{if(gripStart?.id===e.pointerId&&e.clientY-gripStart.y>72&&Math.abs(e.clientX-gripStart.x)<80)taskDialog.close();gripStart=null;});
+  taskDialog.append(sheetGrip,el('div',{className:'operating-menu-head'},el('h2',{},'وظائف القسم'),el('button',{type:'button',className:'secondary',onclick:()=>taskDialog.close()},'إغلاق')),taskSearch,taskList,taskEmpty);
   const bottom=el('nav',{className:'operating-bottom'});bottom.setAttribute('aria-label','التنقل السريع');
   const layout=el('div',{className:'operating-shell'});layout.dataset.role=role;
   layout.dataset.sidebar=operatingSidebarModes.get(path)||'expanded';
@@ -6266,7 +6333,7 @@ function operatingWorkspace(path, data, parts, quick) {
       const b=el('button',{className:'secondary operating-task-option',type:'button',onclick:()=>{taskDialog.close();selectTask(id,index,true);}},el('span',{},name),uiIcon(index===t.index?'check':'arrow'));
       if(index===t.index)b.setAttribute('aria-current','page');return b;
     }));
-    taskSearch.value='';taskSearch.dispatchEvent(new Event('input'));taskDialog.showModal();taskSearch.focus();
+    taskSearch.value='';taskSearch.dispatchEvent(new Event('input'));taskDialog.showModal();if(matchMedia('(max-width:740px)').matches)taskDialog.querySelector('.operating-menu-head button').focus({preventScroll:true});else taskSearch.focus();
   }
   function open(id,moveFocus=false){
     if(!groups.has(id))return false;
@@ -6381,7 +6448,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     ['الزيارات',openPanel(fieldPanel.section)],['المتابعات',openPanel(followPanel)],
     ['الطلبات',openPanel(orderPanel)],['العهدة',openPanel(cashPanel)],['التقارير',openPanel(insights)]
   ],refresh,canCollect,null,null,{customers:data.customers,canDeliver:canSales,openSales:openPanel(insights),openCollections:openPanel(collectionPanel||cashPanel),openHandover:openPanel(cashPanel)}):null;
-  const livePanelBody=el('div',{},el('p',{},'جارٍ قراءة بيانات نطاق العمل…'));
+  const livePanelBody=el('div',{},operatingPreview?madarSkeleton('جارٍ قراءة بيانات نطاق العمل…',data.role==='rep'?'rows':'cards'):el('p',{},'جارٍ قراءة بيانات نطاق العمل…'));
   const livePanel=operatingPreview?panel('التحديثات التشغيلية',livePanelBody):panel('التحديثات التشغيلية',el('p',{className:'stock-hint'},'قراءة تلقائية للطلبات والمخزون والتنبيهات المصرح بها. لا تستبدل النماذج المفتوحة.'),livePanelBody);
   if(operatingPreview)livePanel.classList.add('operating-overview');
   livePanel.dataset.liveSummary='true';let liveTicket=0;
@@ -6463,7 +6530,7 @@ function postgresStagingCompany(path, data, refresh, version) {
       {...data,stock_custody:{...data.stock_custody,reps:data.return_locations}},async ({id,incident})=>{
         const endpoint='/stock-transfers/'+id;
         const detail=await api(path+endpoint+'/incidents/'+incident);
-        const dialog=el('dialog',{},el('button',{type:'button',onclick:()=>dialog.close()},'إغلاق'),
+        const dialog=el('dialog',{className:operatingPreview?'madar-bottom-sheet':''},el('button',{type:'button',onclick:()=>dialog.close()},'إغلاق'),
           dispatchIncidents(path,endpoint,luxeActionAllowed(data.access_config,'inventory')?data.role:'reader',async (...args)=>{await refresh(...args);dialog.close();},false,detail));
         dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
       }));
@@ -6514,14 +6581,18 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
   const version = ++viewVersion;
   window.MadarLive?.setScope(null);
   clearInterval(notificationTimer);
-  if (company !== id) workspace.replaceChildren(el('p',{},'جارٍ تحميل مساحة الشركة…'));
+  const firstRead=company!==id;
+  if(firstRead)workspace.replaceChildren(operatingPreview?madarSkeleton('جارٍ تحميل مساحة الشركة…','cards'):el('p',{},'جارٍ تحميل مساحة الشركة…'));
   company = id;
   const path = '/companies/' + id;
   let data;
   try { data=await api(path); }
   catch(error) {
     if(version!==viewVersion)return;
-    if(error.message!=='company_activation_pending')throw error;
+    if(error.message!=='company_activation_pending'){
+      if(operatingPreview&&firstRead)workspace.replaceChildren(el('div',{className:'madar-load-error'},el('p',{className:'error'},errorMessage(error)),el('button',{type:'button',onclick:()=>{company=null;showCompany(id).catch(e=>status(errorMessage(e),true));}},'إعادة المحاولة')));
+      throw error;
+    }
     setIdentity(null);
     workspace.replaceChildren(panel('الشركة بانتظار التفعيل',el('p',{},'تم إنشاء حساب الشركة. العمليات غير متاحة حتى اعتماد ربط قاعدة البيانات في بيئة الاختبار.'),el('button',{type:'button',onclick:()=>showCompany(id).catch(e=>status(errorMessage(e),true))},'إعادة التحقق')));
     return;
@@ -6537,6 +6608,7 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
     const pendingKey = retryable ? JSON.stringify([user.email, path + suffix, intent]) : null;
     await api(path + suffix, body, retryable, intent);
     if (company === id) {
+      if(body!==undefined)madarHaptic('confirmed');
       const reopen=!postgresStaging&&luxePreview?ordersPanel.luxeOrderId?.():null;
       const resume=!!(!postgresStaging&&luxePreview&&visitUI?.recordOperation(suffix,body));
       if(resume){selectedCustomers.delete(path);customerViews.delete(path);}
