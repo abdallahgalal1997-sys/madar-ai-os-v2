@@ -971,6 +971,7 @@
 :root[data-experience=operating] .madar-sheet-grip{display:none}
 @media (max-width:740px){
  :root[data-ui=luxe][data-experience=operating]{--v2-header:calc(62px + var(--madar-safe-top))}
+ :root[data-experience=operating] #review-strip{padding-top:calc(9px + var(--madar-safe-top));padding-left:max(12px,var(--madar-safe-left));padding-right:max(12px,var(--madar-safe-right))}
  :root[data-ui=luxe][data-experience=operating] body[data-workspace=company]>header{
   box-sizing:border-box;min-height:var(--v2-header);
   padding-top:calc(8px + var(--madar-safe-top));

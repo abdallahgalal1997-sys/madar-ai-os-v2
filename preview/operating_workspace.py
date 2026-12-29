@@ -398,7 +398,7 @@ class OperatingWorkspace(unittest.TestCase):
                     sheet=page.locator(".operating-task-menu")
                     expect(sheet).to_be_visible()
                     expect(sheet.locator(".madar-sheet-grip")).to_be_visible()
-                    page.wait_for_function("Math.abs(document.querySelector('.operating-task-menu').getBoundingClientRect().bottom-innerHeight)<2")
+                    page.wait_for_function("() => Math.abs(document.querySelector('.operating-task-menu').getBoundingClientRect().bottom-innerHeight)<2")
                     self.assertLessEqual(abs(sheet.bounding_box()["x"]),1)
                     self.assertAlmostEqual(sheet.bounding_box()["width"],390,delta=2)
                     self.assertEqual("madar-sheet-spring",sheet.evaluate("(n)=>getComputedStyle(n).animationName"))
