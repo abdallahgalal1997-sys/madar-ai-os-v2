@@ -308,10 +308,28 @@ function madarSkeleton(message,shape='rows'){
   }
   indicator.append(placeholders);return indicator;
 }
-if(operatingPreview)document.addEventListener('click',event=>{
-  const button=event.target.closest?.('button');
-  if(event.isTrusted&&button&&!button.disabled&&button.matches('.operating-nav-button,.operating-task-tab,.operating-task-trigger,.operating-task-option,.operating-sidebar-task,.operating-sidebar-collapse,.operating-sidebar-task-toggle,.operating-action'))madarHaptic();
-});
+async function madarRead(region,message,read,isCurrent=()=>true,shape='rows'){
+  if(!operatingPreview)return read();
+  region.replaceChildren(madarSkeleton(message,shape));
+  try{return await read();}
+  catch(error){
+    if(isCurrent()&&region.isConnected)region.replaceChildren(el('p',{className:'error',role:'alert'},errorMessage(error)));
+    throw error;
+  }
+}
+function madarContentControl(node){
+  return !!node?.closest('.operating-page,dialog.madar-content-sheet,dialog.sale-review,dialog.luxe-operation-popup');
+}
+if(operatingPreview){
+  document.addEventListener('click',event=>{
+    const control=event.target.closest?.('button,summary');
+    if(event.isTrusted&&control&&!control.disabled&&(madarContentControl(control)||control.matches('.operating-nav-button,.operating-task-tab,.operating-task-trigger,.operating-task-option,.operating-sidebar-task,.operating-sidebar-collapse,.operating-sidebar-task-toggle,.operating-action')))madarHaptic();
+  },true);
+  document.addEventListener('change',event=>{
+    const control=event.target;
+    if(event.isTrusted&&control.matches?.('select,input[type=checkbox],input[type=radio]')&&madarContentControl(control))madarHaptic();
+  });
+}
 function status(message = '', error = false) {
   notice.textContent = message;
   notice.className = error ? 'error' : '';
@@ -322,6 +340,7 @@ function status(message = '', error = false) {
 
 async function api(path, body, retryable = false, intent = body) {
   const headers = {};
+  const feedbackVersion=viewVersion;
   const request = {headers};
   let pendingKey;
   if (body !== undefined) {
@@ -346,6 +365,7 @@ async function api(path, body, retryable = false, intent = body) {
   }
   const data = await result.json();
   if (!result.ok) throw new Error(data.error);
+  if(body!==undefined&&/^\/companies\//.test(path)&&feedbackVersion===viewVersion)madarHaptic('confirmed');
   return data;
 }
 
@@ -369,33 +389,84 @@ function label(title, control) {
 
 function form(controls, buttonText, submit) {
   const button = el('button', {type:'submit'}, buttonText);
+  const feedback=operatingPreview?el('p',{className:'madar-form-feedback',role:'status',hidden:true}):null;
   return el('form', {onsubmit: async event => {
     event.preventDefault();
     if(operatingPreview&&button.disabled)return;
     const data = Object.fromEntries(new FormData(event.currentTarget));
     button.disabled = true;
-    if(operatingPreview){button.setAttribute('aria-busy','true');button.dataset.pending='true';}
+    if(operatingPreview){button.setAttribute('aria-busy','true');button.dataset.pending='true';feedback.hidden=false;feedback.classList.remove('error');feedback.textContent='جارٍ التنفيذ…';}
     status();
     try {
       await submit(data);
+      if(feedback){feedback.hidden=true;feedback.textContent='';}
     } catch (error) {
+      if(feedback){feedback.hidden=false;feedback.classList.add('error');feedback.textContent=errorMessage(error);}
       status(errorMessage(error), true);
     } finally {
       button.disabled = false;
       if(operatingPreview){button.removeAttribute('aria-busy');delete button.dataset.pending;}
     }
-  }}, controls, button);
+  }}, controls, button,...(feedback?[feedback]:[]));
 }
 
 function panel(title, ...contents) {
   return el('section', {}, el('h2', {}, title), contents);
 }
 
+function madarRecordActions(cell,heading,context){
+  if(!cell.querySelector('button,form,details,a,input,select,textarea'))return;
+  const body=el('div',{className:'madar-record-actions-body'},...cell.childNodes);
+  const trigger=el('button',{type:'button',className:'secondary madar-record-actions-trigger'},uiIcon('menu'),'فتح '+heading);
+  trigger.setAttribute('aria-haspopup','dialog');
+  trigger.setAttribute('aria-label','فتح '+heading+(context?' · '+context:''));
+  trigger.onclick=()=>{
+    if(!body.isConnected||trigger.disabled)return;
+    const popup=el('dialog',{className:'madar-content-sheet madar-bottom-sheet'});
+    popup.setAttribute('aria-label',heading+(context?' · '+context:''));
+    const close=el('button',{type:'button',className:'secondary madar-content-close'},'إغلاق');
+    const localNotice=el('p',{className:'luxe-popup-notice',role:'status'});
+    const inFlight=()=>!!body.querySelector('[data-pending=true],[aria-busy=true]');
+    close.onclick=()=>{if(!inFlight())popup.close();};
+    popup.addEventListener('cancel',e=>{if(inFlight())e.preventDefault();});
+    popup.append(el('div',{className:'madar-content-sheet-head'},el('div',{},el('h2',{},heading),...(context?[el('p',{},context)]:[])),close),localNotice,body);
+    popup.addEventListener('close',()=>{
+      if(cell.isConnected){cell.insertBefore(body,trigger);popup.remove();trigger.focus({preventScroll:true});}
+    },{once:true});
+    cell.append(popup);popup.showModal();close.focus({preventScroll:true});
+  };
+  cell.classList.add('madar-record-actions-cell');cell.append(body,trigger);
+}
 function table(headers, records) {
   if (!records.length) return el('p', {className:'empty'}, 'مفيش سجلات لسه.');
-  return el('div', {className:'scroll'}, el('table', {},
+  const grid=el('table', {},
     el('thead', {}, el('tr', {}, headers.map(title => el('th', {scope:'col'}, title)))),
-    el('tbody', {}, records.map(record => el('tr', {}, record.map(value => el('td', {}, value)))))));
+    el('tbody', {}, records.map(record => el('tr', {}, record.map(value => el('td', {}, value))))));
+  const shell=el('div',{className:'scroll'},grid);
+  if(!operatingPreview)return shell;
+  shell.classList.add('madar-record-table');shell.dataset.recordLayout='cards';
+  grid.setAttribute('role','table');
+  for(const group of grid.querySelectorAll('thead,tbody'))group.setAttribute('role','rowgroup');
+  for(const row of grid.rows){
+    row.setAttribute('role','row');
+    const context=row.parentElement.tagName==='TBODY'?row.cells[0]?.textContent.trim().slice(0,100):'';
+    for(const [i,cell] of Array.from(row.cells).entries()){
+      cell.setAttribute('role',cell.tagName==='TH'?'columnheader':'cell');
+      if(cell.tagName!=='TD')continue;
+      const heading=String(headers[i]||'');cell.dataset.label=heading;
+      if(i===0)cell.classList.add('madar-record-lead');
+      if(/^(الإجراء|الإجراءات|المراجعة|القرار)$/.test(heading))madarRecordActions(cell,heading,context);
+    }
+  }
+  if(headers.length>=5){
+    const toggle=el('button',{type:'button',className:'secondary madar-table-toggle'},uiIcon('layers'),'عرض كجدول');
+    toggle.onclick=()=>{
+      const asTable=shell.dataset.recordLayout==='cards';shell.dataset.recordLayout=asTable?'table':'cards';
+      toggle.replaceChildren(uiIcon(asTable?'box':'layers'),asTable?'عرض كبطاقات':'عرض كجدول');
+    };
+    shell.prepend(toggle);
+  }
+  return shell;
 }
 
 function password() {
@@ -1090,7 +1161,7 @@ function customerStatementPanel(endpoint, full, operational=null) {
 
   async function apply(period) {
     const request = ++ticket;
-    const data = await api(endpoint+'/statement?'+new URLSearchParams(period));
+    const data = await madarRead(results,'جارٍ تحميل كشف الفترة…',()=>api(endpoint+'/statement?'+new URLSearchParams(period)),()=>request===ticket&&version===viewVersion);
     if (request !== ticket || version !== viewVersion) return;
     customerStatementPeriods.set(endpoint,{from:data.period.from,to:data.period.to});
     render(data);
@@ -1551,7 +1622,7 @@ function businessIntelligencePanel(path,role,legacy,openCustomer) {
     const detailRows=r.items.map(x=>[cairoTime.format(new Date(x.posted_at.replace(' ','T')+'Z')),name[x.kind],x.customer||'—',x.product_name||'—',x.email,fmt(x.amount),el('bdi',{title:x.ref},x.ref.slice(0,8)),source(x)]);
     details.replaceChildren(el('div',{className:'v2-section-head'},el('h3',{},'الحركات الأصلية · '+title),el('button',{type:'button',className:'secondary',onclick:reset},'إلغاء التصفية')),el('p',{className:'bi-note'},r.count+' بند حركة مرحل · قد تتكرر الفاتورة الموحدة حسب أصنافها.'),detailRows.length?stockResponsiveTable(['الوقت','الحركة','العميل','الصنف','المستخدم','القيمة','المرجع','المصدر'],detailRows,'الحركات الأصلية'):el('p',{className:'empty'},'لا توجد حركات مطابقة.'),el('div',{className:'crm-pagination'},el('button',{type:'button',className:'secondary',disabled:page===1,onclick:()=>{page--;load(true);}},'السابق'),el('span',{},page+' / '+Math.max(1,Math.ceil(r.count/r.page_size))),el('button',{type:'button',className:'secondary',disabled:page*r.page_size>=r.count,onclick:()=>{page++;load(true);}},'التالي')));
   }
-  async function load(scroll=false){const t=++ticket;notice.textContent='جارٍ تحميل التحليلات…';output.setAttribute('aria-busy','true');try{const q=new URLSearchParams({from:from.value,to:to.value,dimension:dim.value,page:String(page)});if(selected!==null)q.set('group',selected);if(kind)q.set('kind',kind);const r=await api(path+'/business-intelligence?'+q);if(t!==ticket||!section.isConnected)return;render(r);notice.textContent='';if(scroll)details.scrollIntoView({block:'start'});}catch(e){if(t===ticket&&section.isConnected){notice.textContent=errorMessage(e);output.replaceChildren();details.replaceChildren();}}finally{if(t===ticket)output.removeAttribute('aria-busy');}}
+  async function load(scroll=false){const t=++ticket;notice.textContent='جارٍ تحميل التحليلات…';output.setAttribute('aria-busy','true');try{const q=new URLSearchParams({from:from.value,to:to.value,dimension:dim.value,page:String(page)});if(selected!==null)q.set('group',selected);if(kind)q.set('kind',kind);const r=await madarRead(output,'جارٍ تحميل التحليلات…',()=>api(path+'/business-intelligence?'+q),()=>t===ticket,'cards');if(t!==ticket||!section.isConnected)return;render(r);notice.textContent='';if(scroll)details.scrollIntoView({block:'start'});}catch(e){if(t===ticket&&section.isConnected){notice.textContent=errorMessage(e);output.replaceChildren();details.replaceChildren();}}finally{if(t===ticket)output.removeAttribute('aria-busy');}}
   section.luxeDrill=filters=>{if(tab!=='overview')tabs.firstElementChild.click();from.value=filters.from;to.value=filters.to;dim.value=filters.dimension||'day';selected=filters.group??null;kind=filters.kind??null;page=1;return load(true);};
   queueMicrotask(()=>load());return section;
 }
@@ -1566,7 +1637,7 @@ function reportPanel(path, role) {
     const ticket = ++requestNumber;
     const query = new URLSearchParams({from:filter.from,to:filter.to,page:String(page)});
     if (filter.kind) query.set('kind', filter.kind);
-    const report = await api(path + '/reports?' + query);
+    const report = await madarRead(result,'جارٍ تحميل التقرير…',()=>api(path + '/reports?' + query),()=>ticket===requestNumber,'cards');
     if (ticket !== requestNumber || !result.isConnected) return;
     const metric = (title, value) => el('div', {}, el('span', {}, title), el('strong', {}, money.format(value / 100)));
     const period = Object.entries(report.totals).filter(([kind]) => kind !== 'visit')
@@ -1752,7 +1823,7 @@ function cashCountsPanel(path, role, refresh, canWrite=true) {
   async function load(page = 1, capture = false) {
     const request = ++ticket;
     try {
-      const report = await api(path+route+'?page='+page);
+      const report = await madarRead(history,'جارٍ تحميل سجل الجرد…',()=>api(path+route+'?page='+page),()=>request===ticket);
       if (!history.isConnected || request !== ticket) return;
       if (capture) {
         position = report.position;
@@ -2021,7 +2092,7 @@ function accountLedgerPanel(path) {
     details.replaceChildren(el('p',{},'جارٍ تحميل حركة الحساب…'));
     try {
       const query = new URLSearchParams({...period,account:account.account,page:String(page)});
-      const ledger = await api(path+'/account-ledger?'+query);
+      const ledger = await madarRead(details,'جارٍ تحميل حركة الحساب…',()=>api(path+'/account-ledger?'+query),()=>request===ticket);
       if (!section.isConnected || request !== ticket) return;
       const metric = (label,value) => el('div',{},el('span',{},label),el('strong',{},value));
       const summary = el('div',{className:'report-metrics'},
@@ -2071,7 +2142,7 @@ function trialBalancePanel(path) {
   async function load(fields) {
     const request = ++ticket;
     const query = new URLSearchParams(fields);
-    const balance = await api(path+'/trial-balance?'+query);
+    const balance = await madarRead(result,'جارٍ تحميل ميزان المراجعة…',()=>api(path+'/trial-balance?'+query),()=>request===ticket);
     if (!result.isConnected || request !== ticket) return;
     const columns = ['opening_debit','opening_credit','debit','credit','closing_debit','closing_credit'];
     const amounts = row => columns.map(column => row[column] ? money.format(row[column]/100) : '—');
@@ -2735,7 +2806,7 @@ function fieldworkPanel(path, role, customers, refresh, members=[], canWrite=tru
     const actual=stockResponsiveTable(['العميل','التاريخ','المندوب','المصدر','مطابقة الموقع','الملاحظات'],data.visits.map(v=>[v.customer,v.visit_date,v.email,v.plan_item?'من الخطة':'خارج الخطة',v.location_distance==null?'لم تسجل مطابقة':Math.round(v.location_distance)+' متر',v.notes||'—']),'الزيارات المسجلة');
     result.replaceChildren(el('div',{className:'field-period'},el('strong',{},data.week+' — '+data.end),el('small',{},data.location_required?'مطابقة الموقع مطلوبة عند التسجيل':'مطابقة الموقع غير إلزامية حسب سياسة الشركة')),metrics,el('small',{className:'stock-hint'},'المستهدف الافتراضي للشركة: '+data.default_target+' زيارة. يمكن تخصيصه لكل مندوب. الزيارات المسجلة ليست دليل حضور تلقائي.'),...controls,panel('توزيع الأسبوع',el('small',{},'المسجل / المخطط المعتمد'),days),team,panel('الخطط الأسبوعية',...(data.plans.length?data.plans.map(p=>renderPlan(p,data)):[el('p',{className:'empty'},'لا توجد خطط لهذا الأسبوع.')])),panel('الزيارات الفعلية · '+data.visits.length,actual));
   }
-  async function load(selected){const ticket=++requestNumber;const data=await api(path+'/fieldwork?'+new URLSearchParams({week:selected}));if(ticket!==requestNumber||!result.isConnected)return;cached=data;render(data);}
+  async function load(selected){const ticket=++requestNumber;const data=await madarRead(result,'جارٍ تحميل خطة الزيارات…',()=>api(path+'/fieldwork?'+new URLSearchParams({week:selected})),()=>ticket===requestNumber);if(ticket!==requestNumber||!result.isConnected)return;cached=data;render(data);}
   const filterForm=form([label('الأسبوع',choose)],'عرض الأسبوع',async fields=>{await load(fields.week);fieldWeeks.set(path,fields.week);});filterForm.className='report-filters';
   queueMicrotask(()=>load(week).catch(error=>{if(result.isConnected)result.replaceChildren(el('p',{className:'error'},errorMessage(error)));}));
   return {section:panel('مركز الزيارات',el('div',{className:'field-filter'},filterForm,...(!isRep?[label('المندوب',repFilter)]:[])),result),async openPlan(id,week){choose.value=week;selectedRep='';repFilter.value='';await load(week);fieldWeeks.set(path,week);return focusNoticeRow(result,id);},async openWeek(week){choose.value=week;await load(week);fieldWeeks.set(path,week);},async openToday(){const day=cairoDate.format(new Date());choose.value=day;await load(day);fieldWeeks.set(path,day);},async openCustomer(customerId){await this.openToday();const box=Array.from(result.querySelectorAll('details')).find(d=>d.querySelector('summary')?.textContent==='تسجيل زيارة خارج الخطة');const picker=box?.querySelector('select[name=customer]');if(!picker||!Array.from(picker.options).some(o=>o.value===customerId))throw new Error('planned_visit_unavailable');box.open=true;picker.value=customerId;picker.dispatchEvent(new Event('change'));box.scrollIntoView({block:'center'});picker.focus({preventScroll:true});}};
@@ -2770,7 +2841,7 @@ function followupsPanel(path, customers, refresh, customerContext=null,canWrite=
 
   async function load(filter) {
     const ticket = ++requestNumber;
-    const data = await api(path + '/followups?' + new URLSearchParams({status:filter}));
+    const data = await madarRead(result,'جارٍ تحميل المتابعات…',()=>api(path + '/followups?' + new URLSearchParams({status:filter})),()=>ticket===requestNumber);
     if (ticket !== requestNumber || !result.isConnected) return;
     if(luxePreview&&customerContext&&filter==='open'){result.replaceChildren(...(data.items.length?data.items.map(item=>customerContext(item)): [el('p',{className:'empty'},'لا توجد متابعات مفتوحة.')]));}
     else result.replaceChildren(stockResponsiveTable(['العميل','الموعد','السبب','البيان','المصدر','الحالة','النتيجة','الإجراء'],data.items.map(item => row(item,data))));
@@ -3070,6 +3141,7 @@ function salesComposer(path,data,locations,refresh,kind) {
   const search=input('product_search','search',{required:false,placeholder:'ابحث باسم الصنف أو المعرّف'});
   const category=select('category',[['all','كل التصنيفات'],['none','بدون تصنيف'],...(data.product_categories||[]).map(c=>[c.id,c.name])]);
   const catalog=el('div',{className:'sale-catalog'}), cart=el('div',{className:'sale-cart'}), totals=el('div',{className:'sale-totals'});
+  const draftFeedback=el('div',{className:'madar-draft-feedback',role:'status',hidden:true});
   const summary=el('div',{className:'sale-summary'}), message=el('p',{className:'sale-message'});message.setAttribute('role','status');
   const review=el('dialog',{className:'sale-review'});review.setAttribute('aria-label','مراجعة المستند الموحد'); const reviewBody=el('div',{className:'sale-review-body'});
   const confirm=el('button',{type:'button'},'تأكيد الحفظ'), back=el('button',{type:'button',className:'secondary',onclick:()=>review.close()},'رجوع');
@@ -3093,8 +3165,14 @@ function salesComposer(path,data,locations,refresh,kind) {
   const total=()=>subtotal()-docValue();
   const btn=(title,fn,cls='secondary')=>el('button',{type:'button',className:cls,onclick:fn},title);
   let pending=null,busy=false,tree=null,reviewTicket=0;
+  function clearDraftFeedback(){draftFeedback.hidden=true;draftFeedback.replaceChildren();}
+  function draftChanged(message,undo){
+    if(!operatingPreview)return;
+    draftFeedback.hidden=false;
+    draftFeedback.replaceChildren(el('span',{},message),...(undo?[btn('تراجع',undo)]:[]));
+  }
   function saleItem(p){
-    const stock=available(p);const add=btn(basket.has(p.id)?'مضاف ✓':'+ إضافة',()=>{if(!basket.has(p.id)&&basket.size<30){basket.set(p.id,{p,qty:1,discount:0,unit:'piece',bonus:0});renderCart();productList();}});add.disabled=basket.has(p.id)||basket.size>=30||busy;
+    const stock=available(p);const add=btn(basket.has(p.id)?'مضاف ✓':'+ إضافة',()=>{if(!basket.has(p.id)&&basket.size<30){basket.set(p.id,{p,qty:1,discount:0,unit:'piece',bonus:0});renderCart();productList();draftChanged('أضيف '+p.name+' إلى المسودة.');}});add.disabled=basket.has(p.id)||basket.size>=30||busy;
     return el('div',{className:'sale-product'},el('div',{},el('strong',{},p.name),el('small',{},price(unitPrice(p))+(quote||stock===null?'':' · متاح '+stock)),...(luxePreview&&p.pack_size>1?[el('small',{},'كرتونة: '+p.pack_size+' قطعة · '+price(unitPrice(p)*p.pack_size))]:[])),add);
   }
   function productList(){
@@ -3116,7 +3194,19 @@ function salesComposer(path,data,locations,refresh,kind) {
     const discount=amount('discount',String(x.discount/100));discount.required=false;discount.setAttribute('aria-label','خصم القطعة '+x.p.name);
     function change(){x.qty=qty.valueAsNumber;x.unit=unit.value;x.bonus=bonus.value===''?0:bonus.valueAsNumber;x.discount=discount.value===''?0:discount.checkValidity()?cents(discount.value):NaN;lineTotal.textContent=Number.isFinite(lineValue(x))?price(lineValue(x)):'—';updateTotal();}
     qty.oninput=discount.oninput=bonus.oninput=change;unit.onchange=change;
-    const remove=btn('حذف',()=>{basket.delete(x.p.id);renderCart();productList();});remove.disabled=busy;qty.disabled=busy;
+    const remove=btn('حذف',()=>{
+      if(busy)return;
+      const before=Array.from(basket.entries()),removed=x.p.id;
+      basket.delete(removed);renderCart();productList();
+      draftChanged('حذف '+x.p.name+' من المسودة.',()=>{
+        if(busy||basket.has(removed)||basket.size>=30)return;
+        const current=new Map(basket);current.set(removed,x);basket.clear();
+        // Preserve all existing draft edits and original line order.
+        for(const [id] of before)if(current.has(id)){basket.set(id,current.get(id));current.delete(id);}
+        for(const [id,line] of current)basket.set(id,line);
+        renderCart();productList();draftChanged('تمت استعادة الصنف في المسودة.');
+      });
+    });remove.disabled=busy;qty.disabled=busy;
     return el('div',{className:'sale-cart-row'},el('div',{},el('strong',{},x.p.name),el('small',{},price(unitPrice(x.p))+' / قطعة')),label('الكمية',qty),label('وحدة البيع',unit),...(canDiscount?[label('خصم القطعة (ج.م)',discount)]:[]),...(canBonus?[label('بونص (قطع)',bonus)]:[]),el('div',{className:'commercial-line-total'},el('small',{},'صافي البند قبل الخصم العام'),lineTotal),remove);
   }):[el('p',{className:'empty'},'اختار الأصناف لإضافتها هنا.') ]));updateTotal();}
   function openReview(){
@@ -3136,7 +3226,9 @@ function salesComposer(path,data,locations,refresh,kind) {
     let cumulative=0n,allocated=0n;
     const detail=Array.from(basket.values()).map(x=>{cumulative+=BigInt(lineValue(x));const target=BigInt(docValue())*cumulative/BigInt(subtotal());const share=Number(target-allocated);allocated=target;return {name:x.p.name,paid_qty:paid(x),unit:x.unit,pack_size:x.unit==='carton'?x.p.pack_size:1,bonus_qty:x.bonus,list_price:unitPrice(x.p),discount_per_unit:x.discount,allocated_discount:share,total:lineValue(x)-share};});
     const render=(account,accountError='')=>reviewBody.replaceChildren(luxeInvoiceSummary({name:data.customers.find(c=>c.id===draft.customer)?.name||'',title:quote?'ملخص بيان السعر':'ملخص '+(direct?'الفاتورة':'الطلب'),lines:detail,date:cairoDate.format(new Date()),account,accountError,direct,receipt:draft.receipt_amount||0}),...(warnings.length?[el('p',{className:'error'},'المخزون المتاح غير كافٍ لبعض الأصناف. راجع الكميات.')]:[]));
-    confirm.disabled=true;message.textContent='';render(null,'جارٍ تحميل حساب العميل…');review.showModal();
+    confirm.disabled=true;message.textContent='';render(null,'جارٍ تحميل حساب العميل…');
+    if(operatingPreview)reviewBody.prepend(madarSkeleton('جارٍ التحقق من حساب العميل…'));
+    review.showModal();
     const customerPath=path+'/customers/'+draft.customer;
     const account=data.mode==='postgres_staging'
       ? api(customerPath+'/statement')
@@ -3144,16 +3236,17 @@ function salesComposer(path,data,locations,refresh,kind) {
     account.then(statement=>{if(ticket===reviewTicket&&review.open)render(statement);}).catch(e=>{if(ticket===reviewTicket&&review.open)render(null,'تعذر تحميل الحساب؛ لا يمكن تأكيد الأرصدة: '+errorMessage(e));}).finally(()=>{if(ticket===reviewTicket&&review.open)confirm.disabled=!!warnings.length;});
   }
   confirm.onclick=async()=>{if(!pending||busy)return;busy=true;confirm.disabled=true;back.disabled=true;message.textContent='جارٍ الحفظ…';
-    try{await refresh('/sales-documents/'+kind,pending,'تم حفظ المستند الموحد بنجاح.',true);review.close();basket.clear();pending=null;}
+    if(operatingPreview){confirm.dataset.pending='true';confirm.setAttribute('aria-busy','true');}
+    try{await refresh('/sales-documents/'+kind,pending,'تم حفظ المستند الموحد بنجاح.',true);review.close();basket.clear();pending=null;clearDraftFeedback();}
     catch(e){message.textContent=errorMessage(e);confirm.disabled=false;}
-    finally{busy=false;back.disabled=false;updateTotal();}
+    finally{busy=false;back.disabled=false;delete confirm.dataset.pending;confirm.removeAttribute('aria-busy');updateTotal();}
   };
   review.oncancel=e=>{if(busy)e.preventDefault();};
   review.addEventListener('close',()=>{if(!review.open)reviewTicket++;});
   customerSearch.oninput=()=>{const selected=customer.value,q=orderSearchText(customerSearch.value);const matches=data.customers.filter(c=>orderSearchText(c.name).includes(q)||c.id===selected);customer.replaceChildren(...matches.map(c=>el('option',{value:c.id},c.name)));customer.value=matches.some(c=>c.id===selected&&orderSearchText(c.name).includes(q))?selected:(matches.find(c=>orderSearchText(c.name).includes(q))?.id||'');renderCart();productList();};
-  customer.onchange=()=>{renderCart();productList();};docDiscount.oninput=updateTotal;source.onchange=productList;search.oninput=category.onchange=productList;
+  customer.onchange=()=>{clearDraftFeedback();renderCart();productList();};docDiscount.oninput=updateTotal;source.onchange=productList;search.oninput=category.onchange=productList;
   summary.append(totals,reviewButton);review.append(el('h2',{className:'luxe-review-heading'},'مراجعة المستند الموحد'),reviewBody,message,el('div',{className:'sale-review-actions'},back,confirm));
-  section.append(el('div',{className:'v2-section-head'},el('div',{},el('h2',{},quote?'عرض سعر جديد':'طلب جديد'),el('small',{},'مستند واحد · بنود متعددة'))),el('div',{className:'sale-setup'},label('بحث العميل',customerSearch),label('العميل',customer),...(!quote?[label('مصدر البضاعة',source)]:[]),...(quote||data.flow.fulfillment?[label(quote?'صالح حتى':'ميعاد التسليم',date)]:[])),el('div',{className:'sale-workspace'},el('div',{className:'sale-pane'},...(luxePreview?[]:[el('h3',{},'دليل الأصناف'),el('div',{className:'sale-filters'},label('بحث',search),label('التصنيف',category))]),catalog),el('div',{className:'sale-pane'},el('h3',{},'الأصناف المختارة'),cart)),...(canDiscount?[label('خصم إجمالي المستند (ج.م)',docDiscount)]:[]),...(direct&&canCollect?[label('تحصيل مصاحب (ج.م) · اختياري',payment)]:[]),summary,review);
+  section.append(el('div',{className:'v2-section-head'},el('div',{},el('h2',{},quote?'عرض سعر جديد':'طلب جديد'),el('small',{},'مستند واحد · بنود متعددة'))),el('div',{className:'sale-setup'},label('بحث العميل',customerSearch),label('العميل',customer),...(!quote?[label('مصدر البضاعة',source)]:[]),...(quote||data.flow.fulfillment?[label(quote?'صالح حتى':'ميعاد التسليم',date)]:[])),el('div',{className:'sale-workspace'},el('div',{className:'sale-pane'},...(luxePreview?[]:[el('h3',{},'دليل الأصناف'),el('div',{className:'sale-filters'},label('بحث',search),label('التصنيف',category))]),catalog),el('div',{className:'sale-pane'},el('h3',{},'الأصناف المختارة'),...(operatingPreview?[draftFeedback]:[]),cart)),...(canDiscount?[label('خصم إجمالي المستند (ج.م)',docDiscount)]:[]),...(direct&&canCollect?[label('تحصيل مصاحب (ج.م) · اختياري',payment)]:[]),summary,review);
   section.luxeChooseCustomer=cid=>{
     if(!data.customers.some(c=>c.id===cid))return false;
     if(customer.value===cid)return true;
@@ -3671,7 +3764,7 @@ function inboxPanel(path, goTo, setCount, access, {push=true, canOpen=()=>true}=
       pendingReads.delete(item.id);updateMarkAll();updateReadRow(item.id,false,false);
       throw error;
     }
-    pendingReads.delete(item.id);updateMarkAll();updateReadRow(item.id,false,true);madarHaptic('confirmed');
+    pendingReads.delete(item.id);updateMarkAll();updateReadRow(item.id,false,true);
     status('تم حفظ حالة القراءة.');
     // A failed refresh does not undo an acknowledged read. Server counts remain
     // authoritative; a later manual or live refresh reconciles them.
@@ -4388,7 +4481,7 @@ function inventoryValuationPanel(path, role, canWrite=true) {
   async function load(page = 1) {
     const request = ++ticket;
     const query = new URLSearchParams({search,page:String(page)});
-    const report = await api(path+'/inventory-valuation?'+query);
+    const report = await madarRead(result,'جارٍ تحميل تقييم المخزون…',()=>api(path+'/inventory-valuation?'+query),()=>request===ticket,'cards');
     if (!result.isConnected || request !== ticket) return;
     const metric = (title,value) => el('div',{},el('span',{},title),el('strong',{},value));
     const blocks = [el('div',{className:'report-metrics'},
@@ -6003,7 +6096,7 @@ function postgresStagingTransfers(path, data, locations, refresh) {
     results.replaceChildren(el('p',{},'جارٍ تحميل سجل التحويلات…'));
     try {
       const query=new URLSearchParams({page:String(page),schedule:schedule.value,status:state.value,incident:incident.value});
-      const report=await api(path+'/stock-transfers/history?'+query);
+      const report=await madarRead(results,'جارٍ تحميل سجل التحويلات…',()=>api(path+'/stock-transfers/history?'+query),()=>request===ticket);
       if(!results.isConnected||request!==ticket)return;
       const labels={late:'متأخرة',today:'اليوم',upcoming:'قادمة',unscheduled:'بلا موعد'};
       const summary=el('div',{className:'report-metrics'},Object.entries(report.summary).map(([key,value])=>
@@ -6059,7 +6152,7 @@ function postgresStagingReceivables(path,openAccount) {
   async function load(page=1){
     const ticket=++sequence;notice.textContent='جارٍ تحميل الأرصدة…';
     try {
-      const r=await api(path+'/receivables?'+new URLSearchParams({status:state.value,search:search.value,page:String(page)}));
+      const r=await madarRead(results,'جارٍ تحميل أرصدة العملاء…',()=>api(path+'/receivables?'+new URLSearchParams({status:state.value,search:search.value,page:String(page)})),()=>ticket===sequence);
       if(ticket!==sequence||!results.isConnected)return;
       const metric=(label,value)=>stockMetric(label,formatPiastres(value));
       summary.replaceChildren(metric('مستحق على العملاء',r.summary.due),metric('رصيد لصالح العملاء',r.summary.credit));
@@ -6080,7 +6173,7 @@ function postgresStagingCatalog(path,data,refresh){
   const editable=data.role==='owner'&&luxeActionAllowed(data.access_config,'inventory');
   queueMicrotask(async()=>{
     try{
-      const r=await api(path+'/products');if(!content.isConnected)return;
+      const r=await madarRead(content,'جارٍ تحميل دليل الأصناف…',()=>api(path+'/products'));if(!content.isConnected)return;
       const options=[['','بدون تصنيف'],...r.categories.map(x=>[x.id,x.name])], names=new Map(options);
       const rows=r.products.map(x=>{
         const item={...x,pack_size:x.commercial.pack_size,wholesale_price:x.commercial.wholesale_price,retail_price:x.commercial.retail_price,commercial_revision:x.commercial.revision};
@@ -6412,7 +6505,7 @@ function postgresStagingCompany(path, data, refresh, version) {
   const accountForm = form([label('العميل',customer)], 'عرض كشف الحساب', async ({customer:id}) => {
     const ticket = ++request;
     const endpoint = path+'/customers/'+id;
-    const {account,contact,orders} = await api(endpoint+'/account');
+    const {account,contact,orders} = await madarRead(report,'جارٍ تحميل ملف العميل…',()=>api(endpoint+'/account'),()=>ticket===request&&version===viewVersion&&customer.value===id);
     if (ticket !== request || version !== viewVersion || customer.value !== id) return;
     const controls=customerContactControls({contact,required_contact:data.required_contact,price_tier:data.customers.find(c=>c.id===id)?.price_tier},data.role,id,refresh,k=>luxeActionAllowed(data.access_config,k));
     const recentOrders = table(['الصنف','الكمية','الإجمالي','الحالة'], orders.map(order => [
@@ -6608,7 +6701,6 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
     const pendingKey = retryable ? JSON.stringify([user.email, path + suffix, intent]) : null;
     await api(path + suffix, body, retryable, intent);
     if (company === id) {
-      if(body!==undefined)madarHaptic('confirmed');
       const reopen=!postgresStaging&&luxePreview?ordersPanel.luxeOrderId?.():null;
       const resume=!!(!postgresStaging&&luxePreview&&visitUI?.recordOperation(suffix,body));
       if(resume){selectedCustomers.delete(path);customerViews.delete(path);}

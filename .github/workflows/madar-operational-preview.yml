@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity Native Feel - real role workspace"
+    name: "MADAR Unity Content Native - real role workspace"
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -46,22 +46,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 2
           persist-credentials: false
       - name: Verify exact proven preview and presentation-only diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "aecf983c4c78307545975e16d1e0564e4aa505a3"
-          test "$(git rev-parse HEAD^^)" = "6d6a63f33a0afd5ff22b052c7e8c18aac75edbd6"
-          test "$(git diff --name-only HEAD^^ HEAD | awk '$0 !~ /^(web\/(app\.js|index\.html|experiences\.css)|preview\/operating_workspace\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "306322d79bcaad7a7829c998b084800d9a2627a4"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|index\.html|experiences\.css)|preview\/(operating_workspace\.py|export_owner_review\.py)|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           python3 - <<'PY'
           import hashlib,subprocess
-          assert subprocess.check_output(['git','diff','--name-only','HEAD^^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'', 'Backend and original artwork must remain unchanged'
+          assert subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'', 'Backend and original artwork must remain unchanged'
           assert hashlib.sha256(open('web/madar-identity.webp','rb').read()).hexdigest()=='6ec81c2e25dd0bd93d2b78411a2524c17dbdda45f54c9bc1d9ff5a58ff2d247b'
           PY
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
-          git diff --stat HEAD^^ HEAD > ux-evidence/diff-stat.txt
+          git diff --stat HEAD^ HEAD > ux-evidence/diff-stat.txt
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -96,7 +95,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-unity-native-feel
+          name: madar-unity-content-native
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

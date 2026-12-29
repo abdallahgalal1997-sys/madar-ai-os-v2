@@ -98,8 +98,41 @@ def main():
                 me=entries['/api/v1/me']['body']; assert me['email']==email+'@example.test'
                 assert any(k.endswith('/live-state') and v['status']==200 for k,v in entries.items())
                 assert any(k.endswith('/live-summary') and v['status']==200 for k,v in entries.items())
+                # Capture genuine, bounded reads for the role's existing synthetic
+                # customers and journal accounts so the published review can open
+                # actual content, not only the navigation shell. No POST permitted.
+                company_id=me['companies'][0]['id']
+                company_endpoint='/api/v1/companies/'+company_id
+                company_data=entries[company_endpoint]['body']
+                ids=[customer['id'] for customer in company_data['customers']][:20]
+                assert ids
+                read_checks=page.evaluate('''async ({endpoint,ids})=>{
+                    const statuses=[];
+                    for(const id of ids)for(const suffix of ['account','statement']){
+                      const r=await fetch(endpoint+'/customers/'+id+'/'+suffix);
+                      await r.json();statuses.push([suffix,r.status]);
+                    }
+                    return statuses;
+                }''',{'endpoint':company_endpoint,'ids':ids})
+                assert any(kind=='account' and status==200 for kind,status in read_checks)
+                assert any(kind=='statement' and status==200 for kind,status in read_checks)
+                ledger_checks=[]
+                if role!='rep':
+                    trial=next(v['body'] for k,v in entries.items() if '/trial-balance?' in k and v['status']==200)
+                    ledger_checks=page.evaluate('''async ({endpoint,trial})=>{
+                        const statuses=[];
+                        for(const row of trial.accounts.slice(0,24)){
+                          const q=new URLSearchParams({from:trial.from,to:trial.to,account:row.account,page:'1'});
+                          const r=await fetch(endpoint+'/account-ledger?'+q);await r.json();statuses.push(r.status);
+                        }
+                        return statuses;
+                    }''',{'endpoint':company_endpoint,'trial':trial})
+                    assert 200 in ledger_checks
+                page.wait_for_timeout(300)
+                assert any('/customers/' in k and k.endswith('/account') and v['status']==200 for k,v in entries.items())
+                assert role=='rep' or any('/account-ledger?' in k and v['status']==200 for k,v in entries.items())
                 (OUT/'review-data'/f'{role}.json').write_text(json.dumps({'role':role,'date':date,'responses':entries},ensure_ascii=False))
-                meta['roles'][role]={'routes':routes,'responses':len(entries)}
+                meta['roles'][role]={'routes':routes,'responses':len(entries),'customer_detail_reads':sum(status==200 for _,status in read_checks),'ledger_detail_reads':ledger_checks.count(200)}
                 page.close()
             browser.close()
         (OUT/'review-data'/'manifest.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2))
@@ -117,6 +150,23 @@ def main():
                     page.goto(f'http://127.0.0.1:{static.server_port}/review.html?ui=operating&role={role}')
                     expect(page.locator('.operating-shell')).to_have_attribute('data-role',role,timeout=15000)
                     expect(page.locator('#review-strip')).to_be_visible()
+                    route='customers'
+                    nav=page.locator(('.operating-bottom' if role=='rep' else '.operating-sidebar')+' [data-section='+route+']')
+                    nav.click()
+                    section=page.locator('.operating-page:not([hidden]) > section').filter(has=page.get_by_role('heading',name='كشف حساب العميل',exact=True))
+                    if not section.is_visible():
+                        page.locator('.operating-page:not([hidden]) .operating-task-tabs').get_by_role('button',name='كشف حساب العميل',exact=True).click()
+                    expect(section).to_be_visible()
+                    section.locator('select[name=customer]').first.select_option(index=0)
+                    section.get_by_role('button',name='عرض كشف الحساب',exact=True).click()
+                    expect(section.locator('.account-balance').first).to_be_visible()
+                    if role!='rep':
+                        page.locator('.operating-sidebar [data-section=finance]').click()
+                        page.locator('.operating-page:not([hidden]) .operating-task-tabs').get_by_role('button',name='ميزان مراجعة القيود التشغيلية',exact=True).click()
+                        trial_section=page.locator('.operating-page:not([hidden]) > section').filter(has=page.get_by_role('heading',name='ميزان مراجعة القيود التشغيلية',exact=True))
+                        trial_section.locator('.madar-record-table tbody tr button').first.click()
+                        expect(trial_section.get_by_role('heading',name='كشف حركة',exact=False)).to_be_visible()
+                        expect(trial_section.locator('.report-metrics').first).to_be_visible()
                     assert page.evaluate("""async()=> (await fetch('/api/v1/companies/demo/receipts',{method:'POST',body:'{}'})).status""")==403
                     page.close()
                 browser.close()

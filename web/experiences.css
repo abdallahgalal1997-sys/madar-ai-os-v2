@@ -1033,3 +1033,130 @@
  :root[data-experience=operating] :is(.operating-nav-button,.operating-action,.operating-task-tab,.operating-task-option,.luxe-notice-row),
  :root[data-experience=operating] dialog[open]{animation:none!important;transition:none!important}
 }
+
+/* MADAR Unity / Content-native components. A single set of real table cells,
+   forms and existing actions is laid out differently, not cloned on mobile. */
+:root[data-experience=operating] .madar-record-table{min-width:0;max-width:100%}
+:root[data-experience=operating] :is(.madar-table-toggle,.madar-record-actions-trigger){display:none}
+:root[data-experience=operating] .madar-form-feedback{
+ grid-column:1/-1;margin:0;padding:9px 11px;border-radius:10px;color:var(--muted);
+ background:var(--raised-tint);font-size:13px;line-height:1.55;text-align:start
+}
+:root[data-experience=operating] .madar-form-feedback[hidden],
+:root[data-experience=operating] .madar-draft-feedback[hidden]{display:none!important}
+:root[data-experience=operating] .madar-form-feedback.error{color:var(--danger,#ad2130);border:1px solid var(--line)}
+:root[data-experience=operating] .madar-draft-feedback{
+ display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+ margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);
+ border-radius:var(--unity-control-radius);background:var(--raised-tint);color:var(--ink);
+ font-size:13px;line-height:1.5
+}
+:root[data-experience=operating] .madar-draft-feedback>span{flex:1;min-width:0;overflow-wrap:anywhere}
+:root[data-experience=operating] .madar-draft-feedback button{min-height:44px;flex:none}
+:root[data-experience=operating] .madar-content-sheet{
+ width:min(620px,calc(100vw - 28px));max-height:calc(100dvh - 32px);
+ background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:18px;
+ border-radius:22px;box-shadow:var(--orbit-elevation);overflow:auto;overscroll-behavior:contain
+}
+:root[data-experience=operating] .madar-content-sheet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+:root[data-experience=operating] .madar-content-sheet-head h2{font-size:20px;font-weight:720;margin:0;line-height:1.45}
+:root[data-experience=operating] .madar-content-sheet-head p{font-size:13px;color:var(--muted);margin:3px 0 0;overflow-wrap:anywhere}
+:root[data-experience=operating] .madar-content-close{min-height:44px;flex:none}
+:root[data-experience=operating] .madar-content-sheet .madar-record-actions-body{display:grid;gap:12px;min-width:0}
+:root[data-experience=operating] .madar-content-sheet :is(form,.toolbar,details){min-width:0;max-width:100%}
+:root[data-experience=operating] .madar-content-sheet .toolbar{display:grid;gap:10px}
+:root[data-experience=operating] .madar-content-sheet form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid var(--line);padding:12px;border-radius:12px;margin:0}
+:root[data-experience=operating] .madar-content-sheet :is(input,select,textarea,button){min-height:44px;max-width:100%;font-size:16px}
+:root[data-experience=operating] .madar-content-sheet form>button{width:100%}
+:root[data-experience=operating] .madar-content-sheet .luxe-popup-notice:not(:empty){margin-bottom:10px}
+:root[data-experience=operating] .madar-content-sheet [hidden]{display:none!important}
+:root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace .operating-page :is(.account-balance,.stock-metric,.report-metrics>div){
+ border-radius:var(--unity-radius);border-color:var(--line)
+}
+:root[data-experience=operating] .operating-page :is(.account-balance,.stock-metric strong,.report-metrics strong){font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+:root[data-experience=operating] .operating-page :is(.sale-pane,.sale-cart-row,.sale-product,.luxe-notice-row){min-width:0}
+@media(max-width:740px){
+ :root[data-experience=operating]{scroll-padding-top:calc(var(--v2-header) + 12px);scroll-padding-bottom:calc(95px + var(--madar-safe-bottom))}
+ :root[data-experience=operating] .operating-page :is(input,select,textarea,button,summary){scroll-margin-block:14px}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table{
+  border:0!important;box-shadow:none!important;border-radius:0!important;background:transparent!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]{overflow:visible!important}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table .madar-table-toggle{
+  display:flex!important;align-items:center;justify-content:center;gap:7px;margin:0 0 10px auto;
+  min-height:44px;min-width:44px;padding:8px 12px;font-size:13px;border-radius:11px
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table,
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody{
+  display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;border:0!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>thead{
+  display:block!important;position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;
+  clip-path:inset(50%);white-space:nowrap!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody{
+  display:grid!important;gap:10px
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody>tr{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:9px 12px;min-width:0;
+  border:1px solid var(--line)!important;border-radius:15px!important;background:var(--surface)!important;
+  box-shadow:0 2px 6px #122b4508;padding:13px!important;margin:0!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody>tr>td{
+  display:flex!important;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:4px;
+  text-align:start!important;white-space:normal!important;overflow-wrap:anywhere;word-break:normal;max-width:100%!important;min-width:0!important;width:auto!important;
+  background:transparent!important;border:0!important;padding:0!important;margin:0!important;font-size:14px!important;line-height:1.5!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody>tr>td::before{
+  content:attr(data-label)!important;display:block!important;font-size:12px!important;line-height:1.4;
+  font-weight:600!important;color:var(--muted)!important;min-width:0!important;width:auto!important;float:none!important;text-align:start!important;margin:0!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody>tr>td.madar-record-lead{
+  grid-column:1/-1;padding-bottom:9px!important;border-bottom:1px solid var(--line)!important;font-weight:700;font-size:15px!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody>tr>td.madar-record-actions-cell{
+  grid-column:1/-1;padding-top:9px!important;border-top:1px solid var(--line)!important
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards] td.madar-record-actions-cell>.madar-record-actions-body{display:none!important}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards] td.madar-record-actions-cell>.madar-record-actions-trigger{
+  display:flex!important;justify-content:center;align-items:center;gap:8px;width:100%;min-height:44px;
+  border-radius:11px!important;white-space:normal
+ }
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=cards]>table>tbody>tr>td :is(bdi,small,strong,a,button,div){max-width:100%;min-width:0;overflow-wrap:anywhere}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=table]{overflow:auto!important;max-width:100%;scrollbar-width:thin}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=table]>table{display:table!important;width:100%!important;min-width:650px!important;border-collapse:collapse}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=table]>table>thead{display:table-header-group!important;position:static!important;width:auto!important;height:auto!important;clip-path:none!important}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=table]>table>tbody{display:table-row-group!important}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=table]>table :is(thead,tbody)>tr{display:table-row!important}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=table]>table tr>:is(th,td){display:table-cell!important;padding:10px!important;white-space:normal!important;text-align:start!important;min-width:85px!important;border-bottom:1px solid var(--line)!important}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] .madar-record-table[data-record-layout=table]>table td::before{content:none!important;display:none!important}
+ :root[data-experience=operating] .operating-overview .operating-data-window{max-height:none;overflow:visible}
+ :root[data-experience=operating] .operating-page :is(.stock-metrics,.report-metrics){grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ :root[data-experience=operating] .operating-page :is(.stock-metric,.report-metrics>div){min-width:0;padding:12px;line-height:1.5}
+ :root[data-experience=operating] .operating-page :is(.stock-metric strong,.report-metrics strong){font-size:clamp(15px,4.6vw,20px);white-space:normal}
+ :root[data-experience=operating] .operating-page form:not(.sale-setup) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){max-width:100%;min-width:0;font-size:16px!important}
+ :root[data-ui=luxe][data-experience=operating] body[data-workspace=company] #workspace .operating-page form>button[type=submit]{min-height:48px;max-width:100%}
+ :root[data-experience=operating] .operating-page .sales-composer .sale-summary{
+  bottom:calc(86px + var(--madar-safe-bottom));z-index:4;padding:11px;border-radius:16px!important;
+  box-shadow:0 -3px 18px #0c203319;background:var(--surface)
+ }
+ :root[data-experience=operating] .operating-page .sale-cart-row{gap:9px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+ :root[data-experience=operating] .operating-page .sale-cart-row :is(label,button,input,select){min-width:0;max-width:100%}
+ :root[data-ui=luxe][data-experience=operating] dialog.madar-content-sheet{
+  width:100%!important;max-width:100%!important;max-height:calc(100dvh - max(20px,var(--madar-safe-top)))!important;
+  border-radius:24px 24px 0 0!important;padding:18px max(16px,var(--madar-safe-right)) calc(20px + var(--madar-safe-bottom)) max(16px,var(--madar-safe-left))!important
+ }
+ :root[data-experience=operating] .madar-content-sheet-head{position:sticky;top:-18px;background:var(--surface);z-index:2;padding-top:8px}
+}
+@media(prefers-reduced-motion:no-preference){
+ :root[data-experience=operating] :is(.operating-page,.madar-content-sheet,.sale-review) :is(button,summary){
+  transition:transform .24s cubic-bezier(.18,1.4,.35,1),background-color .16s ease,border-color .16s ease
+ }
+ :root[data-experience=operating] :is(.operating-page,.madar-content-sheet,.sale-review) :is(button,summary):active{transform:scale(.98)}
+ :root[data-experience=operating] .madar-draft-feedback:not([hidden]){animation:madar-content-feedback 240ms cubic-bezier(.18,1.23,.3,1) both}
+}
+@keyframes madar-content-feedback{from{opacity:.4;translate:0 4px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){
+ :root[data-experience=operating] :is(.operating-page,.madar-content-sheet,.sale-review) :is(button,summary),
+ :root[data-experience=operating] .madar-draft-feedback{animation:none!important;transition:none!important}
+}

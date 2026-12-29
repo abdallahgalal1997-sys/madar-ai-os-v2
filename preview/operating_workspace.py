@@ -292,6 +292,46 @@ class OperatingWorkspace(unittest.TestCase):
                     page.get_by_role("button",name="تحديث",exact=True).last.click()
                     expect(row.locator(".madar-notice-read-state")).to_have_text("مقروء")
                     proof["optimistic_notice_pending_rollback_and_reconcile"]=True
+                    # Content-level records: desktop remains a table, mobile
+                    # cards preserve the original cells and action forms.
+                    navigate(page,"sales")
+                    page.locator(".operating-page:not([hidden]) .operating-task-tabs").get_by_role("button",name="أحدث 100 طلب",exact=True).click()
+                    records=page.locator(".operating-page:not([hidden]) > section:not([hidden]) .madar-record-table").first
+                    expect(records).to_be_visible()
+                    self.assertEqual("table-row",records.locator("tbody>tr").first.evaluate("(n)=>getComputedStyle(n).display"))
+                    expect(records.locator(".madar-table-toggle")).not_to_be_visible()
+                    page.set_viewport_size({"width":390,"height":844})
+                    expect(records.locator(".madar-table-toggle")).to_be_visible()
+                    first=records.locator("tbody>tr").first
+                    self.assertEqual("grid",first.evaluate("(n)=>getComputedStyle(n).display"))
+                    self.assertTrue(first.evaluate("(n)=>n.getBoundingClientRect().left>=0&&n.getBoundingClientRect().right<=innerWidth+1"))
+                    self.assertTrue(first.locator("td").evaluate_all("(nodes)=>nodes.every(n=>!!n.dataset.label)"))
+                    first.scroll_into_view_if_needed()
+                    capture(page,"owner-mobile-content-records.png")
+                    row=records.locator("tbody>tr").filter(has=page.locator(".madar-record-actions-body form")).first
+                    trigger=row.locator(".madar-record-actions-trigger")
+                    expect(trigger).to_be_visible()
+                    row.evaluate("(r)=>window.__madarOriginalForm=r.querySelector('.madar-record-actions-body form')")
+                    trigger.click()
+                    content_sheet=page.locator("dialog.madar-content-sheet[open]")
+                    expect(content_sheet).to_be_visible()
+                    page.wait_for_function("() => Math.abs(document.querySelector('.madar-content-sheet[open]').getBoundingClientRect().bottom-innerHeight)<2")
+                    self.assertTrue(content_sheet.evaluate("(n)=>n.contains(window.__madarOriginalForm)"))
+                    expect(content_sheet.locator("form").first).to_be_visible()
+                    self.assertAlmostEqual(content_sheet.bounding_box()["width"],390,delta=2)
+                    capture(page,"owner-mobile-record-actions-sheet.png")
+                    content_sheet.get_by_role("button",name="إغلاق",exact=True).click()
+                    expect(content_sheet).to_have_count(0)
+                    self.assertTrue(row.evaluate("(r)=>r.contains(window.__madarOriginalForm)"))
+                    expect(trigger).to_be_focused()
+                    records.locator(".madar-table-toggle").click()
+                    expect(records).to_have_attribute("data-record-layout","table")
+                    self.assertEqual("table-row",first.evaluate("(n)=>getComputedStyle(n).display"))
+                    expect(trigger).not_to_be_visible()
+                    records.locator(".madar-table-toggle").click()
+                    expect(records).to_have_attribute("data-record-layout","cards")
+                    page.set_viewport_size({"width":1440,"height":960})
+                    proof["responsive_content_cards_table_switch_and_single_action_sheet"]=True
                     page.locator(".operating-account > summary").click()
                     page.locator(".operating-signout").click()
                     expect(page.locator("input[name=email]")).to_be_visible()
@@ -378,6 +418,65 @@ class OperatingWorkspace(unittest.TestCase):
                     self.assertTrue(page.evaluate("document.querySelector('.operating-menu').getBoundingClientRect().height>=innerHeight-2"),rect)
                     proof["mobile_role_scoped_sidebar_drawer"]=True
                     page.locator(".operating-menu button",has_text="إغلاق").click()
+                    # Actual content GET with held response, rejection and retry.
+                    navigate(page,"customers")
+                    account_section=page.locator(".operating-page:not([hidden]) > section").filter(has=page.get_by_role("heading",name="كشف حساب العميل",exact=True))
+                    expect(account_section).to_be_visible()
+                    account_section.locator("select[name=customer]").first.select_option(c.rep_customer)
+                    read_account=account_section.get_by_role("button",name="عرض كشف الحساب",exact=True)
+                    held_account=[]
+                    account_route="**/api/v1/companies/*/customers/"+c.rep_customer+"/account"
+                    def hold_account(route):held_account.append(route)
+                    page.route(account_route,hold_account)
+                    selection_before=page.evaluate("(window.__madarTestHaptics||[]).filter(x=>x===8).length")
+                    read_account.click()
+                    expect(account_section.locator(".madar-skeleton")).to_be_visible()
+                    expect(read_account).to_be_disabled()
+                    self.assertGreater(page.evaluate("(window.__madarTestHaptics||[]).filter(x=>x===8).length"),selection_before)
+                    capture(page,"rep-customer-content-skeleton.png")
+                    self.assertEqual(1,len(held_account))
+                    held_account.pop().fulfill(status=503,content_type="application/json",body='{"error":"network"}')
+                    expect(account_section.locator(".madar-skeleton")).to_have_count(0)
+                    expect(account_section.locator(".madar-form-feedback.error")).to_be_visible()
+                    expect(read_account).to_be_enabled()
+                    read_account.click()
+                    expect(account_section.locator(".madar-skeleton")).to_be_visible()
+                    page.wait_for_timeout(100)
+                    self.assertEqual(1,len(held_account));held_account.pop().continue_()
+                    expect(account_section.locator(".madar-skeleton")).to_have_count(0)
+                    expect(account_section.locator(".account-balance").first).to_be_visible()
+                    expect(account_section.locator(".madar-form-feedback.error")).to_have_count(0)
+                    page.unroute(account_route,hold_account)
+                    capture(page,"rep-customer-content-ready.png")
+                    proof["content_read_skeleton_error_retry_and_touch"]=True
+                    # Local draft change and undo do not make a business POST.
+                    navigate(page,"sales")
+                    composer=page.locator(".operating-page:not([hidden]) .sales-composer:not([hidden])").first
+                    expect(composer).to_be_visible()
+                    product_search=composer.get_by_role("searchbox",name="بحث في شجرة المنتجات")
+                    product_search.fill("كريم ترطيب")
+                    product=composer.locator(".sale-product").filter(has_text="كريم ترطيب 100 مل").first
+                    expect(product).to_be_visible()
+                    sent=[]
+                    def collect_post(req):
+                        if req.method=="POST":sent.append(req.url)
+                    page.on("request",collect_post)
+                    product.get_by_role("button",name="+ إضافة",exact=True).click()
+                    cart=composer.locator(".sale-cart")
+                    expect(cart.locator(".sale-cart-row")).to_have_count(1)
+                    cart.locator("input[name=qty]").fill("3")
+                    cart.get_by_role("button",name="حذف",exact=True).click()
+                    expect(cart.locator(".sale-cart-row")).to_have_count(0)
+                    undo=composer.locator(".madar-draft-feedback")
+                    expect(undo.get_by_role("button",name="تراجع",exact=True)).to_be_visible()
+                    capture(page,"rep-sales-draft-undo.png")
+                    undo.get_by_role("button",name="تراجع",exact=True).click()
+                    expect(cart.locator("input[name=qty]")).to_have_value("3")
+                    expect(composer.locator(".sale-totals")).to_contain_text("3")
+                    self.assertFalse(sent,sent)
+                    page.remove_listener("request",collect_post)
+                    proof["local_sales_draft_undo_no_write"]=True
+                    navigate(page,"today")
                     # Access the existing collection form from a single action, preserve
                     # draft through route changes, and submit against genuine PG.
                     t=time.monotonic()
