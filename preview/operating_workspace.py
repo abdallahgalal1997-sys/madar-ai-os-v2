@@ -227,6 +227,27 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-signout")).to_be_visible()
                     expect(page.locator(".operating-account-identity bdi")).to_have_text("approval@example.test")
                     capture(page,"owner-account-menu.png")
+                    # Theme changes are local, preserve the mounted workspace and
+                    # change actual computed palette tokens, not only the selector.
+                    swatches=page.locator(".madar-palette-choice")
+                    expect(swatches).to_have_count(6)
+                    rendered=set()
+                    for color in ("royal","titanium","emerald","amethyst","burgundy","pearl"):
+                        page.locator(".madar-palette-choice[data-palette="+color+"]").click()
+                        expect(page.locator("html")).to_have_attribute("data-madar-palette",color)
+                        rendered.add(page.locator("html").evaluate("(n)=>getComputedStyle(n).getPropertyValue('--unity-nav').trim()"))
+                        expect(page.locator(".operating-shell")).to_have_attribute("data-page","today")
+                    self.assertEqual(6,len(rendered))
+                    swatches.filter(has_text="زمردي").click()
+                    capture(page,"owner-emerald-palette.png")
+                    page.locator(".appearance-controls button[aria-label='الوضع الداكن']").click()
+                    expect(page.locator("html")).to_have_attribute("data-theme","navy")
+                    capture(page,"owner-emerald-dark.png")
+                    page.locator(".appearance-controls button[aria-label='الوضع الفاتح']").click()
+                    expect(page.locator("html")).to_have_attribute("data-theme","classic")
+                    page.locator(".madar-palette-choice[data-palette=royal]").click()
+                    proof["six_unity_palettes_and_local_dark_mode"]=True
+
                     page.locator(".operating-account > summary").press("Escape")
                     expect(page.locator(".operating-signout")).not_to_be_visible()
                     page.locator(".operating-connection > summary").click()
@@ -240,6 +261,31 @@ class OperatingWorkspace(unittest.TestCase):
                     page.locator(".operating-menu [data-section=customers]").click()
                     expect(page.locator(".operating-shell")).to_have_attribute("data-page","customers")
                     proof["account_and_directory"]=True
+                    tab=page.locator(".operating-page:not([hidden]) .operating-task-tabs").get_by_role("button",name="كشف حساب العميل",exact=True)
+                    if tab.count():tab.click()
+                    search=page.get_by_role("searchbox",name="بحث العملاء",exact=True)
+                    expect(search).to_be_visible()
+                    search.fill("صيدلية الرواد")
+                    card=page.locator(".madar-customer-result")
+                    expect(card).to_have_count(1)
+                    card.click()
+                    expect(page.locator(".madar-profile-head")).to_be_visible()
+                    expect(page.locator(".madar-profile-head")).to_contain_text("صيدلية الرواد")
+                    expect(page.get_by_role("button",name="بيع لهذا العميل",exact=True)).to_be_visible()
+                    capture(page,"owner-customer-profile.png")
+                    proof["customer_directory_and_context_actions"]=True
+                    navigate(page,"field")
+                    gps=page.locator(".madar-tracking-dashboard")
+                    expect(gps).to_have_count(1)
+                    with page.expect_response(lambda r:"/location/sessions?" in r.url and r.request.method=="GET") as gps_response:
+                        gps_tab=page.locator(".operating-page:not([hidden]) .operating-task-tabs").get_by_role("button",name="مركز التتبع الميداني",exact=True)
+                        if gps_tab.count():gps_tab.click()
+                        if not gps.evaluate("n=>n.open"):gps.locator("summary").first.click()
+                    self.assertTrue(gps_response.value.ok,gps_response.value.text())
+                    expect(gps.locator(".madar-tracking-metric")).to_have_count(4)
+                    capture(page,"owner-tracking-dashboard.png")
+                    proof["owner_scoped_gps_sessions_dashboard"]=True
+
                     # A global search result opens the existing authorized panel directly.
                     page.locator(".operating-sidebar-search").click()
                     page.get_by_role("searchbox",name="ابحث عن قسم أو وظيفة").fill("ميزان مراجعة")
@@ -338,6 +384,7 @@ class OperatingWorkspace(unittest.TestCase):
                     self.assertEqual(1,page.locator("#madar-connectivity").count())
                     proof["signout_verified"]=True
                 elif role=="accountant":
+                    expect(page.locator(".madar-tracking-dashboard")).to_have_count(0)
                     expect(page.locator(".operating-shell")).to_have_attribute("data-page","finance")
                     viewport(page,w,h,role,"finance")
                     expect(page.get_by_role("heading",name="ميزان مراجعة القيود التشغيلية",exact=True)).not_to_be_visible()
@@ -384,6 +431,8 @@ class OperatingWorkspace(unittest.TestCase):
                     navigate(page,"customers")
                     expect(page.get_by_role("heading",name="كشف حساب العميل",exact=True)).to_be_visible()
                 else:
+                    expect(page.locator(".madar-tracking-dashboard")).to_have_count(0)
+                    proof["rep_gps_dashboard_not_exposed"]=True
                     self.assertNotIn("settings",proof["role_checks"][role]["routes"])
                     self.assertNotIn("procurement",proof["role_checks"][role]["routes"])
                     for width,height in [(360,800),(390,844)]:

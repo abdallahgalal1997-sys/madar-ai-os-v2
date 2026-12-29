@@ -1,0 +1,8 @@
+{"version":1,"default":"royal","palettes":[
+{"id":"royal","label":"Royal Navy","ar":"كحلي ملكي","nav":"#10273D","accent":"#215FA9","darkAccent":"#A4C9FF","navRaised":"#203E59","navActive":"#2B5279","lightCanvas":"#F2F5F9","darkCanvas":"#111925","darkSurface":"#202B3A"},
+{"id":"titanium","label":"Titanium","ar":"تيتانيوم","nav":"#263039","accent":"#475D6C","darkAccent":"#BBCEDB","navRaised":"#394B58","navActive":"#4B6170","lightCanvas":"#F3F5F6","darkCanvas":"#1A2025","darkSurface":"#2B343D"},
+{"id":"emerald","label":"Emerald","ar":"زمردي","nav":"#103B35","accent":"#176E5A","darkAccent":"#8FDEC5","navRaised":"#215449","navActive":"#286B59","lightCanvas":"#EDF6F2","darkCanvas":"#14251F","darkSurface":"#233A31"},
+{"id":"amethyst","label":"Amethyst","ar":"بنفسجي","nav":"#302640","accent":"#684592","darkAccent":"#D8C1FA","navRaised":"#47365D","navActive":"#604981","lightCanvas":"#F5F1FA","darkCanvas":"#211A2C","darkSurface":"#332641"},
+{"id":"burgundy","label":"Burgundy","ar":"خمري","nav":"#48242E","accent":"#873C50","darkAccent":"#F0ADC1","navRaised":"#603442","navActive":"#794653","lightCanvas":"#FAF2EF","darkCanvas":"#281B20","darkSurface":"#422C35"},
+{"id":"pearl","label":"Pearl","ar":"لؤلؤي","nav":"#27394B","accent":"#42658A","darkAccent":"#BBD4F2","navRaised":"#3A4F65","navActive":"#4A6682","lightCanvas":"#F4F6F8","darkCanvas":"#202A35","darkSurface":"#303F50"}
+],"gold":"#E0B969","lightSurface":"#FFFFFF","lightInk":"#142B3E","darkInk":"#F1F5FB"}

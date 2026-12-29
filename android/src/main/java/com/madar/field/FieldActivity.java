@@ -40,12 +40,9 @@ public final class FieldActivity extends Activity {
     private LinearLayout area;
     private ScrollView scrollView;
     private TextView status;
+    private MadarUnityUi unity;
     private boolean visible;
     private boolean busy;
-    private static final int INK = Color.rgb(232, 242, 249);
-    private static final int NAVY = Color.rgb(13, 20, 36);
-    private static final int PANEL = Color.rgb(25, 39, 60);
-    private static final int TEAL = Color.rgb(115, 213, 203);
     private final Runnable liveRefresh = new Runnable() {
         @Override public void run() {
             if (!visible || isDestroyed()) return;
@@ -109,67 +106,24 @@ public final class FieldActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scrollView = scroll;
         area = new LinearLayout(this);
-        area.setOrientation(LinearLayout.VERTICAL);
-        area.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
-        area.setPadding(pad, pad, pad, pad);
-        scroll.setBackgroundColor(NAVY);
-        scroll.setFillViewport(true);
-        if (Build.VERSION.SDK_INT >= 35) {
-            scroll.setOnApplyWindowInsetsListener((v, insets) -> {
-                android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom,
-                        insets.getInsets(WindowInsets.Type.ime()).bottom));
-                return insets;
-            });
-        }
-        TextView title = line(heading);
-        title.setTextSize(25);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        status = line("");
-        scroll.addView(area);
-        setContentView(scroll);
+        unity=new MadarUnityUi(this);
+        unity.screen(scroll,area);
+        unity.brand(area);
+        TextView title=line(heading);unity.title(title);
+        status=line("");unity.status(status);
     }
 
-    private TextView line(String text) {
-        TextView view = new TextView(this);
-        view.setTextSize(16);
-        view.setTextColor(INK);
-        view.setPadding(0, 10, 0, 10);
-        view.setText(text);
-        area.addView(view);
-        return view;
+    private TextView line(String text){
+        TextView view=new TextView(this);view.setText(text);unity.text(view);area.addView(view);return view;
     }
-
-    private EditText field(String hint, String value, int type) {
-        EditText edit = new EditText(this);
-        edit.setHint(hint);
-        edit.setTextColor(INK);
-        edit.setHintTextColor(Color.rgb(163, 180, 197));
-        edit.setBackgroundTintList(android.content.res.ColorStateList.valueOf(TEAL));
-        edit.setInputType(InputType.TYPE_CLASS_TEXT | type);
-        edit.setSingleLine(true);
-        edit.setTextDirection(View.TEXT_DIRECTION_LTR);
-        edit.setText(value);
-        area.addView(edit);
-        return edit;
+    private EditText field(String hint,String value,int type){
+        EditText edit=new EditText(this);edit.setHint(hint);edit.setInputType(InputType.TYPE_CLASS_TEXT|type);
+        edit.setSingleLine(true);edit.setTextDirection(View.TEXT_DIRECTION_LTR);edit.setText(value);
+        unity.input(edit);area.addView(edit);return edit;
     }
-
-    private void button(String title, Runnable action) {
-        Button button = new Button(this);
-        button.setText(title);
-        button.setAllCaps(false);
-        button.setTextColor(TEAL);
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(PANEL);
-        shape.setCornerRadius(14 * getResources().getDisplayMetrics().density);
-        button.setBackground(shape);
-        button.setMinHeight(Math.round(48 * getResources().getDisplayMetrics().density));
-        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
-        layout.bottomMargin = Math.round(8 * getResources().getDisplayMetrics().density);
-        button.setLayoutParams(layout);
-        button.setOnClickListener(v -> action.run());
-        area.addView(button);
+    private void button(String title,Runnable action){
+        Button b=new Button(this);b.setText(title);unity.button(b);
+        b.setOnClickListener(v->{unity.feedback(v);action.run();});area.addView(b);
     }
 
     private void perform(Action action) {
@@ -299,6 +253,7 @@ public final class FieldActivity extends Activity {
                 ? scrollView.getScrollY() : 0;
         refreshSession = FieldApi.isToken(profile.optString("cookie"));
         draw("مدار | يومي الميداني");
+        button("ألوان ومظهر مدار",()->unity.appearance(()->perform(this::readScreen)));
         line("جلسات العمل • الموقع • المزامنة");
         line("شبكة الجهاز: " + (internetValidated ? "إنترنت متحقق" : "غير متحقق"));
         line("خادم MADAR: " + link.name());
@@ -550,3 +505,4 @@ public final class FieldActivity extends Activity {
         });
     }
 }
+

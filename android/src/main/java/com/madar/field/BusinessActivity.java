@@ -21,6 +21,7 @@ public final class BusinessActivity extends Activity {
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private LinearLayout area;
     private TextView info;
+    private MadarUnityUi unity;
     private boolean busy;
     private JSONObject profile;
     private List<JSONObject> contexts=new ArrayList<>();
@@ -78,16 +79,20 @@ public final class BusinessActivity extends Activity {
             BusinessSyncWorker.enqueue(this);
         });
     }
-    private TextView text(String value){TextView t=new TextView(this);t.setText(value);t.setTextSize(16);t.setPadding(0,9,0,9);t.setTextColor(Color.BLACK);area.addView(t);return t;}
-    private Button button(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setOnClickListener(v->{if(!busy)action.run();});area.addView(b);return b;}
-    private EditText input(String label,String value,int type){text(label);EditText e=new EditText(this);e.setInputType(type);e.setText(value);area.addView(e);return e;}
-    private Spinner spinner(List<String> labels){Spinner s=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels);s.setAdapter(adapter);area.addView(s);return s;}
+    private TextView text(String value){TextView t=new TextView(this);t.setText(value);unity.text(t);area.addView(t);return t;}
+    private Button button(String label,Runnable action){Button b=new Button(this);b.setText(label);unity.button(b);b.setOnClickListener(v->{if(!busy){unity.feedback(v);action.run();}});area.addView(b);return b;}
+    private EditText input(String label,String value,int type){text(label);EditText e=new EditText(this);e.setInputType(type);e.setText(value);unity.input(e);area.addView(e);return e;}
+    private Spinner spinner(List<String> labels){Spinner s=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,labels){
+        @Override public View getView(int position,View convert,android.view.ViewGroup parent){View v=super.getView(position,convert,parent);if(v instanceof TextView)unity.text((TextView)v);return v;}
+        @Override public View getDropDownView(int position,View convert,android.view.ViewGroup parent){View v=super.getDropDownView(position,convert,parent);if(v instanceof TextView){unity.text((TextView)v);v.setBackgroundColor(unity.palette.surface(unity.dark));}return v;}
+    };s.setAdapter(adapter);unity.spinner(s);area.addView(s);return s;}
     private static List<JSONObject> rows(JSONArray a)throws Exception{List<JSONObject> result=new ArrayList<>();for(int i=0;i<a.length();i++)result.add(a.getJSONObject(i));return result;}
     private static List<String> labels(List<JSONObject> values,String key){List<String> result=new ArrayList<>();for(JSONObject v:values)result.add(v.optString(key));return result;}
     private void draw(){
-        ScrollView scroll=new ScrollView(this);area=new LinearLayout(this);area.setOrientation(LinearLayout.VERTICAL);area.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);area.setPadding(24,24,24,24);scroll.addView(area);setContentView(scroll);
-        text("MADAR | عمليات ميدانية دون اتصال").setTextSize(23);
-        info=text("البيانات المحفوظة قد تكون قديمة. العملية تظل PENDING حتى يقرها الخادم. لا تعتبر تحصيلاً أو فاتورة معتمدة.");
+        ScrollView scroll=new ScrollView(this);area=new LinearLayout(this);unity=new MadarUnityUi(this);unity.screen(scroll,area);unity.brand(area);
+        unity.title(text("مدار | العمليات الميدانية"));
+        button("ألوان ومظهر مدار",()->unity.appearance(this::draw));
+        info=text("البيانات المحفوظة قد تكون قديمة. العملية تنتظر اعتماد الخادم، ولا تعتبر تحصيلاً أو فاتورة معتمدة.");unity.status(info);
         button("تحديث بيانات العملاء والأسعار من الخادم",()->load(true));
         button("تحديث حالة العمليات وإرسال المعلق",()->load(false));
         if(!contexts.isEmpty()){
@@ -128,7 +133,7 @@ public final class BusinessActivity extends Activity {
     }
     private void addOrderLine(LinearLayout host,List<OrderLine> lines,List<JSONObject> products){
         if(lines.size()>=30)return;
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);host.addView(row);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(unity.dp(12),unity.dp(8),unity.dp(12),unity.dp(8));row.setBackground(unity.surface(unity.palette.surface(unity.dark),unity.palette.focus(unity.dark),16));host.addView(row);
         LinearLayout prior=area;area=row;
         OrderLine line=new OrderLine();lines.add(line);
         text("الصنف");line.product=spinner(labels(products,"name"));
@@ -263,3 +268,4 @@ public final class BusinessActivity extends Activity {
         }catch(Exception e){draw();info.setText("تعذر فتح البيانات المحفوظة.");}
     }
 }
+

@@ -1,5 +1,9 @@
 # MADAR AI OS — V11.1 execution contract
 
+## Owner-approved Unity direction (2026-12-29)
+The original four legacy experience contracts below remain historical compatibility gates. Active candidate: one coherent role-based operating workspace, six color-only palettes/light-dark, Al-Faris journey reference, Android Native parity, owner-only GPS management, and reviewed `.agents/skills/madar-unity-delivery/SKILL.md` and `docs/unity/SKILLS-LOCK.md`. All business rules, permissions, data, exclusions, financial safeguards remain locked. No default promotion, production deployment, third-party scripts or external model calls. Record evidence and explicitly track unresolved screen/API/device gaps.
+
+
 Follow `docs/MASTER-PROTOCOL-V11.1.md` and the owner's complete V11.1 directive.
 C14 is the active source baseline. Candidate 44 is historical. Start by running the
 existing staging acceptance with two independent disposable PostgreSQL clusters.
@@ -63,3 +67,4 @@ Read `docs/consolidation/V10.2-CHECKPOINT-14.md`. Schema-57 candidate snapshot m
 
 ## MADAR Engineering DNA (cloud bounded repair)
 Before any repair read `docs/cloud-pilot/ENGINEERING-DNA.json`; it is a pinned mirror of the Control Repository canonical contract, not an external executable skill. The existing bounded runner requires root-cause evidence, selected domains, matching DNA receipts in the reproduced failure and proposal, same-case passing evidence and strict regression. Use the existing director plan, inspect domain-specific proof and actual diff before acceptance. No production release or scope expansion. A receipt alone does not prove domain correctness.
+

@@ -21,6 +21,24 @@ const requestedUI = new URLSearchParams(location.search).get('ui');
 // Explicit staging preview; never changes the saved legacy presentation.
 const operatingPreview = requestedUI === 'operating';
 const luxePreview = new URLSearchParams(location.search).get('ui') === 'luxe' || (requestedUI !== 'legacy' && /^https?:$/.test(location.protocol));
+// Device-local appearance for the explicit Unity preview; no business writes or schema change.
+const unityPalettes=Object.freeze([
+ ['royal','كحلي ملكي'],['titanium','تيتانيوم'],['emerald','زمردي'],['amethyst','بنفسجي'],['burgundy','خمري'],['pearl','لؤلؤي']
+]);
+function unityAppearance(account,settings){
+ const fallback={palette:'royal',mode:settings?.mode==='dark'?'dark':'light'};
+ if(!account)return fallback;
+ try{const saved=JSON.parse(localStorage.getItem('madar-unity-appearance:'+account)||'null');
+ return {palette:unityPalettes.some(p=>p[0]===saved?.palette)?saved.palette:'royal',mode:['dark','light'].includes(saved?.mode)?saved.mode:fallback.mode};}catch{return fallback;}
+}
+function unitySetAppearance(account,settings,patch={}){
+ const current=unityAppearance(account,settings),next={...current,...patch};
+ if(!unityPalettes.some(p=>p[0]===next.palette))next.palette='royal';
+ if(!['dark','light'].includes(next.mode))next.mode='light';
+ try{if(account)localStorage.setItem('madar-unity-appearance:'+account,JSON.stringify(next));}catch{}
+ document.documentElement.dataset.madarPalette=next.palette;
+ document.documentElement.dataset.theme=next.mode==='dark'?'navy':'classic';return next;
+}
 const experienceStorageKey = 'madar-ui-experience-v102';
 let savedExperience;try{savedExperience=localStorage.getItem(experienceStorageKey);}catch{}
 let activeExperience = operatingPreview ? 'operating' : MadarExperiences.select(requestedUI,savedExperience);
@@ -2451,6 +2469,7 @@ function trackingRoutePanel(endpoint) {
 }
 
 function trackingDashboard(path, members, customers) {
+  const enhanced=typeof operatingPreview!=='undefined'&&operatingPreview;
   const endpoint = path + '/location/sessions';
   const today = cairoDate.format(new Date());
   const names = new Map(customers.map(item => [item.id,item.name]));
@@ -2467,13 +2486,16 @@ function trackingDashboard(path, members, customers) {
 
   async function openAnalysis(item) {
     const ticket = ++analysisRequest;
-    analysis.replaceChildren(el('p',{},'جارٍ تحميل التحليل…'));
+    analysis.replaceChildren(enhanced?madarSkeleton('جارٍ تحميل تحليل الجلسة…'):el('p',{},'جارٍ تحميل التحليل…'));
     try {
       const data = await api(endpoint + '/' + item.id + '/analysis');
       if (ticket !== analysisRequest || !analysis.isConnected) return;
+      const routePanel=trackingRoutePanel(endpoint + '/' + item.id + '/route');
       analysis.replaceChildren(panel('تحليل جلسة العمل',
         el('p',{},el('bdi',{},item.rep_email),' · ',trackingTime(item.started_at)),
-        trackingRoutePanel(endpoint + '/' + item.id + '/route'), ...trackingAnalysisView(data,names)));
+        el('p',{},'آخر التقاط: '+trackingTime(item.last_event_at)+' · '+(trackingFixStates[item.fix_state]||item.fix_state)),
+        routePanel, ...trackingAnalysisView(data,names)));
+      if(enhanced)routePanel.open=true;
       analysis.focus();
     } catch (error) {
       if (ticket === analysisRequest && analysis.isConnected) {
@@ -2486,7 +2508,7 @@ function trackingDashboard(path, members, customers) {
     const ticket = ++listingRequest;
     ++analysisRequest;
     analysis.replaceChildren();
-    listing.replaceChildren();
+    listing.replaceChildren(...(enhanced?[madarSkeleton('جارٍ قراءة جلسات العمل…','rows')]:[]));
     message.hidden = false;
     message.textContent = 'جارٍ تحميل الجلسات…';
     try {
@@ -2505,10 +2527,16 @@ function trackingDashboard(path, members, customers) {
         el('button',{type:'button',className:'secondary',disabled:data.page <= 1,onclick:() => load(data.page - 1)},'السابق'),
         el('span',{},'صفحة ' + new Intl.NumberFormat('ar-EG').format(data.page)),
         el('button',{type:'button',className:'secondary',disabled:!data.has_next,onclick:() => load(data.page + 1)},'التالي'));
-      listing.replaceChildren((typeof stockResponsiveTable==='function'?stockResponsiveTable:table)(['المندوب','بدأت','انتهت','الجلسة','حالة التتبع','آخر التقاط','استلام آخر حدث','الإجراء'],records),
+      const summary=el('div',{className:'madar-tracking-kpis'},
+        ...[['الجلسات بالصفحة',data.items.length],['جلسات مفتوحة',data.items.filter(i=>i.active).length],
+           ['قراءة حديثة',data.items.filter(i=>i.active&&i.fix_state==='recent').length],
+           ['تحتاج مراجعة',data.items.filter(i=>i.active&&['stale','interrupted','low_confidence','waiting'].includes(i.fix_state)).length]]
+        .map(([title,value])=>el('div',{className:'madar-tracking-metric'},el('small',{},title),el('strong',{},String(value)))));
+      listing.replaceChildren(...(enhanced?[summary,el('p',{className:'stock-hint'},'العدد للصفحة المعروضة؛ اختر جلسة لقراءة المسار الجغرافي المسجل.' )]:[]),
+        (typeof stockResponsiveTable==='function'?stockResponsiveTable:table)(['المندوب','بدأت','انتهت','الجلسة','حالة التتبع','آخر التقاط','استلام آخر حدث','الإجراء'],records),
         ...(records.length || data.page > 1 ? [pages] : []));
     } catch (error) {
-      if (ticket === listingRequest && listing.isConnected) message.textContent = errorMessage(error);
+      if (ticket === listingRequest && listing.isConnected){message.textContent=errorMessage(error);if(enhanced)listing.replaceChildren(el('button',{type:'button',className:'secondary',onclick:()=>load(page)},'إعادة المحاولة'));}
     }
   }
 
@@ -2522,7 +2550,10 @@ function trackingDashboard(path, members, customers) {
     await load();
   });
   filter.className = 'report-filters';
-  const details = el('details',{},el('summary',{},'متابعة الجلسات الميدانية'),filter,message,listing,analysis);
+  const details = el('details',enhanced?{className:'madar-tracking-dashboard'}:{},
+    el('summary',{},enhanced?el('h2',{},'مركز التتبع الميداني'):'متابعة الجلسات الميدانية'),
+    ...(enhanced?[el('p',{className:'stock-hint'},'جلسات العمل المسجلة؛ لا يُعد الموقع القديم موقعًا لحظيًا. عرض المسار الجغرافي دون إرسال بيانات إلى مزود خرائط خارجي.')]:[]),filter,message,listing,analysis);
+  if(enhanced)details.luxeActivate=()=>{details.open=true;};
   details.ontoggle = () => {
     if (details.open && !loaded) load();
   };
@@ -6512,7 +6543,11 @@ function postgresStagingCompany(path, data, refresh, version) {
       order.product,String(order.qty),money.format(order.total/100),
       labels[order.stage || order.status] || order.stage || order.status
     ]));
-    report.replaceChildren(el('h3',{},account.customer.name),controls.details,...controls.contactForm,...controls.pricing,
+    const profileHead=el('div',{className:'madar-profile-head'},el('h3',{},account.customer.name),
+      el('div',{className:'madar-profile-actions'},
+        ...(salesPanel?[el('button',{type:'button',onclick:()=>{if(salesPanel.luxeChooseCustomer(id))goNode(salesPanel,true);else status('أكمل مسودة البيع الحالية أولًا.',true);}},'بيع لهذا العميل')]:[]),
+        ...(collectionPanel?[el('button',{type:'button',className:'secondary',onclick:()=>{if(collectionPanel.luxeChooseCustomer(id))goNode(collectionPanel,true);else status('أكمل مسودة التحصيل الحالية أولًا.',true);}},'تحصيل من العميل')]:[])));
+    report.replaceChildren(operatingPreview?profileHead:el('h3',{},account.customer.name),controls.details,...controls.contactForm,...controls.pricing,
       ...(data.opening_balances_enabled&&data.role!=='rep'?[postgresOpeningBalancePanel(path,id,data,refresh)]:[]),
       el('details',{},el('summary',{},'آخر طلبات العميل'),recentOrders),customerStatementPanel(endpoint,account),
       ...(canCollect && data.role !== 'rep' && account.balance < 0 ? [customerCashRefundForm(id,refresh)] : []));
@@ -6646,7 +6681,26 @@ function postgresStagingCompany(path, data, refresh, version) {
   if(data.role==='owner')add('field',trackingDashboard(path,data.return_locations.map(r=>({...r,role:'rep'})),data.customers));
   add('field',growthPanel(path,data.role,data.return_locations.map(r=>({...r,role:'rep'})),refresh,{canWrite:luxeActionAllowed(data.access_config,'field')}));
   add('finance',postgresStagingReceivables(path,id=>{customer.value=id;accountForm.requestSubmit();goNode(accountForm);}));
-  const accounts=panel('كشف حساب العميل',data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report);
+  const directory=el('div',{className:'madar-customer-directory'});
+  if(operatingPreview&&data.customers.length){
+    const search=el('input',{type:'search',placeholder:'ابحث باسم العميل أو الهاتف أو الكود',ariaLabel:'بحث العملاء'});
+    const results=el('div',{className:'madar-customer-results'});
+    const counter=el('small',{className:'stock-hint','ariaLive':'polite'});
+    let limit=12;
+    function drawDirectory(){
+      const matches=data.customers.filter(c=>orderSearchText([c.name,c.phone,c.code].filter(Boolean).join(' ')).includes(orderSearchText(search.value)));
+      counter.textContent='عرض '+Math.min(limit,matches.length)+' من '+matches.length+' عميل';
+      results.replaceChildren(...matches.slice(0,limit).map(c=>{
+        const btn=el('button',{type:'button',className:'secondary madar-customer-result',onclick:()=>{customer.value=c.id;customer.onchange();accountForm.requestSubmit();drawDirectory();}},el('span',{className:'madar-customer-avatar'},uiIcon('users')),el('span',{},el('strong',{},c.name),...(c.phone?[el('small',{},c.phone)]:[])));
+        btn.setAttribute('aria-pressed',String(customer.value===c.id));return btn;
+      }),...(matches.length>limit?[el('button',{type:'button',className:'secondary',onclick:()=>{limit+=12;drawDirectory();}},'عرض المزيد')]:[]),
+       ...(matches.length?[]:[el('p',{className:'empty'},'لا يوجد عميل مطابق.')]));
+    }
+    search.oninput=()=>{limit=12;drawDirectory();};
+    customer.addEventListener('change',drawDirectory);
+    directory.append(search,counter,results);drawDirectory();
+  }
+  const accounts=panel('كشف حساب العميل',...(operatingPreview&&data.customers.length?[directory]:[]),data.customers.length ? accountForm : el('p',{className:'empty'},'مفيش عملاء متاحين.'),report);
   add('customers',accounts);
   if(operatingPreview){
     const quick=[
@@ -6946,9 +7000,11 @@ function applyAppearance(settings) {
   if (!settings) {
     delete root.dataset.theme;
     delete root.dataset.font;
+    delete root.dataset.madarPalette;
     return;
   }
-  root.dataset.theme = operatingPreview ? (settings.mode==='dark'?'navy':'classic') : settings.mode === 'dark' ? settings.dark_theme : settings.light_theme;
+  if(operatingPreview)unitySetAppearance(user?.email,settings);
+  else root.dataset.theme = settings.mode === 'dark' ? settings.dark_theme : settings.light_theme;
   root.dataset.font = settings.font_size;
 }
 
@@ -6973,11 +7029,11 @@ function appearanceControls(activeUser) {
 
   function render() {
     const current = activeUser.appearance;
-    const mode = current.mode === 'dark' ? 'light' : 'dark';
+    const mode = (operatingPreview?unityAppearance(activeUser.email,current).mode:current.mode) === 'dark' ? 'light' : 'dark';
     const toggle = el('button',{type:'button',className:'secondary',onclick:async () => {
       toggle.disabled = true;
       try {
-        await save({...current, mode});
+        if(operatingPreview){unitySetAppearance(activeUser.email,current,{mode});render();}else await save({...current, mode});
       } catch (error) {
         if (user === activeUser) status(errorMessage(error),true);
       } finally {
@@ -6995,6 +7051,15 @@ function appearanceControls(activeUser) {
       save(operatingPreview?{light_theme:current.light_theme,dark_theme:current.dark_theme,font_size:values.font_size,mode:current.mode,revision:current.revision}:{...values,mode:current.mode,revision:current.revision}));
     const settings = el('details',{className:'appearance-settings'},el('summary',{},'المظهر'),
       el('div',{className:'appearance-popover'},options));
+    if(operatingPreview){
+      const chosen=unityAppearance(activeUser.email,current).palette;
+      const paletteGrid=el('div',{className:'madar-palette-grid',role:'group',ariaLabel:'ألوان مدار'});
+      for(const [id,title] of unityPalettes){
+        const button=el('button',{type:'button',className:'secondary madar-palette-choice',onclick:()=>{unitySetAppearance(activeUser.email,current,{palette:id});for(const b of paletteGrid.querySelectorAll('button'))b.setAttribute('aria-pressed',String(b.dataset.palette===id));}},el('i',{ariaHidden:'true'}),title);
+        button.dataset.palette=id;button.setAttribute('aria-pressed',String(id===chosen));paletteGrid.append(button);
+      }
+      settings.open=true;settings.querySelector('.appearance-popover').prepend(el('strong',{},'لون مدار'),paletteGrid,el('small',{},'تفضيل هذا الجهاز'));
+    }
     element.replaceChildren(toggle,settings);
   }
 

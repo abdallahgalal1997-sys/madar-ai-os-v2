@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Button;
+import android.widget.ScrollView;
 import org.json.JSONObject;
 
 /** Authenticated detail deep link; no sensitive content from provider payload. */
@@ -12,9 +13,9 @@ public final class NativeNoticeActivity extends Activity {
     private final java.util.concurrent.ExecutorService io=java.util.concurrent.Executors.newSingleThreadExecutor();
     @Override protected void onCreate(Bundle b){
         super.onCreate(b);
-        LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(24,24,24,24);
-        TextView text=new TextView(this);text.setText("جارٍ التحقق من صلاحية الإشعار…");layout.addView(text);
-        Button back=new Button(this);back.setText("رجوع");back.setOnClickListener(v->finish());layout.addView(back);setContentView(layout);
+        MadarUnityUi unity=new MadarUnityUi(this);LinearLayout layout=new LinearLayout(this);ScrollView scroll=new ScrollView(this);unity.screen(scroll,layout);unity.brand(layout);
+        TextView text=new TextView(this);text.setText("جارٍ التحقق من صلاحية الإشعار…");unity.status(text);layout.addView(text);
+        Button back=new Button(this);back.setText("رجوع");unity.button(back);back.setOnClickListener(v->{unity.feedback(v);finish();});layout.addView(back);
         io.execute(()->{
             String message="لا يتوفر الإشعار لهذا الحساب.";
             try{
@@ -32,3 +33,4 @@ public final class NativeNoticeActivity extends Activity {
     }
     @Override protected void onDestroy(){io.shutdownNow();super.onDestroy();}
 }
+

@@ -93,6 +93,17 @@ def main():
                 for route in routes:
                     page.locator('.operating-sidebar [data-section="'+route+'"]').click()
                     page.wait_for_timeout(350)
+                if role=='owner':
+                    page.locator('.operating-sidebar [data-section=field]').click()
+                    gps=page.locator('.madar-tracking-dashboard')
+                    gps_tab=page.locator('.operating-page:not([hidden]) .operating-task-tabs').get_by_role('button',name='مركز التتبع الميداني',exact=True)
+                    if gps_tab.count():gps_tab.click()
+                    if not gps.evaluate("n=>n.open"):gps.locator('summary').first.click()
+                    expect(gps.locator('.madar-tracking-metric')).to_have_count(4)
+                    page.wait_for_timeout(200)
+                    assert any('/location/sessions?' in k and v['status']==200 for k,v in entries.items())
+                else:
+                    assert page.locator('.madar-tracking-dashboard').count()==0
                 page.wait_for_timeout(1000)
                 assert entries['/api/v1/me']['status']==200
                 me=entries['/api/v1/me']['body']; assert me['email']==email+'@example.test'
@@ -149,6 +160,21 @@ def main():
                     page=browser.new_page(viewport={'width':390 if role=='rep' else 1440,'height':844 if role=='rep' else 960})
                     page.goto(f'http://127.0.0.1:{static.server_port}/review.html?ui=operating&role={role}')
                     expect(page.locator('.operating-shell')).to_have_attribute('data-role',role,timeout=15000)
+                    if role=='owner':
+                        page.locator('.operating-account > summary').click()
+                        page.locator('.madar-palette-choice[data-palette=emerald]').click()
+                        expect(page.locator('html')).to_have_attribute('data-madar-palette','emerald')
+                        page.locator('.madar-palette-choice[data-palette=royal]').click()
+                        page.locator('.operating-account > summary').click()
+                        page.locator('.operating-sidebar [data-section=field]').click()
+                        gps=page.locator('.madar-tracking-dashboard')
+                        gps_tab=page.locator('.operating-page:not([hidden]) .operating-task-tabs').get_by_role('button',name='مركز التتبع الميداني',exact=True)
+                        if gps_tab.count():gps_tab.click()
+                        if not gps.evaluate("n=>n.open"):gps.locator('summary').first.click()
+                        expect(gps.locator('.madar-tracking-metric')).to_have_count(4)
+                    else:
+                        expect(page.locator('.madar-tracking-dashboard')).to_have_count(0)
+
                     expect(page.locator('#review-strip')).to_be_visible()
                     route='customers'
                     nav=page.locator(('.operating-bottom' if role=='rep' else '.operating-sidebar')+' [data-section='+route+']')
