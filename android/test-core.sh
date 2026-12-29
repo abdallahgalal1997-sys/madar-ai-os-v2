@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 src=src/main/java/com/madar/field
-javac --release 17 -d "$work" "$src"/{ConnectionState,SessionClock,QueueCipher,SyncOrder,BusinessIntent,NativePushEnvelope,MadarPalette,OfficeWorkspace,GpsWorkspace,LoginExperience}.java tests/{ConnectionStateTest,TrackingCoreTest,BusinessIntentTest,NativePushEnvelopeTest,MadarPaletteTest,OfficeWorkspaceTest,GpsWorkspaceTest,LoginExperienceTest}.java
+javac --release 17 -d "$work" "$src"/{ConnectionState,SessionClock,QueueCipher,SyncOrder,BusinessIntent,NativePushEnvelope,MadarPalette,OfficeWorkspace,GpsWorkspace,LoginExperience,ReturnWorkspace}.java tests/{ConnectionStateTest,TrackingCoreTest,BusinessIntentTest,NativePushEnvelopeTest,MadarPaletteTest,OfficeWorkspaceTest,GpsWorkspaceTest,LoginExperienceTest,ReturnWorkspaceTest}.java
 java -cp "$work" com.madar.field.ConnectionStateTest
 java -cp "$work" com.madar.field.TrackingCoreTest
 java -cp "$work" com.madar.field.BusinessIntentTest
@@ -17,3 +17,5 @@ java -cp "$work" com.madar.field.OfficeWorkspaceTest
 java -cp "$work" com.madar.field.GpsWorkspaceTest
 
 java -cp "$work" com.madar.field.LoginExperienceTest
+
+java -cp "$work" com.madar.field.ReturnWorkspaceTest

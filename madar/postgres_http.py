@@ -139,6 +139,23 @@ class StagingRuntime:
                 if match:return restricted_views.read(db,company,user,role,match[1],query,access,postgres=True)
                 raise core.Problem(403,'profile_read_denied')
             rep = actor if role == 'rep' else None
+            if action=='/mobile/returns-context':
+                core.require_role(role,'owner','accountant','rep')
+                # Same bounded invoice and return projections as the authorized web workspace.
+                # Only fields needed by the native read journey leave the server.
+                with self.workspace_read(db, company, user, role, access) as data_db:
+                    documents=self.order_documents(data_db,company,rep,role,access)
+                invoices=[]
+                remaining=100
+                for document in documents:
+                    if not document['returnable'] or remaining<=0:
+                        continue
+                    lines=document['returnable'][:remaining]
+                    remaining-=len(lines)
+                    invoices.append({**{k:document[k] for k in ('id','number','customer_name')},
+                                     'returnable':lines})
+                return {'company':company,'account_id':actor,'role':role,'limit':100,
+                        'invoices':invoices,'returns':self.sales_return_rows(db,company,rep)}
             if action is None:
                 with self.workspace_read(db, company, user, role, access) as data_db:
                     customers = self.customers(data_db, company, rep)
@@ -472,7 +489,12 @@ class StagingRuntime:
             """, company, rep, rep),
             'order_documents': orders,
             'quote_documents': postgres_quotations.documents(db, company, rep),
-            'sales_returns': pg.rows(db, """
+            'sales_returns': self.sales_return_rows(db,company,rep),
+        }
+
+    @staticmethod
+    def sales_return_rows(db, company, rep):
+        return pg.rows(db, """
                 SELECT r.id,r.order_id,r.qty,r.amount,r.status,r.sellable_qty,
                        c.name AS customer,p.name AS product,
                        o.stock_rep IS NOT NULL AS custody_source,
@@ -486,8 +508,7 @@ class StagingRuntime:
                 ) loc
                 WHERE r.company=%s AND (%s::text IS NULL OR c.rep=%s)
                 ORDER BY r.source_sequence DESC LIMIT 100
-            """, rep, rep, company, rep, rep),
-        }
+            """, rep, rep, company, rep, rep)
 
     @staticmethod
     def order_documents(db, company, rep, role, access):

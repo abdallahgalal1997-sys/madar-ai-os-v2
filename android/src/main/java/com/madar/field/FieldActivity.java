@@ -328,7 +328,14 @@ public final class FieldActivity extends Activity {
             JSONObject company = companies.optJSONObject(index);
             if (company == null) continue;
             String role = company.optString("role");
-            if ("rep".equals(role)) representative = true;
+            if ("rep".equals(role)) {
+                representative = true;
+                button("مرتجعات البيع · " + company.optString("name"), () -> {
+                    Intent intent = new Intent(this, ReturnActivity.class);
+                    intent.putExtra("company", company.optString("id"));
+                    startActivity(intent);
+                });
+            }
             if (OfficeWorkspace.supports(role)) {
                 String label = "owner".equals(role) ? "إدارة الشركة" : "مساحة المحاسب";
                 button(label + " · " + company.optString("name"), () -> {

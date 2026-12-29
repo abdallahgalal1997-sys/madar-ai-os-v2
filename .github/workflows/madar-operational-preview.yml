@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["android/**", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity native sign-in and shared transaction regression"
+    name: "MADAR Unity native returns read and shared transaction regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -51,31 +51,35 @@ jobs:
       - name: Verify exact accepted parent and bounded native change
         run: |
           set -euo pipefail
-          parent=918777f08a1a7edd5050dfeda53b50c770c49702
+          parent=a7c1138edc607a8ef310a9a0558e9852d5a0a542
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='918777f08a1a7edd5050dfeda53b50c770c49702'
+          parent='a7c1138edc607a8ef310a9a0558e9852d5a0a542'
           allowed={
+              'madar/postgres_http.py','tests/test_postgres_http_staging.py',
+              'android/src/main/AndroidManifest.xml',
               'android/src/main/java/com/madar/field/FieldActivity.java',
-              'android/src/main/java/com/madar/field/MadarUnityUi.java',
-              'android/src/main/java/com/madar/field/LoginExperience.java',
-              'android/test-core.sh','android/tests/LoginExperienceTest.java',
+              'android/src/main/java/com/madar/field/OfficeActivity.java',
+              'android/src/main/java/com/madar/field/ReturnActivity.java',
+              'android/src/main/java/com/madar/field/ReturnWorkspace.java',
+              'android/test-core.sh','android/tests/ReturnWorkspaceTest.java',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          previous=subprocess.check_output(['git','show',parent+':android/src/main/java/com/madar/field/FieldActivity.java'],text=True)
-          current=open('android/src/main/java/com/madar/field/FieldActivity.java').read()
-          assert 'عنوان خادم مدار HTTPS' in previous
-          assert 'EditText server = field("عنوان خادم مدار HTTPS"' not in current
-          assert 'LoginExperience.origin(tied' in current
-          assert 'password.setSaveEnabled(false)' in current
-          assert 'state.authenticate(api.origin.toString()' in current
-          print('Exact parent exposed raw server and status fields; new presentation retains existing authentication and server contracts.')
+          previous=subprocess.check_output(['git','show',parent+':madar/postgres_http.py'],text=True)
+          current=open('madar/postgres_http.py').read()
+          manifest=open('android/src/main/AndroidManifest.xml').read()
+          assert "'/mobile/returns-context'" not in previous
+          assert "'/mobile/returns-context'" in current
+          assert 'def sales_return_rows(' in current
+          assert 'ReturnActivity" android:exported="false"' in manifest
+          assert 'request(ReturnWorkspace.path(company,role),null,cookie,null)' in open('android/src/main/java/com/madar/field/ReturnActivity.java').read()
+          print('Parent has no native returns context; new route is read-only, screen non-exported, transaction handlers unchanged.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -115,6 +119,12 @@ jobs:
           python -m unittest -v test_postgres_http_staging.PostgresHTTPTests.test_native_office_read_contract 2>&1 | tee ux-evidence/native-office-contract.log
           grep -q '^Ran 1 test ' ux-evidence/native-office-contract.log
           grep -q '^OK$' ux-evidence/native-office-contract.log
+      - name: Verify native return projection and actual partial return phases on PostgreSQL
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_postgres_http_staging.PostgresHTTPTests.test_native_returns_read_contract test_postgres_http_staging.PostgresHTTPTests.test_company_bound_partial_return_and_cash_refund 2>&1 | tee ux-evidence/native-return-contract.log
+          grep -q '^Ran 2 tests ' ux-evidence/native-return-contract.log
+          grep -q '^OK$' ux-evidence/native-return-contract.log
       - name: Verify Cairo-day printed invoice and scoped read
         run: |
           set -euo pipefail
@@ -139,7 +149,7 @@ jobs:
           python - <<'PY'
           import json
           r=json.load(open('ux-evidence/full-regression.json'))
-          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['skipped']==r['failures']==r['errors']==0
+          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=735 and r['skipped']==r['failures']==r['errors']==0
           PY
       - name: Android core regression
         run: |
@@ -149,7 +159,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-unity-native-login-verified
+          name: madar-unity-native-returns-read-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

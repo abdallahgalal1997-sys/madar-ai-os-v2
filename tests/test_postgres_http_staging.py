@@ -950,6 +950,65 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start(sales_write_config=config)
         return writers
 
+    def test_native_returns_read_contract(self):
+        """Read projection is bounded, role scoped, and uses actual invoice-line availability."""
+        self.configure_sales_writers()
+        direct, owner, accountant, rep = (self.login(name) for name in ('direct','approval','accountant','rep'))
+        endpoint=self.company_b+'/mobile/returns-context'
+        self.request(endpoint,status=401)
+        self.request(endpoint,direct,status=404)
+        self.request(self.company_a+'/mobile/returns-context',rep,status=404)
+        sales=[]
+        for customer in (self.rep_customer,self.office_customer):
+            sale=self.request(self.company_b+'/sales-documents/orders',owner,key=uuid4(),data={
+                'customer':customer,'lines':[{'product':self.rep_product,'qty':2,
+                                             'expected_unit_price':4750}]})[0]
+            ref=sale['lines'][0]['id']
+            for action in ('approve','ready','ship','deliver'):
+                self.request(self.company_b+'/orders/'+ref+'/'+action,owner,key=uuid4(),data={})
+            sales.append((sale['id'],ref))
+        created=[]
+        for _,ref in sales:
+            returned=self.request(self.company_b+'/orders/'+ref+'/returns',owner,key=uuid4(),data={'qty':1})[0]
+            self.assertEqual('pending',returned['status'])
+            created.append(returned['id'])
+        for session,role,visible in ((owner,'owner',sales),(accountant,'accountant',sales),(rep,'rep',sales[:1])):
+            me=self.request('/me',session)[0]
+            result=self.request(endpoint,session)[0]
+            self.assertEqual({'company','account_id','role','limit','invoices','returns'},set(result))
+            self.assertEqual((self.company_b.rsplit('/',1)[-1],me['account_id'],role,100),
+                             (result['company'],result['account_id'],result['role'],result['limit']))
+            full=self.request(self.company_b,session)[0]
+            expected=[{k:d[k] for k in ('id','number','customer_name','returnable')}
+                      for d in full['order_documents'] if d['returnable']]
+            self.assertEqual(expected,result['invoices'])
+            self.assertEqual(full['sales_returns'],result['returns'])
+            for doc_id,line_id in visible:
+                doc=next(d for d in result['invoices'] if d['id']==doc_id)
+                line=next(l for l in doc['returnable'] if l['id']==line_id)
+                self.assertEqual(1,line['remaining'])
+            if role=='rep':
+                self.assertNotIn(sales[1][0],{d['id'] for d in result['invoices']})
+                self.assertNotIn(created[1],{r['id'] for r in result['returns']})
+        ref=self.company_b+'/returns/'+created[0]
+        self.request(ref+'/approve',owner,key=uuid4(),data={})
+        self.assertEqual('approved',next(r for r in self.request(endpoint,rep)[0]['returns'] if r['id']==created[0])['status'])
+        self.request(ref+'/receive',owner,key=uuid4(),data={'sellable_qty':1})
+        record=next(r for r in self.request(endpoint,rep)[0]['returns'] if r['id']==created[0])
+        self.assertEqual(('received',1,4750),(record['status'],record['sellable_qty'],record['amount']))
+        config=master_access.defaults()
+        config['profiles']['returns-restricted']={'name':'Customers only','base':'rep','write':[], 'read':['customers']}
+        config['assignments'][self.rep_id]='returns-restricted'
+        company=self.company_b.rsplit('/',1)[-1]
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                          SELECT company,1,%s,user_id FROM members WHERE company=%s AND role='owner'""",
+                       (json.dumps(config),company))
+        self.assertEqual('profile_read_denied',self.request(endpoint,rep,status=403)[0]['error'])
+        self.request(endpoint,owner)
+        self.request('/logout',rep,data={})
+        self.request(endpoint,rep,status=401)
+
     def test_native_office_read_contract(self):
         """Existing native office GETs retain tenant/profile and representative boundaries."""
         self.configure_sales_writers()

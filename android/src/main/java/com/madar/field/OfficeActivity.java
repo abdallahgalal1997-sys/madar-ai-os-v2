@@ -178,6 +178,10 @@ public final class OfficeActivity extends Activity {
             });
             sales(data);finance(finance);inventory(data);
         }else{finance(finance);sales(data);}
+        button("مرتجعات البيع والفواتير المتاحة للرد",()->{
+            android.content.Intent intent=new android.content.Intent(this,ReturnActivity.class);
+            intent.putExtra("company",company);startActivity(intent);
+        });
         button("تحديث البيانات",this::refresh);
         button("ألوان ومظهر مدار",()->unity.appearance(this::refresh));
         button("رجوع",this::finish);
