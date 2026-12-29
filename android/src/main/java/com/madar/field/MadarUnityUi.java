@@ -66,6 +66,12 @@ final class MadarUnityUi {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF),surface(palette.nav,0,15),null));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(8);b.setLayoutParams(lp);
     }
+    void secondary(Button b){
+        button(b);
+        b.setTextColor(palette.ink(dark));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22648099),
+                surface(palette.surface(dark),0,15),null));
+    }
     void input(EditText e){
         e.setTextSize(16);e.setTextColor(palette.ink(dark));e.setHintTextColor(dark?0xFFBAC5D4:0xFF536476);
         e.setMinHeight(dp(50));e.setPadding(dp(14),dp(10),dp(14),dp(10));e.setBackground(surface(palette.surface(dark),palette.focus(dark),12));

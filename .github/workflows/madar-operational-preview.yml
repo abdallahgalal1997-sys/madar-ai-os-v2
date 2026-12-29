@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["android/**", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity native owner GPS and shared transaction regression"
+    name: "MADAR Unity native sign-in and shared transaction regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -51,30 +51,31 @@ jobs:
       - name: Verify exact accepted parent and bounded native change
         run: |
           set -euo pipefail
-          parent=1adcfdf4e4a1599338b8025cab6f659ff9c04aeb
+          parent=918777f08a1a7edd5050dfeda53b50c770c49702
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='1adcfdf4e4a1599338b8025cab6f659ff9c04aeb'
+          parent='918777f08a1a7edd5050dfeda53b50c770c49702'
           allowed={
-              'android/src/main/java/com/madar/field/OfficeActivity.java',
-              'android/src/main/java/com/madar/field/FieldApi.java',
-              'android/src/main/java/com/madar/field/GpsActivity.java',
-              'android/src/main/java/com/madar/field/GpsWorkspace.java',
-              'android/src/main/AndroidManifest.xml','android/test-core.sh',
-              'android/tests/GpsWorkspaceTest.java','tests/test_postgres_field_runtime.py',
+              'android/src/main/java/com/madar/field/FieldActivity.java',
+              'android/src/main/java/com/madar/field/MadarUnityUi.java',
+              'android/src/main/java/com/madar/field/LoginExperience.java',
+              'android/test-core.sh','android/tests/LoginExperienceTest.java',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          previous=subprocess.check_output(['git','show',parent+':android/src/main/AndroidManifest.xml'],text=True)
-          current=open('android/src/main/AndroidManifest.xml').read()
-          assert 'com.madar.field.GpsActivity' not in previous
-          assert 'android:name="com.madar.field.GpsActivity" android:exported="false"' in current
-          print('Exact prior source has no native owner GPS entry; backend, web, field queues and appearance unchanged.')
+          previous=subprocess.check_output(['git','show',parent+':android/src/main/java/com/madar/field/FieldActivity.java'],text=True)
+          current=open('android/src/main/java/com/madar/field/FieldActivity.java').read()
+          assert 'عنوان خادم مدار HTTPS' in previous
+          assert 'EditText server = field("عنوان خادم مدار HTTPS"' not in current
+          assert 'LoginExperience.origin(tied' in current
+          assert 'password.setSaveEnabled(false)' in current
+          assert 'state.authenticate(api.origin.toString()' in current
+          print('Exact parent exposed raw server and status fields; new presentation retains existing authentication and server contracts.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -148,7 +149,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-unity-native-gps-verified
+          name: madar-unity-native-login-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

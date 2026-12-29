@@ -19,6 +19,11 @@ import android.os.SystemClock;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.ProgressBar;
+import android.text.TextWatcher;
+import android.text.Editable;
+import android.text.method.PasswordTransformationMethod;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -53,8 +58,15 @@ public final class FieldActivity extends Activity {
     private boolean refreshSession;
     private boolean internetValidated;
     private ConnectionState.Link link = ConnectionState.Link.UNKNOWN;
-    private String runtime = "";
-    private String serverTime = "";
+    private boolean configuringOrigin;
+    private String emailDraft;
+    private String originDraft;
+    private Button loginButton;
+    private ProgressBar loginProgress;
+
+    private android.content.SharedPreferences connectionSettings() {
+        return getSharedPreferences("madar_connection_settings", MODE_PRIVATE);
+    }
 
     private boolean validatedNetwork() {
         ConnectivityManager manager = getSystemService(ConnectivityManager.class);
@@ -73,6 +85,7 @@ public final class FieldActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (getActionBar() != null) getActionBar().hide();
         state = new FieldState(getApplicationContext());
     }
 
@@ -111,6 +124,8 @@ public final class FieldActivity extends Activity {
         unity.brand(area);
         TextView title=line(heading);unity.title(title);
         status=line("");unity.status(status);
+        status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        loginButton=null; loginProgress=null;
     }
 
     private TextView line(String text){
@@ -120,6 +135,23 @@ public final class FieldActivity extends Activity {
         EditText edit=new EditText(this);edit.setHint(hint);edit.setInputType(InputType.TYPE_CLASS_TEXT|type);
         edit.setSingleLine(true);edit.setTextDirection(View.TEXT_DIRECTION_LTR);edit.setText(value);
         unity.input(edit);area.addView(edit);return edit;
+    }
+    private Button actionButton(String title, boolean secondary, Runnable action) {
+        Button b=new Button(this);b.setText(title);
+        if (secondary) unity.secondary(b); else unity.button(b);
+        b.setOnClickListener(v->{if(busy)return;unity.feedback(v);action.run();});
+        area.addView(b);return b;
+    }
+    private LinearLayout loginCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        int padding=unity.dp(18);
+        card.setPadding(padding,padding,padding,padding);
+        card.setBackground(unity.surface(unity.palette.surface(unity.dark),0,22));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=unity.dp(12);lp.bottomMargin=unity.dp(12);
+        area.addView(card,lp);
+        return card;
     }
     private void button(String title,Runnable action){
         Button b=new Button(this);b.setText(title);unity.button(b);
@@ -145,7 +177,14 @@ public final class FieldActivity extends Activity {
             } catch (Exception error) {
                 main.post(() -> showError(arabic(error.getMessage())));
             } finally {
-                main.post(() -> busy = false);
+                main.post(() -> {
+                    busy = false;
+                    if (loginButton != null) {
+                        loginButton.setEnabled(true);
+                        loginButton.setText("تسجيل الدخول");
+                    }
+                    if (loginProgress != null) loginProgress.setVisibility(View.GONE);
+                });
             }
         });
     }
@@ -170,7 +209,8 @@ public final class FieldActivity extends Activity {
             case "outside_tracking_work_hours": return "الوقت الحالي خارج ساعات العمل المسجلة.";
             case "tracking_session_conflict": return "فيه جلسة عمل مفتوحة للمندوب.";
             case "pending_session": return "كمّل مزامنة الجلسة الحالية قبل تغيير الحساب أو بدء جلسة جديدة.";
-            case "invalid_origin": return "أدخل عنوان خادم مدار بصيغة HTTPS.";
+            case "invalid_origin": return "استخدم رابط جهة العمل الآمن الذي يوفره المسؤول.";
+            case "invalid_login": return "لم يكتمل تسجيل الدخول. أعد المحاولة.";
             default: return "تعذر تنفيذ الإجراء. راجع اتصالك وإعدادات الحساب.";
         }
     }
@@ -181,7 +221,6 @@ public final class FieldActivity extends Activity {
         boolean network = validatedNetwork();
         JSONArray companies = new JSONArray();
         ConnectionState.Link current = ConnectionState.Link.UNKNOWN;
-        String backend = "", checkedAt = "";
         if (FieldApi.isToken(cookie)) {
             FieldApi api = new FieldApi(profile.getString("origin"));
             try {
@@ -191,8 +230,9 @@ public final class FieldActivity extends Activity {
                         || !profile.getString("email").equals(heartbeat.getString("account"))) {
                     throw new org.json.JSONException("invalid_heartbeat");
                 }
-                backend = heartbeat.getString("database_runtime");
-                checkedAt = heartbeat.getString("server_time");
+                // Preserve validation of the authenticated heartbeat contract.
+                heartbeat.getString("database_runtime");
+                heartbeat.getString("server_time");
                 companies = heartbeat.getJSONArray("companies");
                 current = ConnectionState.link(network, 200, true);
                 if (profile.has("started")) {
@@ -224,7 +264,6 @@ public final class FieldActivity extends Activity {
         if (FieldApi.isToken(cookie) && !cookie.equals(updated.optString("cookie"))) {
             current = ConnectionState.Link.AUTH_REQUIRED;
             companies = new JSONArray();
-            backend = ""; checkedAt = "";
         }
         if (current != ConnectionState.Link.ONLINE) companies = new JSONArray();
         long pending = -1;
@@ -246,9 +285,8 @@ public final class FieldActivity extends Activity {
         final long count = pending;
         final JSONArray authorized = companies;
         final ConnectionState.Link connection = current;
-        final String mode = backend, checkTime = checkedAt;
         main.post(() -> {
-            internetValidated = network; link = connection; runtime = mode; serverTime = checkTime;
+            internetValidated = network; link = connection;
             render(updated, authorized, count, hasFieldHistory);
         });
     }
@@ -260,14 +298,14 @@ public final class FieldActivity extends Activity {
         int previousScroll = refreshSession && FieldApi.isToken(profile.optString("cookie")) && scrollView != null
                 ? scrollView.getScrollY() : 0;
         refreshSession = FieldApi.isToken(profile.optString("cookie"));
-        draw("مدار | مساحة العمل");
-        button("ألوان ومظهر مدار",()->unity.appearance(()->perform(this::readScreen)));
-        line("الحساب • الشركات • المزامنة");
-        line("شبكة الجهاز: " + (internetValidated ? "إنترنت متحقق" : "غير متحقق"));
-        line("خادم MADAR: " + link.name());
-        if (link == ConnectionState.Link.ONLINE) {
-            line("بيئة الخادم: " + runtime + " • آخر استجابة: " + serverTime);
+        draw(refreshSession ? "مساحة العمل" : "مرحبًا بك في مدار");
+        if (!refreshSession) {
+            if (profile.has("started")) renderSession(profile, pending);
+            renderLogin(profile);
+            return;
         }
+        emailDraft=null;originDraft=null;configuringOrigin=false;
+        status.setText(LoginExperience.connection(link,internetValidated));
         if (profile.has("last_sync_at")) {
             line("آخر إقرار مزامنة على الجهاز: " + java.text.DateFormat.getDateTimeInstance().format(
                     new java.util.Date(profile.optLong("last_sync_at"))));
@@ -282,21 +320,9 @@ public final class FieldActivity extends Activity {
         if (profile.has("started")) {
             renderSession(profile, pending);
         }
-        if (!FieldApi.isToken(profile.optString("cookie"))) {
-            renderLogin(profile);
-            return;
-        }
+
         ScrollView currentScroll = scrollView;
         currentScroll.post(() -> currentScroll.scrollTo(0, previousScroll));
-        button("فتح مساحة عمل مدار V2", () -> openWorkspace(profile));
-        if(NativePushBridge.available()){
-            button(NativePushWorker.optedIn(this)?"إيقاف إشعارات الهاتف":"تفعيل إشعارات الهاتف",()->{
-                if(NativePushWorker.optedIn(this)){NativePushWorker.setEnabled(this,false);perform(this::readScreen);}
-                else if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
-                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},81);
-                }else{NativePushWorker.setEnabled(this,true);perform(this::readScreen);}
-            });
-        }else line("إشعارات FCM: غير مهيأة في نسخة الاختبار الحالية.");
         boolean representative = false;
         for (int index = 0; index < companies.length(); index++) {
             JSONObject company = companies.optJSONObject(index);
@@ -324,10 +350,20 @@ public final class FieldActivity extends Activity {
                     button("بدء العمل · " + company.optString("name"), () -> begin(company));
                 }
             }
-            button("تحديث الشركات", () -> perform(this::readScreen));
-            if (!profile.has("session")) {
-                button("تسجيل الخروج", () -> perform(() -> signOut(profile)));
-            }
+            actionButton("تحديث الشركات", true, () -> perform(this::readScreen));
+        }
+        if(NativePushBridge.available()){
+            button(NativePushWorker.optedIn(this)?"إيقاف إشعارات الهاتف":"تفعيل إشعارات الهاتف",()->{
+                if(NativePushWorker.optedIn(this)){NativePushWorker.setEnabled(this,false);perform(this::readScreen);}
+                else if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},81);
+                }else{NativePushWorker.setEnabled(this,true);perform(this::readScreen);}
+            });
+        }else line("إشعارات الهاتف غير مفعّلة في نسخة الاختبار.");
+        actionButton("فتح مساحة العمل على الويب", true, () -> openWorkspace(profile));
+        actionButton("ألوان ومظهر مدار", true, () -> unity.appearance(()->perform(this::readScreen)));
+        if (!profile.has("started") && !profile.has("session")) {
+            actionButton("تسجيل الخروج", true, () -> perform(() -> signOut(profile)));
         }
     }
 
@@ -340,21 +376,109 @@ public final class FieldActivity extends Activity {
 
     private void renderLogin(JSONObject profile) {
         boolean tied = profile.has("session");
-        EditText server = field("عنوان خادم مدار HTTPS", profile.optString("origin"), InputType.TYPE_TEXT_VARIATION_URI);
-        EditText email = field("البريد الإلكتروني", profile.optString("email"), InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
-        EditText password = field("كلمة المرور", "", InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        server.setEnabled(!tied);
-        email.setEnabled(!tied);
-        button("تسجيل الدخول", () -> {
-            if (busy) {
-                return;
-            }
-            String address = server.getText().toString();
-            String username = email.getText().toString();
-            String secret = password.getText().toString();
-            password.setText("");
-            perform(() -> login(address, username, secret));
-        });
+        String origin = LoginExperience.origin(tied, profile.optString("origin"),
+                connectionSettings().getString("origin", ""));
+        boolean setup = !LoginExperience.ready(origin) || (configuringOrigin && LoginExperience.mayConfigure(tied));
+        LinearLayout outer = area;
+        if (setup && tied) {
+            status.setText("بيانات جهة العمل غير مكتملة. تواصل مع مسؤول النظام لاستعادة الجلسة.");
+            actionButton("تحديث الحالة", true, () -> perform(this::readScreen));
+            return;
+        }
+        status.setText(!internetValidated ? "أنت غير متصل بالإنترنت." :
+                setup ? "اربط جهة عملك أولًا، ثم سجّل الدخول." :
+                tied ? "سجّل الدخول بنفس الحساب لاستكمال جلسة العمل." :
+                "سجّل الدخول للتحقق من الاتصال بجهة العمل.");
+        area=loginCard();
+        if (setup) {
+            TextView title=line("ربط جهة العمل");unity.title(title);
+            line("أدخل الرابط الآمن الذي استلمته من مسؤول مدار. لا تستخدم رابط المعاينة.");
+            line("رابط جهة العمل");
+            EditText server=field("https://", originDraft==null ? origin : originDraft, InputType.TYPE_TEXT_VARIATION_URI);
+            server.setSaveEnabled(false);
+            server.setContentDescription("رابط جهة العمل");
+            server.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
+                public void onTextChanged(CharSequence value,int start,int before,int count) { originDraft=value.toString(); }
+                public void afterTextChanged(Editable value) {}
+            });
+            actionButton("متابعة", false, () -> {
+                try {
+                    String address=new FieldApi(server.getText().toString()).origin.toString();
+                    // A configured endpoint is not an authenticated or verified connection.
+                    if (!connectionSettings().edit().putString("origin",address).commit()) {
+                        showError("تعذر حفظ رابط جهة العمل. حاول مرة أخرى.");return;
+                    }
+                    configuringOrigin=false;originDraft=null;emailDraft=address.equals(origin)?emailDraft:"";
+                    renderLoginPage();
+                } catch (IllegalArgumentException error) {
+                    server.setError("أدخل رابط HTTPS صالحًا من مسؤول مدار.");
+                    server.requestFocus();
+                }
+            });
+            if(LoginExperience.ready(origin)) actionButton("إلغاء", true, () -> {
+                configuringOrigin=false;originDraft=null;renderLoginPage();
+            });
+        } else {
+            TextView title=line("تسجيل الدخول");unity.title(title);
+            TextView endpoint=line(origin);endpoint.setTextDirection(View.TEXT_DIRECTION_LTR);
+            endpoint.setTextIsSelectable(true);
+            line("البريد الإلكتروني");
+            EditText email=field("name@example.com", tied || emailDraft==null ? profile.optString("email") : emailDraft,
+                    InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+            email.setEnabled(!tied);
+            email.setSaveEnabled(false);
+            email.setContentDescription("البريد الإلكتروني");
+            email.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
+                public void onTextChanged(CharSequence value,int start,int before,int count) { emailDraft=value.toString(); }
+                public void afterTextChanged(Editable value) {}
+            });
+            line("كلمة المرور");
+            EditText password=field("كلمة المرور", "", InputType.TYPE_TEXT_VARIATION_PASSWORD);
+            password.setSaveEnabled(false);
+            password.setContentDescription("كلمة المرور");
+            CheckBox reveal=new CheckBox(this);
+            reveal.setText("إظهار كلمة المرور");reveal.setTextColor(unity.palette.ink(unity.dark));
+            reveal.setMinHeight(unity.dp(48));area.addView(reveal);
+            reveal.setOnCheckedChangeListener((box,checked)->{
+                int cursor=password.getSelectionEnd();
+                password.setTransformationMethod(checked?null:PasswordTransformationMethod.getInstance());
+                if(cursor>=0) password.setSelection(Math.min(cursor,password.length()));
+            });
+            loginProgress=new ProgressBar(this);loginProgress.setVisibility(View.GONE);
+            LinearLayout.LayoutParams progressParams=new LinearLayout.LayoutParams(unity.dp(28),unity.dp(28));
+            progressParams.gravity=android.view.Gravity.CENTER_HORIZONTAL;area.addView(loginProgress,progressParams);
+            Runnable submit=()->{
+                if(busy)return;
+                String username=email.getText().toString().trim();
+                String secret=password.getText().toString();
+                String missing=LoginExperience.missing(username,secret);
+                if(!missing.isEmpty()){
+                    EditText invalid=username.isEmpty()?email:password;
+                    invalid.setError(missing);invalid.requestFocus();return;
+                }
+                password.setText("");reveal.setChecked(false);
+                loginButton.setEnabled(false);loginButton.setText("جارٍ تسجيل الدخول…");
+                loginProgress.setVisibility(View.VISIBLE);
+                perform(()->login(origin,username,secret));
+            };
+            loginButton=actionButton("تسجيل الدخول",false,submit);
+            password.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+            password.setOnEditorActionListener((v,id,event)->{
+                if(id==android.view.inputmethod.EditorInfo.IME_ACTION_GO){submit.run();return true;}return false;
+            });
+            if(LoginExperience.mayConfigure(tied)) actionButton("تغيير جهة العمل",true,()->{
+                password.setText("");configuringOrigin=true;renderLoginPage();
+            });
+        }
+        area=outer;
+        actionButton("ألوان ومظهر مدار",true,()->unity.appearance(()->renderLoginPage()));
+    }
+
+    private void renderLoginPage() {
+        // Reload the encrypted profile and pending-session controls; do not overwrite them during setup.
+        perform(this::readScreen);
     }
 
     private void login(String address, String username, String password) throws Exception {
@@ -404,7 +528,7 @@ public final class FieldActivity extends Activity {
         ConnectionState.Queue queueState = ConnectionState.queue(pending,
                 profile.has("cutoff") && !profile.optBoolean("stop_ack"),
                 "review".equals(profile.optString("status")), FieldSyncWorker.isSyncing(session));
-        line("حالة المزامنة: " + queueState.name());
+        line("حالة المزامنة: " + LoginExperience.queue(queueState));
         line("نهاية نافذة العمل: " + java.text.DateFormat.getDateTimeInstance(
                 java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(new java.util.Date(profile.optLong("expires"))));
         if (profile.has("cutoff")) {
