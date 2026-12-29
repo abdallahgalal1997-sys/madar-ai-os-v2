@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,9 +19,9 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity transaction workspace - real role journey"
+    name: "MADAR Unity invoice print and shared transaction regression"
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 60
     services:
       source:
         image: postgres:16
@@ -48,14 +48,14 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact proven preview and presentation-only diff
+      - name: Verify exact v7 parent and bounded invoice-rendering diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "1b494e1de2e12ad4c4caa345c090465f7acaf53f"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/(operating_workspace\.py|export_owner_review\.py)|tests\/test_unity_transactions\.cjs|docs\/unity\/TRANSACTION-JOURNEYS\.md|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "51b018ecccceba22b26909a83bc12d26b9611dff"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(madar\/postgres_sales_documents\.py|tests\/test_postgres_http_staging\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           python3 - <<'PY'
           import hashlib,subprocess
-          assert subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'', 'Backend and original artwork must remain unchanged'
+          assert subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'madar/postgres_sales_documents.py', 'Only the existing posted document renderer may change; artwork and other backend contracts stay locked'
           assert hashlib.sha256(open('web/madar-identity.webp','rb').read()).hexdigest()=='6ec81c2e25dd0bd93d2b78411a2524c17dbdda45f54c9bc1d9ff5a58ff2d247b'
           PY
           mkdir -p ux-evidence
@@ -67,6 +67,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Prepare disposable staging dependencies
         run: |
           sudo apt-get update
@@ -83,6 +87,28 @@ jobs:
           node --test --test-reporter=tap tests/test*.cjs | tee ux-evidence/javascript.tap
           grep -q '^# fail 0$' ux-evidence/javascript.tap
           grep -q '^# skipped 0$' ux-evidence/javascript.tap
+      - name: Reproduce missing daily rows on exact proven parent
+        run: |
+          set -euo pipefail
+          target=madar/postgres_sales_documents.py
+          cp "$target" /tmp/madar-invoice-renderer-candidate.py
+          trap 'cp /tmp/madar-invoice-renderer-candidate.py "$target"' EXIT
+          git show HEAD^:"$target" > "$target"
+          set +e
+          python -m unittest -v test_postgres_http_staging.PostgresHTTPTests.test_unity_print_uses_complete_same_day_customer_statement > ux-evidence/printed-invoice-baseline.log 2>&1
+          status=$?
+          set -e
+          test "$status" = 1
+          grep -q '^FAILED (failures=1)$' ux-evidence/printed-invoice-baseline.log
+          grep -F 'تحصيلات اليوم المسجلة' ux-evidence/printed-invoice-baseline.log >/dev/null
+          cp /tmp/madar-invoice-renderer-candidate.py "$target"
+          git diff --exit-code -- "$target"
+      - name: Verify Cairo-day printed invoice and scoped read
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_postgres_http_staging.InvoiceDayProjectionTests test_postgres_http_staging.PostgresHTTPTests.test_unity_print_uses_complete_same_day_customer_statement 2>&1 | tee ux-evidence/printed-invoice.log
+          grep -q '^Ran 2 tests ' ux-evidence/printed-invoice.log
+          grep -q '^OK$' ux-evidence/printed-invoice.log
       - name: Real PostgreSQL role previews, panel parity, mobile receipt and navigation
         env:
           MADAR_BROWSER_TEST: '1'
@@ -92,6 +118,21 @@ jobs:
           grep -q '^Ran 1 test ' ux-evidence/browser.log
           grep -q '^OK$' ux-evidence/browser.log
           test -s ux-evidence/ux-proof.json
+      - name: Strict full PostgreSQL regression
+        env:
+          MADAR_BROWSER_TEST: '1'
+        run: |
+          set -euo pipefail
+          python tools/run_staging_acceptance.py --report ux-evidence/full-regression.json 2>&1 | tee ux-evidence/full-regression.log
+          python - <<'PY'
+          import json
+          r=json.load(open('ux-evidence/full-regression.json'))
+          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['skipped']==r['failures']==r['errors']==0
+          PY
+      - name: Android core regression
+        run: |
+          set -euo pipefail
+          bash android/test-core.sh 2>&1 | tee ux-evidence/android-core.log
       - name: Retain preview evidence
         if: always()
         uses: actions/upload-artifact@v4

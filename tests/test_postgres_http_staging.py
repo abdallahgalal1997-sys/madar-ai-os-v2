@@ -47,6 +47,37 @@ class PostgresHTTPGuardTests(unittest.TestCase):
             sqlite_initialize.assert_not_called()
 
 
+class InvoiceDayProjectionTests(unittest.TestCase):
+    def test_complete_cairo_day_and_unknown_date(self):
+        from datetime import datetime, timezone
+        from madar.postgres_sales_documents import posted_day_summary
+        from madar import paper
+
+        def entry(kind,debit,credit,stamp):
+            return {'kind':kind,'debit':debit,'credit':credit,
+                    'posted_at':datetime.fromisoformat(stamp).replace(tzinfo=timezone.utc)}
+        # Cairo midnight is 22:00 UTC in December.
+        prior=entry('opening_balance',500,0,'2026-12-28T21:59:00')
+        sale=entry('invoice',3000,0,'2026-12-28T22:00:00')
+        receipt=entry('receipt',0,800,'2026-12-29T10:00:00')
+        independent=entry('receipt',0,1200,'2026-12-29T11:00:00')
+        returned=entry('sale_return',0,200,'2026-12-29T12:00:00')
+        other=entry('customer_refund',100,0,'2026-12-29T13:00:00')
+        future=entry('invoice',400,0,'2026-12-29T22:00:00')
+        account={'entries':[prior,sale,receipt,independent,returned,other,future],'balance':1800}
+        facts=dict(posted_day_summary(account,[sale]))
+        self.assertEqual(paper.balance(500),facts['الرصيد بداية اليوم'])
+        self.assertEqual(paper.money(3000),facts['فواتير اليوم'])
+        self.assertEqual(paper.money(2000),facts['تحصيلات اليوم المسجلة'])
+        self.assertEqual(paper.money(200),facts['مرتجعات اليوم'])
+        self.assertEqual(paper.balance(100),facts['صافي حركات أخرى'])
+        self.assertEqual(paper.balance(1400),facts['الرصيد حتى آخر حركة في اليوم'])
+        for changed in ({**account,'balance':1801},
+                        {**account,'entries':[dict(prior,posted_at=None),*account['entries'][1:]]}):
+            self.assertEqual({'غير متاح'},set(dict(posted_day_summary(changed,[sale])).values()))
+        self.assertEqual({'غير متاح'},set(dict(posted_day_summary(account,[sale,future])).values()))
+
+
 @unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
                      os.environ.get('MADAR_TEST_POSTGRES_RESTORE_DSN') and os.environ.get('MADAR_ENV')=='test',
                      'independent disposable PostgreSQL staging clusters required')
@@ -918,6 +949,41 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.stop()
         self.start(sales_write_config=config)
         return writers
+
+    def test_unity_print_uses_complete_same_day_customer_statement(self):
+        from datetime import datetime
+        from madar import paper, reports
+
+        self.configure_sales_writers()
+        owner, rep = self.login('direct'), self.login('rep')
+        # Normalize undated historical synthetic fixture rows only; the pure
+        # projection test separately proves an undated statement stays unavailable.
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("UPDATE sales_account_entries SET posted_at=now()-interval '2 days' WHERE company=%s AND customer=%s AND posted_at IS NULL",
+                       (self.company,self.customer))
+        sale, _ = self.request(self.company_a+'/sales-documents/orders',owner,key=uuid4(),data={
+            'customer':self.customer,
+            'lines':[{'product':self.product,'qty':2,'expected_unit_price':4000}],
+            'receipt_amount':800})
+        self.request(self.receipt_path,owner,key=uuid4(),data={'amount':1200})
+        statement_path = self.receipt_path.removesuffix('/receipts')+'/statement'
+        before, _ = self.request(statement_path,owner)
+        ref=sale['lines'][0]['id']
+        invoice=next(e for e in before['entries'] if e['kind']=='invoice' and e['ref']==ref)
+        day=datetime.fromisoformat(invoice['posted_at']).astimezone(reports.CAIRO).date()
+        same=[e for e in before['entries'] if datetime.fromisoformat(e['posted_at']).astimezone(reports.CAIRO).date()==day]
+        collected=sum(e['credit']-e['debit'] for e in same if e['kind']=='receipt')
+        closing=sum(e['debit']-e['credit'] for e in before['entries']
+                    if datetime.fromisoformat(e['posted_at']).astimezone(reports.CAIRO).date()<=day)
+        self.assertGreaterEqual(collected,2000)
+        path=self.company_a+'/sales-documents/'+sale['id']+'/print'
+        self.request(path,status=401,api=False)
+        self.request(path,rep,status=404,api=False)
+        html,_=self.request(path,owner,api=False)
+        self.assertIn('<dt>تحصيلات اليوم المسجلة</dt><dd>'+paper.money(collected)+'</dd>',html)
+        self.assertIn('<dt>الرصيد حتى آخر حركة في اليوم</dt><dd>'+paper.balance(closing)+'</dd>',html)
+        self.assertIn('<dt>الرصيد الحالي (قد يشمل أيامًا لاحقة)</dt><dd>'+paper.balance(before['balance'])+'</dd>',html)
+        self.assertEqual(before,self.request(statement_path,owner)[0])
 
     def test_quotation_conversion_keeps_stored_commercial_terms_and_enforces_scope(self):
         self.configure_sales_writers()

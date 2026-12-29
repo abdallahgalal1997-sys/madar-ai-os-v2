@@ -1,5 +1,48 @@
 """Authorized posted document projection, sharing legacy print rendering."""
-from madar import core, paper, postgres_storage as pg, postgres_statements, sales_documents
+from datetime import datetime
+
+from madar import core, paper, postgres_storage as pg, postgres_statements, reports, sales_documents
+
+
+def posted_day_summary(account, matched):
+    """Full posted customer statement; Cairo dates, amounts in integer minor units."""
+    labels = ('الرصيد بداية اليوم','فواتير اليوم','تحصيلات اليوم المسجلة',
+              'مرتجعات اليوم','صافي حركات أخرى','الرصيد حتى آخر حركة في اليوم')
+    unavailable = [(label,'غير متاح') for label in labels]
+    def day(entry):
+        stamp = entry.get('posted_at')
+        if not isinstance(stamp, datetime) or stamp.tzinfo is None or stamp.utcoffset() is None:
+            return None
+        return stamp.astimezone(reports.CAIRO).date()
+    invoice_days = {day(entry) for entry in matched}
+    if len(invoice_days) != 1 or None in invoice_days:
+        return unavailable
+    invoice_day = invoice_days.pop()
+    opening = invoices = receipts = returns = other = total = 0
+    for entry in account['entries']:
+        when = day(entry)
+        debit, credit = entry['debit'], entry['credit']
+        if when is None or type(debit) is not int or type(credit) is not int or min(debit,credit)<0:
+            return unavailable
+        net = debit-credit
+        total += net
+        if when < invoice_day:
+            opening += net
+        elif when == invoice_day:
+            if entry['kind']=='invoice':
+                invoices += net
+            elif entry['kind']=='receipt':
+                receipts -= net
+            elif entry['kind'] in ('sale_return','return','sales_return'):
+                returns -= net
+            else:
+                other += net
+    if type(account['balance']) is not int or total != account['balance']:
+        return unavailable
+    closing = opening + invoices - receipts - returns + other
+    values = (paper.balance(opening),paper.money(invoices),paper.money(receipts),
+              paper.money(returns),paper.balance(other),paper.balance(closing))
+    return list(zip(labels,values))
 
 
 def read_order(db,company,document,rep):
@@ -35,4 +78,6 @@ def read_order(db,company,document,rep):
     details,body,summary=sales_documents.document_content(header)
     summary.extend([('الحساب السابق',paper.balance(previous)),('تحصيل مصاحب',paper.money(header['receipt_amount'])),
                     ('الرصيد بعد الإصدار والتحصيل المصاحب',paper.balance(previous+header['total']-header['receipt_amount']))])
+    summary.extend(posted_day_summary(account, matched))
+    summary.append(('الرصيد الحالي (قد يشمل أيامًا لاحقة)',paper.balance(account['balance'])))
     return 'فاتورة بيع موحدة M-'+str(header['number']),(details,body,summary)
