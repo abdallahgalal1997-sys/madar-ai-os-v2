@@ -59,6 +59,7 @@ def main():
         order(customer_a,product_a,18500,12,'waiting')
         order(customer_b,product_b,9500,8,'shipped')
         order(customer_a,product_a,18500,10,'delivered')
+        fixture.post('/customers/'+customer_a+'/receipts',{'amount':3000})
         fixture.post('/customers/'+c.rep_customer+'/receipts',{'amount':6000},fixture.rep)
         fixture.post('/handovers',{'amount':4000},fixture.rep)
         url=f'http://127.0.0.1:{c.server.server_port}'
@@ -174,6 +175,22 @@ def main():
                         expect(gps.locator('.madar-tracking-metric')).to_have_count(4)
                     else:
                         expect(page.locator('.madar-tracking-dashboard')).to_have_count(0)
+                    if role=='owner':
+                        page.locator('.operating-sidebar [data-section=sales]').click()
+                        page.locator('.operating-page:not([hidden]) .operating-task-tabs').get_by_role('button',name='أحدث 100 طلب',exact=True).click()
+                        page.locator('.operating-page:not([hidden])').get_by_role('button',name='حساب يوم الفاتورة',exact=True).click()
+                        invoice=page.locator('dialog.madar-posted-account[open]')
+                        expect(invoice.locator('[data-day-field=receipts]')).to_have_attribute('data-amount-minor','53000')
+                        invoice.get_by_role('button',name='إغلاق',exact=True).click()
+                    if role=='rep':
+                        page.locator('.operating-actions [data-action=collect]').click()
+                        receipt=page.locator('.madar-receipt-workspace:not([hidden])')
+                        expect(receipt).to_be_visible()
+                        receipt.locator('select[name=customer]').select_option(index=1)
+                        expect(receipt.locator('.madar-receipt-snapshot')).to_have_attribute('data-amount-minor',__import__('re').compile(r'^-?[0-9]+$'))
+                        receipt.locator('input[name=amount]').fill('٢٥')
+                        expect(receipt.locator('input[name=amount]')).to_have_value('25')
+                        expect(receipt.locator('.madar-receipt-projection')).to_have_attribute('data-amount-minor',__import__('re').compile(r'^-?[0-9]+$'))
 
                     expect(page.locator('#review-strip')).to_be_visible()
                     route='customers'

@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity Palette, Customer and GPS - real role workspace"
+    name: "MADAR Unity transaction workspace - real role journey"
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -51,8 +51,8 @@ jobs:
       - name: Verify exact proven preview and presentation-only diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "30131671a4397cc0b6fd1e0fc53fe6dd064b59a0"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/(operating_workspace\.py|export_owner_review\.py)|\.github\/workflows\/(madar-operational-preview\.yml|android-debug\.yml)|android\/(test-core\.sh|tests\/MadarPaletteTest\.java|src\/main\/java\/com\/madar\/field\/(MadarPalette|MadarUnityUi|FieldActivity|BusinessActivity|NativeNoticeActivity)\.java|src\/main\/res\/drawable-nodpi\/madar_identity\.webp)|design\/madar-unity-tokens\.json|tools\/check_unity_tokens\.py|AGENTS\.md|\.agents\/skills\/madar-unity-delivery\/SKILL\.md|docs\/unity\/SKILLS-LOCK\.md)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "e59c3031f1df9666affb54e39877b249c23f4c0f"
+          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(web\/(app\.js|experiences\.css)|preview\/(operating_workspace\.py|export_owner_review\.py)|tests\/test_unity_transactions\.cjs|docs\/unity\/TRANSACTION-JOURNEYS\.md|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           python3 - <<'PY'
           import hashlib,subprocess
           assert subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'', 'Backend and original artwork must remain unchanged'
@@ -96,7 +96,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-unity-foundation-verified
+          name: madar-unity-transaction-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

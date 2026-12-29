@@ -42,6 +42,7 @@ class OperatingWorkspace(unittest.TestCase):
         order(client_a,product_a,18500,12,"waiting")
         order(client_b,product_b,9500,8,"shipped")
         order(client_a,product_a,18500,10,"delivered")
+        fixture.post("/customers/"+client_a+"/receipts",{"amount":3000})
         fixture.post("/customers/"+c.rep_customer+"/receipts",{"amount":6000},fixture.rep)
         fixture.post("/handovers",{"amount":4000},fixture.rep)
         today=datetime.now(reports.CAIRO).date().isoformat()
@@ -304,6 +305,24 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(page.locator(".operating-page-heading h1")).to_be_focused()
                     navigate(page,"sales")
                     expect(page.get_by_role("heading",name="طلب جديد",exact=True)).to_be_visible()
+                    # Access an actual posted document and reconcile all account
+                    # movements on the Cairo date, including standalone receipts.
+                    order_tab=page.locator(".operating-page:not([hidden]) .operating-task-tabs").get_by_role("button",name="أحدث 100 طلب",exact=True)
+                    order_tab.click()
+                    order_summary=page.locator(".operating-page:not([hidden])").get_by_role("button",name="حساب يوم الفاتورة",exact=True)
+                    expect(order_summary).to_have_count(1)
+                    order_summary.click()
+                    posted=page.locator("dialog.madar-posted-account[open]")
+                    expect(posted).to_be_visible()
+                    day=posted.locator(".madar-day-account")
+                    statement=fixture.get("/customers/"+client_a+"/statement")
+                    self.assertEqual(53000,sum(e["credit"] for e in statement["entries"] if e["kind"]=="receipt"))
+                    expect(day.locator('[data-day-field="invoices"]')).to_have_attribute("data-amount-minor","185000")
+                    expect(day.locator('[data-day-field="receipts"]')).to_have_attribute("data-amount-minor","53000")
+                    expect(day.locator('[data-day-field="closing"]')).to_have_attribute("data-amount-minor",str(statement["balance"]))
+                    capture(page,"owner-invoice-day-account.png")
+                    proof["invoice_same_day_independent_and_linked_receipt_reconciled_minor"]=53000
+                    posted.get_by_role("button",name="إغلاق",exact=True).click()
                     # A non-financial optimistic read must visibly roll back on
                     # a rejected POST, then synchronize against real PostgreSQL.
                     navigate(page,"notifications")
@@ -522,6 +541,22 @@ class OperatingWorkspace(unittest.TestCase):
                     undo.get_by_role("button",name="تراجع",exact=True).click()
                     expect(cart.locator("input[name=qty]")).to_have_value("3")
                     expect(composer.locator(".sale-totals")).to_contain_text("3")
+                    expect(cart.locator(".madar-line-units")).to_contain_text("3 قطعة")
+                    customer_select=composer.locator("select[name=customer]")
+                    selected=customer_select.input_value()
+                    customer_search=composer.locator("input[name=customer_search]")
+                    customer_search.fill("٠١٠٠٠٠٠٠٠٠٢")
+                    expect(customer_select).to_have_value(selected)
+                    # Select a different authorized customer only if visible: the
+                    # populated draft must keep its original pricing/customer.
+                    other=customer_select.locator("option").evaluate_all("(nodes)=>nodes.map(n=>n.value).find(v=>v!=="+json.dumps(selected)+")")
+                    if other:
+                        customer_select.select_option(other)
+                        expect(customer_select).to_have_value(selected)
+                        expect(composer.locator(".madar-transaction-hint")).to_contain_text("مسودة البيع")
+                    expect(cart.locator("input[name=qty]")).to_have_value("3")
+                    capture(page,"rep-sales-line-draft.png")
+                    proof["sale_search_preserves_selected_customer_and_draft"]=True
                     self.assertFalse(sent,sent)
                     page.remove_listener("request",collect_post)
                     proof["local_sales_draft_undo_no_write"]=True
@@ -564,7 +599,20 @@ class OperatingWorkspace(unittest.TestCase):
                     self.assertIn(8,page.evaluate("window.__madarTestHaptics||[]"))
                     proof["touch_haptic_api_supported_path"]=True
                     collection.locator("select[name=customer]").select_option(c.rep_customer)
-                    collection.locator("input[name=amount]").fill("25")
+                    statement="/customers/"+c.rep_customer+"/statement"
+                    before=fixture.get(statement)["balance"]
+                    expect(collection.locator(".madar-receipt-snapshot")).to_have_attribute("data-amount-minor",str(before))
+                    collection.locator("input[name=amount]").fill("٢٥")
+                    expect(collection.locator("input[name=amount]")).to_have_value("25")
+                    expect(collection.locator(".madar-receipt-projection")).to_have_attribute("data-amount-minor",str(before-2500))
+                    collection.get_by_role("searchbox",name="بحث عميل التحصيل").fill("٠١٠٠٠٠٠٠٠٠٢")
+                    expect(collection.locator("select[name=customer]")).to_have_value(c.rep_customer)
+                    other=collection.locator("select[name=customer] option").evaluate_all("(nodes)=>nodes.map(n=>n.value).find(v=>v&&v!=="+json.dumps(c.rep_customer)+")")
+                    if other:collection.locator("select[name=customer]").select_option(other)
+                    expect(collection.locator("select[name=customer]")).to_have_value(c.rep_customer)
+                    expect(collection.locator("input[name=amount]")).to_have_value("25")
+                    capture(page,"rep-receipt-account-projection.png")
+                    proof["receipt_scoped_account_and_arabic_amount_projection_minor"]=before-2500
                     navigate(page,"customers")
                     navigate(page,"finance")
                     expect(collection.locator("input[name=amount]")).to_have_value("25")

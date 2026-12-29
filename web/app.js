@@ -883,7 +883,7 @@ function saveCustomerReceipt(customer, value, refresh) {
     'تم تسجيل التحصيل على حساب '+customer.name+'.',true);
 }
 
-function salesReceiptPanel(customers, refresh) {
+function salesReceiptPanel(customers, refresh, path=null) {
   if (!customers.length) {
     return {section:panel('تحصيل على حساب عميل',el('p',{className:'empty'},'مفيش عملاء متاحين.'))};
   }
@@ -891,18 +891,70 @@ function salesReceiptPanel(customers, refresh) {
   const customer = select('customer',[['','اختار العميل'],...customers.map(item=>[item.id,item.name])]);
   customer.required = true;
   const payment = amount('amount');
-  customer.onchange = () => { payment.value = ''; };
-  const controls = form([label('العميل',customer),label('المبلغ بالجنيه',payment)],'تسجيل تحصيل',fields => {
+  const enhanced=operatingPreview&&path;
+  const search=input('receipt_customer_search','search',{required:false,placeholder:'الاسم، الهاتف أو الكود'});
+  search.setAttribute('aria-label','بحث عميل التحصيل');
+  const identity=el('div',{className:'madar-transaction-customer',role:'status'});
+  const snapshot=el('div',{className:'madar-receipt-snapshot',role:'status'});
+  const projected=el('div',{className:'madar-receipt-projection',role:'status'});
+  const hint=el('p',{className:'madar-transaction-hint',role:'status',hidden:true});
+  let selected='',account=null,ticket=0;
+  function renderProjection(){
+    const n=payment.value&&payment.checkValidity()?cents(payment.value):null;
+    const after=n>0&&Number.isSafeInteger(account?.balance)?account.balance-n:null;
+    projected.replaceChildren(el('div',{},el('small',{},'الرصيد المتوقع بعد التحصيل'),el('strong',{},after===null?'—':balanceText(after))),el('small',{},'تقديري · لا يتغير الرصيد إلا بعد تأكيد السيرفر.'));
+    if(after!==null)projected.dataset.amountMinor=String(after);else delete projected.dataset.amountMinor;
+  }
+  async function loadAccount(){
+    const id=customer.value,request=++ticket;account=null;delete snapshot.dataset.amountMinor;renderProjection();
+    if(!id){snapshot.replaceChildren(el('p',{className:'empty'},'اختار العميل لعرض حسابه.'));return;}
+    snapshot.replaceChildren(madarSkeleton('جارٍ تحميل حساب العميل…'));
+    try {
+      const data=await api(path+'/customers/'+id+'/statement');
+      if(request!==ticket||customer.value!==id)return;
+      account=data;
+      snapshot.replaceChildren(el('div',{className:'madar-receipt-current'},el('small',{},'الرصيد الحالي حسب آخر قراءة'),el('strong',{},Number.isSafeInteger(data.balance)?balanceText(data.balance):'غير متاح')),madarDailyAccountCard(data,cairoDate.format(new Date()),'حساب اليوم'));
+      if(Number.isSafeInteger(data.balance))snapshot.dataset.amountMinor=String(data.balance);else delete snapshot.dataset.amountMinor;
+      renderProjection();
+    } catch(e){
+      if(request!==ticket||customer.value!==id)return;
+      snapshot.replaceChildren(el('p',{className:'error'},'تعذر تحميل الحساب: '+errorMessage(e)),el('button',{type:'button',className:'secondary',onclick:loadAccount},'إعادة المحاولة'));
+      delete snapshot.dataset.amountMinor;
+    }
+  }
+  function updateIdentity(){
+    const c=available.get(customer.value);
+    identity.replaceChildren(...(c?[el('span',{className:'madar-customer-avatar'},uiIcon('users')),el('div',{},el('strong',{},c.name),el('small',{},[c.phone,c.address].filter(Boolean).join(' · ')||'لا توجد بيانات اتصال'))]:[el('small',{},'لم يتم اختيار عميل')]));
+  }
+  customer.onchange = () => {
+    if(enhanced){
+      if(payment.value.trim()&&selected&&selected!==customer.value){customer.value=selected;hint.hidden=false;hint.textContent='امسح مبلغ المسودة قبل تغيير العميل.';return;}
+      selected=customer.value;hint.hidden=true;updateIdentity();delete snapshot.dataset.amountMinor;loadAccount();
+    }else payment.value='';
+  };
+  if(enhanced){
+    search.oninput=()=>{
+      const matches=customers.filter(c=>madarTransactionCustomerMatches(c,search.value));
+      const options=customers.filter(c=>c.id===selected||matches.includes(c));
+      customer.replaceChildren(el('option',{value:''},'اختار العميل'),...options.map(c=>el('option',{value:c.id},c.name)));
+      customer.value=selected;hint.hidden=matches.length>0;hint.textContent=matches.length?'':'لا توجد نتائج مطابقة.';
+    };
+    payment.oninput=()=>{payment.value=madarArabicAmount(payment.value);renderProjection();};
+    updateIdentity();renderProjection();snapshot.replaceChildren(el('p',{className:'empty'},'اختار العميل لعرض حسابه.'));
+  }
+  const fields=enhanced?[el('div',{className:'madar-transaction-setup'},label('بحث عن العميل',search),label('العميل',customer),hint,identity),snapshot,el('div',{className:'madar-payment-entry'},label('مبلغ التحصيل (ج.م)',payment),projected)]:[label('العميل',customer),label('المبلغ بالجنيه',payment)];
+  const controls = form(fields,'تسجيل تحصيل',fields => {
     const account = available.get(fields.customer);
     if (!account) throw new Error('customer_not_found');
     return saveCustomerReceipt(account,fields.amount,refresh);
   });
   const section = panel('تحصيل على حساب عميل',controls);
-  section.luxeChooseCustomer=cid=>{if(!available.has(cid))return false;if(customer.value===cid)return true;if(payment.value.trim())return false;customer.value=cid;customer.onchange();return true;};
+  if(enhanced)section.classList.add('madar-receipt-workspace');
+  section.luxeChooseCustomer=cid=>{if(!available.has(cid))return false;if(customer.value===cid)return true;if(payment.value.trim())return false;if(enhanced){search.value='';search.oninput();}customer.value=cid;customer.onchange();return true;};
   return {section, open(customerId) {
     if (customer.value !== customerId) {
-      customer.value = customerId;
-      customer.onchange();
+      if(enhanced){if(!section.luxeChooseCustomer(customerId))return;}
+      else { customer.value = customerId; customer.onchange(); }
     }
     section.scrollIntoView({block:'start'});
     payment.focus({preventScroll:true});
@@ -3119,6 +3171,66 @@ function luxeInvoiceDay(raw){
   if(!raw)return null;const text=String(raw).replace(' ','T');const date=new Date(/Z$|[+-]\d\d:\d\d$/.test(text)?text:text+'Z');return Number.isNaN(date.valueOf())?null:cairoDate.format(date);
 }
 function luxeInvoiceStamp(raw){if(!raw)return null;const text=String(raw).replace(' ','T');const date=new Date(/Z$|[+-]\d\d:\d\d$/.test(text)?text:text+'Z');return Number.isNaN(date.valueOf())?null:cairoTime.format(date);}
+// Full, scoped account statement only. Never assume undated or incomplete entries are zero.
+function madarDailyAccount(account,day){
+  if(!day||!Number.isSafeInteger(account?.balance)||!Array.isArray(account?.entries)||account.period)return null;
+  const result={opening:0,invoices:0,receipts:0,returns:0,other:0,closing:0};
+  let total=0;
+  for(const e of account.entries){
+    const date=luxeInvoiceDay(e.posted_at);
+    if(!date||!Number.isSafeInteger(e.debit)||!Number.isSafeInteger(e.credit)||e.debit<0||e.credit<0)return null;
+    const net=e.debit-e.credit;total+=net;
+    if(!Number.isSafeInteger(total))return null;
+    if(date<day)result.opening+=net;
+    else if(date===day){
+      if(e.kind==='invoice')result.invoices+=net;
+      else if(e.kind==='receipt')result.receipts-=net;
+      else if(e.kind==='sale_return'||e.kind==='return'||e.kind==='sales_return')result.returns-=net;
+      else result.other+=net;
+    }
+  }
+  result.closing=result.opening+result.invoices-result.receipts-result.returns+result.other;
+  return total===account.balance&&Object.values(result).every(Number.isSafeInteger)?result:null;
+}
+function madarTransactionCustomerMatches(customer,query){
+  const q=orderSearchText(String(query||''));
+  return [customer.name,customer.phone,customer.code,customer.address,customer.id].some(value=>orderSearchText(String(value||'')).includes(q));
+}
+function madarArabicAmount(value){
+  return String(value).replace(/[٠-٩۰-۹]/g,digit=>String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)%10)).replace(/٫/g,'.');
+}
+function madarDailyAccountCard(account,day,title){
+  const d=madarDailyAccount(account,day);
+  const value=(n,signed=false)=>Number.isSafeInteger(n)?(signed?balanceText(n):money.format(n/100)):'غير متاح';
+  const items=[['opening','الرصيد بداية اليوم',d?.opening,true],['invoices','فواتير اليوم',d?.invoices],['receipts','تحصيلات اليوم المسجلة',d?.receipts],['returns','مرتجعات اليوم',d?.returns],['other','صافي حركات أخرى',d?.other,true],['closing','الرصيد حتى آخر حركة في اليوم',d?.closing,true]];
+  return el('section',{className:'madar-day-account'},el('div',{className:'madar-transaction-title'},el('h3',{},title),el('small',{},day||'تاريخ غير متاح')),el('div',{className:'madar-day-account-grid'},...items.map(([key,label,n,signed])=>{const cell=el('div',{className:'madar-account-fact'},el('small',{},label),el('strong',{},value(n,signed)));cell.dataset.dayField=key;if(Number.isSafeInteger(n))cell.dataset.amountMinor=String(n);return cell;})),el('p',{className:'madar-account-explanation'},d?'تحصيلات اليوم تشمل كل التحصيلات المسجلة لحساب العميل، ولا تُخصم مرة ثانية من الرصيد.':'لا يمكن تأكيد إجماليات اليوم من الحساب المتاح.'));
+}
+// The PG workspace returns one document total and first line reference; do not invent its line details.
+function madarPostedAccountButton(path,order){
+  const dialog=el('dialog',{className:'sale-review madar-posted-account'});
+  dialog.setAttribute('aria-label','حساب يوم الفاتورة');
+  const content=el('div',{className:'sale-review-body'}),close=el('button',{type:'button',className:'secondary',onclick:()=>dialog.close()},'إغلاق');
+  async function load(){
+    content.replaceChildren(madarSkeleton('جارٍ تحميل حساب يوم الفاتورة…'));
+    try{
+      const account=await api(path+'/customers/'+order.customer+'/statement');
+      if(!dialog.open)return;
+      const first=account.entries?.find(e=>e.kind==='invoice'&&e.ref===order.first_line);
+      const day=luxeInvoiceDay(first?.posted_at);
+      content.replaceChildren(
+        el('div',{className:'madar-transaction-customer'},el('span',{className:'madar-customer-avatar'},uiIcon('bag')),el('div',{},el('strong',{},order.customer_name),el('small',{},'فاتورة M-'+order.number))),
+        el('div',{className:'madar-receipt-current'},el('small',{},'صافي هذه الفاتورة'),el('strong',{},money.format(order.total/100))),
+        madarDailyAccountCard(day?account:null,day,'حساب العميل في يوم الفاتورة'),
+        el('div',{className:'madar-receipt-current'},el('small',{},'الرصيد الحالي (قد يشمل أيامًا لاحقة)'),el('strong',{},Number.isSafeInteger(account.balance)?balanceText(account.balance):'غير متاح')),
+        el('a',{href:path+'/sales-documents/'+order.id+'/print',target:'_blank',rel:'noopener',className:'quote-link'},'طباعة الفاتورة')
+      );
+    }catch(e){if(dialog.open)content.replaceChildren(el('p',{className:'error'},'تعذر تحميل الحساب: '+errorMessage(e)),el('button',{type:'button',className:'secondary',onclick:load},'إعادة المحاولة'));}
+  }
+  dialog.append(el('h2',{},'حساب يوم الفاتورة'),content,el('div',{className:'sale-review-actions'},close));
+  const trigger=el('button',{type:'button',className:'secondary',onclick:()=>{document.body.append(dialog);dialog.showModal();load();}},'حساب يوم الفاتورة');
+  dialog.addEventListener('close',()=>{dialog.remove();if(trigger.isConnected)trigger.focus({preventScroll:true});});
+  return trigger;
+}
 function luxeInvoiceTotals(lines){
   const gross=lines.every(l=>Number.isSafeInteger(l.list_price)&&Number.isSafeInteger(l.paid_qty))?lines.reduce((s,l)=>s+l.list_price*l.paid_qty,0):null;
   const net=lines.reduce((s,l)=>s+l.total,0);return {gross,net,discount:gross===null?null:gross-net};
@@ -3131,14 +3243,15 @@ function luxeInvoiceSummary({name,title,lines,date,account=null,accountError='',
   const day=mode==='posted'?luxeInvoiceDay(first?.posted_at):today;
   const prior=mode==='posted'?(first&&Number.isSafeInteger(first.balance)?first.balance-first.debit+first.credit:null):valid?account.balance:null;
   const dayReceipts=dated&&day?entries.filter(e=>e.kind==='receipt'&&luxeInvoiceDay(e.posted_at)===day).reduce((n,e)=>n+e.credit,0):null;
-  const dayClosing=mode==='posted'&&dated&&day?entries.filter(e=>luxeInvoiceDay(e.posted_at)<=day).reduce((n,e)=>n+e.debit-e.credit,0):null;
+  const daily=operatingPreview?madarDailyAccount(account,day):null;
+  const dayClosing=operatingPreview&&mode==='posted'?(daily?.closing??null):mode==='posted'&&dated&&day?entries.filter(e=>luxeInvoiceDay(e.posted_at)<=day).reduce((n,e)=>n+e.debit-e.credit,0):null;
   const inclusive=prior===null?null:prior+net;
   const closing=mode==='posted'?dayClosing:prior===null?null:direct?prior+net-receipt:prior;
   const fmt=n=>n===null||!Number.isSafeInteger(n)?'غير متاح':money.format(n/100);
   const balance=n=>n===null||!Number.isSafeInteger(n)?'غير متاح':money.format(Math.abs(n)/100)+(n>0?' على العميل':n<0?' لصالح العميل':'');
   const row=(key,label,value)=>{const r=el('div',{className:'luxe-invoice-row'},el('span',{},label),el('strong',{},value));r.dataset.invoiceField=key;return r;};
   const note=mode==='posted'?'الحساب السابق قبل ترحيل أول بند. التحصيل والرصيد حتى آخر حركة بتاريخ الفاتورة.':mode==='savedQuote'?'عرض سعر محفوظ لا يؤثر على الحساب. الحساب السابق هو الرصيد وقت المعاينة، وليس رصيدًا تاريخيًا للعرض.':direct?'الرصيد المتوقع بعد إصدار الفاتورة والتحصيل المصاحب. تحصيلات اليوم السابقة محسوبة بالفعل في الحساب السابق.':'الحساب السابق هو الرصيد الحالي وقت المراجعة. المستند لا يغيّر الرصيد قبل الفوترة؛ التحصيلات السابقة محسوبة فيه.';
-  const rows=el('div',{className:'luxe-invoice-facts'},el('h3',{},title),el('p',{className:'luxe-invoice-note'},note),row('gross','الإجمالي قبل الخصم',fmt(gross)),row('discount','الخصم',fmt(discount)),row('net','الإجمالي بعد الخصم',fmt(net)),row('previous',mode==='posted'?'ح / سابق':'ح / سابق (وقت المعاينة)',balance(prior)),row('inclusive','الإجمالي شامل الحساب السابق',balance(inclusive)),row('collected',mode==='posted'?'إجمالي المحصل يوم الفاتورة':'إجمالي المحصل اليوم (مسجل)',fmt(dayReceipts)),...(receipt?[row('receipt',mode==='posted'?'تحصيل مصاحب للفاتورة':'تحصيل مصاحب عند الحفظ',fmt(receipt))]:[]));
+  const rows=el('div',{className:'luxe-invoice-facts'},el('h3',{},title),el('p',{className:'luxe-invoice-note'},note),row('gross','الإجمالي قبل الخصم',fmt(gross)),row('discount','الخصم',fmt(discount)),row('net','الإجمالي بعد الخصم',fmt(net)),row('previous',mode==='posted'?'ح / سابق':'ح / سابق (وقت المعاينة)',balance(prior)),row('inclusive','الإجمالي شامل الحساب السابق',balance(inclusive)),row('collected',mode==='posted'?'إجمالي المحصل يوم الفاتورة':'إجمالي المحصل اليوم (مسجل)',fmt(operatingPreview?(daily?.receipts??null):dayReceipts)),...(receipt?[row('receipt',mode==='posted'?'تحصيل مصاحب للفاتورة':'تحصيل مصاحب عند الحفظ',fmt(receipt))]:[]));
   const lineNodes=lines.map(l=>{
     const pack=l.pack_size||1;
     const values=[['سعر القطعة',l.list_price],...(pack>1?[['سعر الكرتونة',l.list_price===null?null:l.list_price*pack]]:[]),['الصافي',l.total]];
@@ -3148,6 +3261,7 @@ function luxeInvoiceSummary({name,title,lines,date,account=null,accountError='',
       ...(l.discount_per_unit||l.allocated_discount?[el('small',{className:'luxe-invoice-note'},'خصم القطعة: '+fmt(l.discount_per_unit)+' · حصة الخصم العام: '+fmt(l.allocated_discount))]:[]));
   });
   const result=el('section',{className:'luxe-invoice-summary'},el('div',{className:'luxe-invoice-name'},el('h3',{},name),reference?el('small',{},reference):''),rows,el('div',{className:'luxe-invoice-balance'},row('closing',mode==='posted'?'رصيد العميل بنهاية يوم الفاتورة':direct?'الرصيد المتوقع بعد الحفظ':'الرصيد الحالي للعميل',balance(closing))),el('div',{className:'luxe-invoice-meta'},el('div',{},el('small',{},'الإجمالي'),el('strong',{},fmt(net))),el('div',{},el('small',{},mode==='posted'?'تاريخ الفاتورة':mode==='savedQuote'?'تاريخ المستند':'تاريخ المراجعة'),el('strong',{},date||'غير متاح'))),el('div',{className:'luxe-invoice-items-head'},el('h3',{},'الأصناف'),el('span',{className:'badge'},String(lines.length))),...lineNodes);
+  if(operatingPreview&&mode==='posted')result.append(madarDailyAccountCard(account,day,'حساب العميل في يوم الفاتورة'));
   if(accountError)result.append(el('p',{className:'error',role:'status'},accountError));if(valid&&!dated)result.append(el('p',{className:'luxe-invoice-note'},'بعض الحركات بلا تاريخ صالح؛ إجماليات اليوم غير متاحة.'));
   if(print)result.append(print);return result;
 }
@@ -3156,7 +3270,7 @@ function luxeSavedInvoice(path,doc){
   const dialog=el('dialog',{className:'sale-review luxe-saved-invoice'});dialog.setAttribute('aria-label','ملخص المستند');
   const body=el('div',{className:'sale-review-body'}),close=el('button',{type:'button',className:'secondary',onclick:()=>dialog.close()},'إغلاق');
   dialog.append(el('h2',{className:'luxe-review-heading'},quote?'بيان سعر':posted?'فاتورة بيع':'ملخص الطلب'),body,el('div',{className:'sale-review-actions'},close));
-  const button=el('button',{type:'button',className:'secondary',onclick:async()=>{document.body.append(dialog);body.replaceChildren(el('p',{},'جارٍ تحميل حساب العميل…'));dialog.showModal();let account=null,accountError='';try{account=(await api(path+'/customers/'+doc.customer+'/profile')).account;}catch(e){accountError='تعذر تحميل الحساب: '+errorMessage(e);}if(!dialog.open)return;
+  const button=el('button',{type:'button',className:'secondary',onclick:async()=>{document.body.append(dialog);body.replaceChildren(el('p',{},'جارٍ تحميل حساب العميل…'));dialog.showModal();let account=null,accountError='';try{account=operatingPreview?await api(path+'/customers/'+doc.customer+'/statement'):(await api(path+'/customers/'+doc.customer+'/profile')).account;}catch(e){accountError='تعذر تحميل الحساب: '+errorMessage(e);}if(!dialog.open)return;
     const invoiceEntry=account?.entries.find(e=>e.kind==='invoice'&&doc.lines.some(l=>l.id===e.ref));
     body.replaceChildren(luxeInvoiceSummary({name:doc.customer_name,title:quote?'ملخص بيان السعر':posted?'ملخص الفاتورة':'ملخص الطلب',lines:doc.lines,date:posted?luxeInvoiceStamp(invoiceEntry?.posted_at):luxeInvoiceStamp(doc.created),account,accountError,mode:posted?'posted':quote?'savedQuote':'draft',receipt:doc.receipt_amount||0,postedIds:doc.lines.map(l=>l.id),reference:'M-'+doc.number,print:quote||posted?documentLink(path,'sales-documents',doc.id,'طباعة / حفظ PDF','print'):null}));}},'ملخص '+(quote?'بيان السعر':posted?'الفاتورة':'الطلب'));
   dialog.addEventListener('close',()=>dialog.remove());return button;
@@ -3166,13 +3280,17 @@ function salesComposer(path,data,locations,refresh,kind) {
   const section=el('section',{className:'sales-composer'});
   if(!data.customers.length||!products.length){section.append(el('h2',{},quote?'عرض سعر جديد':'طلب جديد'),el('p',{className:'empty'},'أضف عميلًا وصنفًا نشطًا ضمن صلاحياتك أولًا.'));return section;}
   const customer=select('customer',data.customers.map(c=>[c.id,c.name]));
-  const customerSearch=input('customer_search','search',{required:false,placeholder:'بحث باسم العميل'});
+  const customerSearch=input('customer_search','search',{required:false,placeholder:operatingPreview?'الاسم، الهاتف أو الكود':'بحث باسم العميل'});
   const source=select('stock_source',locations);
   const date=quote?input('valid_until','date',{required:false,min:cairoDate.format(new Date())}):input('expected_delivery_on','date',{required:false});
   const search=input('product_search','search',{required:false,placeholder:'ابحث باسم الصنف أو المعرّف'});
   const category=select('category',[['all','كل التصنيفات'],['none','بدون تصنيف'],...(data.product_categories||[]).map(c=>[c.id,c.name])]);
   const catalog=el('div',{className:'sale-catalog'}), cart=el('div',{className:'sale-cart'}), totals=el('div',{className:'sale-totals'});
   const draftFeedback=el('div',{className:'madar-draft-feedback',role:'status',hidden:true});
+  const customerContext=el('div',{className:'madar-transaction-customer',role:'status'});
+  const customerHint=el('p',{className:'madar-transaction-hint',role:'status',hidden:true});
+  let selectedCustomer=customer.value;
+  function showCustomer(){const c=data.customers.find(x=>x.id===customer.value);customerContext.replaceChildren(...(c?[el('span',{className:'madar-customer-avatar'},uiIcon('users')),el('div',{},el('strong',{},c.name),el('small',{},[c.phone,c.address].filter(Boolean).join(' · ')||'لا توجد بيانات اتصال'))]:[el('small',{},'اختار العميل')]));}
   const summary=el('div',{className:'sale-summary'}), message=el('p',{className:'sale-message'});message.setAttribute('role','status');
   const review=el('dialog',{className:'sale-review'});review.setAttribute('aria-label','مراجعة المستند الموحد'); const reviewBody=el('div',{className:'sale-review-body'});
   const confirm=el('button',{type:'button'},'تأكيد الحفظ'), back=el('button',{type:'button',className:'secondary',onclick:()=>review.close()},'رجوع');
@@ -3192,6 +3310,7 @@ function salesComposer(path,data,locations,refresh,kind) {
   const payment=amount('receipt_amount','');payment.required=false;
   const direct=!quote&&!data.flow.approval&&!data.flow.fulfillment;
   const canCollect=data.access_config?.write==null||data.access_config.write.includes('collections');
+  if(operatingPreview){payment.oninput=()=>{payment.value=madarArabicAmount(payment.value);};docDiscount.addEventListener('input',()=>{docDiscount.value=madarArabicAmount(docDiscount.value);});}
   const subtotal=()=>Array.from(basket.values()).reduce((sum,x)=>sum+lineValue(x),0);
   const total=()=>subtotal()-docValue();
   const btn=(title,fn,cls='secondary')=>el('button',{type:'button',className:cls,onclick:fn},title);
@@ -3222,8 +3341,10 @@ function salesComposer(path,data,locations,refresh,kind) {
     const unit=select('unit',[['piece','قطعة'],...(x.p.pack_size>1?[['carton','كرتونة ('+x.p.pack_size+' قطعة)']]:[])],x.unit);
     const bonus=input('bonus_qty','number',{min:0,max:9999,step:1,value:String(x.bonus)});bonus.required=false;
     const lineTotal=el('strong',{},price(lineValue(x)));
+    const units=el('small',{className:'madar-line-units'},'');
+    const showUnits=()=>{units.textContent=Number.isSafeInteger(paid(x))&&Number.isSafeInteger(shipped(x))?'الكمية المباعة '+paid(x)+' قطعة · إجمالي الصرف '+shipped(x)+' قطعة':'راجع الكمية';};showUnits();
     const discount=amount('discount',String(x.discount/100));discount.required=false;discount.setAttribute('aria-label','خصم القطعة '+x.p.name);
-    function change(){x.qty=qty.valueAsNumber;x.unit=unit.value;x.bonus=bonus.value===''?0:bonus.valueAsNumber;x.discount=discount.value===''?0:discount.checkValidity()?cents(discount.value):NaN;lineTotal.textContent=Number.isFinite(lineValue(x))?price(lineValue(x)):'—';updateTotal();}
+    function change(){if(operatingPreview)discount.value=madarArabicAmount(discount.value);x.qty=qty.valueAsNumber;x.unit=unit.value;x.bonus=bonus.value===''?0:bonus.valueAsNumber;x.discount=discount.value===''?0:discount.checkValidity()?cents(discount.value):NaN;lineTotal.textContent=Number.isFinite(lineValue(x))?price(lineValue(x)):'—';showUnits();updateTotal();}
     qty.oninput=discount.oninput=bonus.oninput=change;unit.onchange=change;
     const remove=btn('حذف',()=>{
       if(busy)return;
@@ -3238,7 +3359,7 @@ function salesComposer(path,data,locations,refresh,kind) {
         renderCart();productList();draftChanged('تمت استعادة الصنف في المسودة.');
       });
     });remove.disabled=busy;qty.disabled=busy;
-    return el('div',{className:'sale-cart-row'},el('div',{},el('strong',{},x.p.name),el('small',{},price(unitPrice(x.p))+' / قطعة')),label('الكمية',qty),label('وحدة البيع',unit),...(canDiscount?[label('خصم القطعة (ج.م)',discount)]:[]),...(canBonus?[label('بونص (قطع)',bonus)]:[]),el('div',{className:'commercial-line-total'},el('small',{},'صافي البند قبل الخصم العام'),lineTotal),remove);
+    return el('div',{className:'sale-cart-row'},el('div',{},el('strong',{},x.p.name),el('small',{},price(unitPrice(x.p))+' / قطعة'),...(operatingPreview?[units]:[])),label('الكمية',qty),label('وحدة البيع',unit),...(canDiscount?[label('خصم القطعة (ج.م)',discount)]:[]),...(canBonus?[label('بونص (قطع)',bonus)]:[]),el('div',{className:'commercial-line-total'},el('small',{},'صافي البند قبل الخصم العام'),lineTotal),remove);
   }):[el('p',{className:'empty'},'اختار الأصناف لإضافتها هنا.') ]));updateTotal();}
   function openReview(){
     if(reviewButton.disabled)return;
@@ -3274,17 +3395,25 @@ function salesComposer(path,data,locations,refresh,kind) {
   };
   review.oncancel=e=>{if(busy)e.preventDefault();};
   review.addEventListener('close',()=>{if(!review.open)reviewTicket++;});
-  customerSearch.oninput=()=>{const selected=customer.value,q=orderSearchText(customerSearch.value);const matches=data.customers.filter(c=>orderSearchText(c.name).includes(q)||c.id===selected);customer.replaceChildren(...matches.map(c=>el('option',{value:c.id},c.name)));customer.value=matches.some(c=>c.id===selected&&orderSearchText(c.name).includes(q))?selected:(matches.find(c=>orderSearchText(c.name).includes(q))?.id||'');renderCart();productList();};
-  customer.onchange=()=>{clearDraftFeedback();renderCart();productList();};docDiscount.oninput=updateTotal;source.onchange=productList;search.oninput=category.onchange=productList;
+  customerSearch.oninput=()=>{
+    const selected=customer.value,q=orderSearchText(customerSearch.value);
+    if(operatingPreview){
+      const matches=data.customers.filter(c=>madarTransactionCustomerMatches(c,q));
+      customer.replaceChildren(...data.customers.filter(c=>c.id===selected||matches.includes(c)).map(c=>el('option',{value:c.id},c.name)));
+      customer.value=selected;customerHint.hidden=matches.length>0;customerHint.textContent=matches.length?'':'لا توجد نتائج مطابقة.';return;
+    }
+    const matches=data.customers.filter(c=>orderSearchText(c.name).includes(q)||c.id===selected);customer.replaceChildren(...matches.map(c=>el('option',{value:c.id},c.name)));customer.value=matches.some(c=>c.id===selected&&orderSearchText(c.name).includes(q))?selected:(matches.find(c=>orderSearchText(c.name).includes(q))?.id||'');renderCart();productList();
+  };
+  customer.onchange=()=>{if(operatingPreview&&(basket.size||payment.value.trim()||docDiscount.value.trim())&&customer.value!==selectedCustomer){customer.value=selectedCustomer;customerHint.hidden=false;customerHint.textContent='أكمل أو امسح مسودة البيع قبل تغيير العميل.';return;}selectedCustomer=customer.value;customerHint.hidden=true;showCustomer();clearDraftFeedback();renderCart();productList();};docDiscount.oninput=updateTotal;source.onchange=productList;search.oninput=category.onchange=productList;
   summary.append(totals,reviewButton);review.append(el('h2',{className:'luxe-review-heading'},'مراجعة المستند الموحد'),reviewBody,message,el('div',{className:'sale-review-actions'},back,confirm));
-  section.append(el('div',{className:'v2-section-head'},el('div',{},el('h2',{},quote?'عرض سعر جديد':'طلب جديد'),el('small',{},'مستند واحد · بنود متعددة'))),el('div',{className:'sale-setup'},label('بحث العميل',customerSearch),label('العميل',customer),...(!quote?[label('مصدر البضاعة',source)]:[]),...(quote||data.flow.fulfillment?[label(quote?'صالح حتى':'ميعاد التسليم',date)]:[])),el('div',{className:'sale-workspace'},el('div',{className:'sale-pane'},...(luxePreview?[]:[el('h3',{},'دليل الأصناف'),el('div',{className:'sale-filters'},label('بحث',search),label('التصنيف',category))]),catalog),el('div',{className:'sale-pane'},el('h3',{},'الأصناف المختارة'),...(operatingPreview?[draftFeedback]:[]),cart)),...(canDiscount?[label('خصم إجمالي المستند (ج.م)',docDiscount)]:[]),...(direct&&canCollect?[label('تحصيل مصاحب (ج.م) · اختياري',payment)]:[]),summary,review);
+  section.append(el('div',{className:'v2-section-head'},el('div',{},el('h2',{},quote?'عرض سعر جديد':'طلب جديد'),el('small',{},'مستند واحد · بنود متعددة'))),el('div',{className:'sale-setup'},label('بحث العميل',customerSearch),label('العميل',customer),...(operatingPreview?[customerHint,customerContext]:[]),...(!quote?[label('مصدر البضاعة',source)]:[]),...(quote||data.flow.fulfillment?[label(quote?'صالح حتى':'ميعاد التسليم',date)]:[])),el('div',{className:'sale-workspace'},el('div',{className:'sale-pane'},...(luxePreview?[]:[el('h3',{},'دليل الأصناف'),el('div',{className:'sale-filters'},label('بحث',search),label('التصنيف',category))]),catalog),el('div',{className:'sale-pane'},el('h3',{},'الأصناف المختارة'),...(operatingPreview?[draftFeedback]:[]),cart)),...(canDiscount?[label('خصم إجمالي المستند (ج.م)',docDiscount)]:[]),...(direct&&canCollect?[label('تحصيل مصاحب (ج.م) · اختياري',payment)]:[]),summary,review);
   section.luxeChooseCustomer=cid=>{
     if(!data.customers.some(c=>c.id===cid))return false;
     if(customer.value===cid)return true;
-    if(basket.size||busy)return false;
+    if(basket.size||busy||(operatingPreview&&(payment.value.trim()||docDiscount.value.trim())))return false;
     customerSearch.value='';customer.replaceChildren(...data.customers.map(c=>el('option',{value:c.id},c.name)));customer.value=cid;customer.dispatchEvent(new Event('change'));return true;
   };
-  productList();renderCart();return section;
+  showCustomer();productList();renderCart();return section;
 }
 
 function salesRecords(headers,records,layout){
@@ -6512,7 +6641,7 @@ function postgresStagingCompany(path, data, refresh, version) {
   };
   const orders = table(['رقم الطلب','العميل','الإجمالي','الحالة','الإجراءات'], data.order_documents.map(order => [
     String(order.number)+(order.channel==='ONLINE_STORE'?' · ONLINE STORE':''), order.customer_name, money.format(order.total/100), labels[order.state] || order.state,
-    el('div',{className:'toolbar'},...(order.state==='invoiced'?[el('a',{href:path+'/sales-documents/'+order.id+'/print',target:'_blank',rel:'noopener'},'طباعة الفاتورة')]:[]),...order.actions.map(action => {
+    el('div',{className:'toolbar'},...(order.state==='invoiced'?[...(operatingPreview?[madarPostedAccountButton(path,order)]:[]),el('a',{href:path+'/sales-documents/'+order.id+'/print',target:'_blank',rel:'noopener'},'طباعة الفاتورة')]:[]),...order.actions.map(action => {
       if (action === 'deliver') return deliveryForm(order.first_line, refresh, canCollect);
       const [label, message] = actions[action];
       return form([], label, () => refresh('/orders/'+order.first_line+'/'+action, {}, message, true));
@@ -6565,7 +6694,7 @@ function postgresStagingCompany(path, data, refresh, version) {
     return false;
   },()=>{},data.access_config,{push:false,canOpen:item=>!!item.plan_week||!!item.customer_id});
   const salesPanel=canSales&&data.flow?salesComposer(path,data,locations,refresh,'orders'):null;
-  const collectionPanel=canCollect?salesReceiptPanel(data.customers,refresh).section:null;
+  const collectionPanel=canCollect?salesReceiptPanel(data.customers,refresh,path).section:null;
   const orderPanel=panel('أحدث 100 طلب',orders);
   const cashPanel=treasuryPanel(data.treasury,data.role,refresh,luxeActionAllowed(data.access_config,'finance'));
   const openPanel=node=>()=>goNode(node,true);
@@ -6785,7 +6914,7 @@ async function showCompany(id, eventId, selectedOrder, resumeVisit=false) {
   const custody = stockCustodyPanel(path,data,locations,refresh);
   const activeProducts = data.products.filter(item => item.active);
   const newOrder = salesComposer(path,data,locations,refresh,'orders');
-  const salesReceipt = salesReceiptPanel(data.customers,refresh);
+  const salesReceipt = salesReceiptPanel(data.customers,refresh,path);
   const committed = new Map();
   for (const record of data.sales_returns) {
     if (record.status !== 'rejected') {
