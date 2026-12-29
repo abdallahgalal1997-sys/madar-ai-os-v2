@@ -69,13 +69,24 @@ final class FieldApi {
 
     Reply request(String path, JSONObject body, String cookie, String deviceKey, String command)
             throws IOException, JSONException {
+        return requestInternal(path,body,cookie,deviceKey,command,null);
+    }
+
+    // The only typed query transport: owner session list, canonical company, date and bounded page.
+    Reply ownerGpsSessions(String company,String role,java.time.LocalDate date,int page,String cookie)
+            throws IOException, JSONException {
+        return requestInternal(GpsWorkspace.sessionsPath(company,role),null,cookie,null,null,GpsWorkspace.query(date,page));
+    }
+
+    private Reply requestInternal(String path, JSONObject body, String cookie, String deviceKey,
+                                  String command, String query) throws IOException, JSONException {
         if (command != null && !UUID.fromString(command).toString().equals(command))
             throw new IllegalArgumentException("invalid_command");
         if (!path.matches("/[a-z0-9/-]+") || (cookie != null && !isToken(cookie))
                 || (deviceKey != null && !isToken(deviceKey))) {
             throw new IllegalArgumentException("invalid_request");
         }
-        URI endpoint = origin.resolve("/api/v1" + path);
+        URI endpoint = origin.resolve("/api/v1" + path + (query==null?"":"?"+query));
         HttpsURLConnection connection = (HttpsURLConnection) endpoint.toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);

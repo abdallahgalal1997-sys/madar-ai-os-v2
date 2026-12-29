@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity native role read and shared transaction regression"
+    name: "MADAR Unity native owner GPS and shared transaction regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -51,29 +51,30 @@ jobs:
       - name: Verify exact accepted parent and bounded native change
         run: |
           set -euo pipefail
-          parent=93e63bb60b0bb08522d3579530b7aca78ff70585
+          parent=1adcfdf4e4a1599338b8025cab6f659ff9c04aeb
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='93e63bb60b0bb08522d3579530b7aca78ff70585'
+          parent='1adcfdf4e4a1599338b8025cab6f659ff9c04aeb'
           allowed={
-              'android/src/main/java/com/madar/field/FieldActivity.java',
               'android/src/main/java/com/madar/field/OfficeActivity.java',
-              'android/src/main/java/com/madar/field/OfficeWorkspace.java',
+              'android/src/main/java/com/madar/field/FieldApi.java',
+              'android/src/main/java/com/madar/field/GpsActivity.java',
+              'android/src/main/java/com/madar/field/GpsWorkspace.java',
               'android/src/main/AndroidManifest.xml','android/test-core.sh',
-              'android/tests/OfficeWorkspaceTest.java','tests/test_postgres_http_staging.py',
+              'android/tests/GpsWorkspaceTest.java','tests/test_postgres_field_runtime.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           previous=subprocess.check_output(['git','show',parent+':android/src/main/AndroidManifest.xml'],text=True)
           current=open('android/src/main/AndroidManifest.xml').read()
-          assert 'com.madar.field.OfficeActivity' not in previous
-          assert 'android:name="com.madar.field.OfficeActivity" android:exported="false"' in current
-          print('Exact prior source has no native office entry; backend, web, field queues and appearance unchanged.')
+          assert 'com.madar.field.GpsActivity' not in previous
+          assert 'android:name="com.madar.field.GpsActivity" android:exported="false"' in current
+          print('Exact prior source has no native owner GPS entry; backend, web, field queues and appearance unchanged.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -101,6 +102,12 @@ jobs:
           node --test --test-reporter=tap tests/test*.cjs | tee ux-evidence/javascript.tap
           grep -q '^# fail 0$' ux-evidence/javascript.tap
           grep -q '^# skipped 0$' ux-evidence/javascript.tap
+      - name: Verify owner GPS session and route authorization in real PostgreSQL and browser
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_postgres_field_runtime.FieldRuntimeTests.test_tracking_device_session_events_scope_and_recovery 2>&1 | tee ux-evidence/native-owner-gps-contract.log
+          grep -q '^Ran 1 test ' ux-evidence/native-owner-gps-contract.log
+          grep -q '^OK$' ux-evidence/native-owner-gps-contract.log
       - name: Verify authorized native office read contracts
         run: |
           set -euo pipefail
@@ -141,7 +148,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-unity-native-role-verified
+          name: madar-unity-native-gps-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

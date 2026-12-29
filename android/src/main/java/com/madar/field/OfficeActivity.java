@@ -172,6 +172,10 @@ public final class OfficeActivity extends Activity {
         unity.status(line(area,"قراءة مباشرة عند التحديث • لا اعتماد أو تعديل مالي من هذه الشاشة"));
         if(owner){
             line(area,"إشعارات غير مقروءة: "+data.getLong("notifications_unread"));
+            button("متابعة المناديب ومسارات العمل",()->{
+                android.content.Intent intent=new android.content.Intent(this,GpsActivity.class);
+                intent.putExtra("company",company);startActivity(intent);
+            });
             sales(data);finance(finance);inventory(data);
         }else{finance(finance);sales(data);}
         button("تحديث البيانات",this::refresh);
