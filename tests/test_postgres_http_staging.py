@@ -950,6 +950,56 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.start(sales_write_config=config)
         return writers
 
+    def test_native_office_read_contract(self):
+        """Existing native office GETs retain tenant/profile and representative boundaries."""
+        self.configure_sales_writers()
+        direct, owner, accountant, rep = (self.login(name) for name in ('direct','approval','accountant','rep'))
+        company = self.company_b.rsplit('/',1)[-1]
+        for session, expected in ((owner,'owner'),(accountant,'accountant'),(rep,'rep')):
+            me,_=self.request('/me',session)
+            self.assertEqual(expected,next(row['role'] for row in me['companies'] if row['id']==company))
+        # The existing source of the office overview must match the authorized accounting projection.
+        summary,_=self.request(self.company_b+'/live-summary',owner)
+        other,_=self.request(self.company_b+'/live-summary',accountant)
+        for key in ('orders','inventory'):
+            self.assertEqual(summary[key],other[key])
+        self.assertLessEqual(len(summary['orders']),10)
+        self.assertLessEqual(len(summary['inventory']),10)
+        self.assertIsInstance(summary['notifications_unread'],int)
+        # Notification counts are actor-scoped; do not require equality if their inbox differs.
+        a,_=self.request(self.company_b+'/finance-receivables',owner)
+        b,_=self.request(self.company_b+'/finance-receivables',accountant)
+        scoped,_=self.request(self.company_b+'/receivables',owner)
+        for key in ('due','credit','due_count'):
+            self.assertEqual(a[key],b[key])
+            self.assertEqual(a[key],scoped['summary'][key])
+            self.assertIsInstance(a[key],int)
+        self.assertEqual(a['due_count'],sum(a['followups'].values()))
+        rep_finance,_=self.request(self.company_b+'/finance-receivables',rep)
+        self.assertLessEqual(rep_finance['due'],a['due'])
+        # A distinct tenant and a missing session must never obtain either office projection.
+        for endpoint in ('/live-summary','/finance-receivables'):
+            self.request(self.company_b+endpoint,direct,status=404)
+            self.request(self.company_a+endpoint,accountant,status=404)
+            self.request(self.company_b+endpoint,status=401)
+        for session in (owner,accountant):
+            self.request(self.company_b+'/mobile/business-context',session,status=403)
+        # Restricted read profile is authoritative even if /me still says accountant.
+        me,_=self.request('/me',accountant)
+        config=master_access.defaults()
+        config['profiles']['office-restricted']={'name':'Office restricted','base':'accountant','write':[], 'read':['customers']}
+        config['assignments'][me['account_id']]='office-restricted'
+        with closing(self.pg.connect(self.dsn,self.schema)) as db,self.pg.write(db):
+            db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                          SELECT company,1,%s,user_id FROM members WHERE company=%s AND role='owner'""",
+                       (json.dumps(config),company))
+        for endpoint in ('/live-summary','/finance-receivables'):
+            error,_=self.request(self.company_b+endpoint,accountant,status=403)
+            self.assertEqual('profile_read_denied',error['error'])
+            self.request(self.company_b+endpoint,owner)
+        self.request('/logout',accountant,data={})
+        self.request(self.company_b+'/live-summary',accountant,status=401)
+
     def test_unity_print_uses_complete_same_day_customer_statement(self):
         from datetime import datetime
         from madar import paper, reports

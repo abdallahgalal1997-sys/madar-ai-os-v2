@@ -235,26 +235,34 @@ public final class FieldActivity extends Activity {
             if (current == ConnectionState.Link.ONLINE && !"review".equals(updated.optString("status"))
                     && (pending > 0 || updated.has("cutoff"))) FieldSyncWorker.enqueue(this);
         }
+        boolean savedFieldHistory = false;
+        if (FieldApi.isToken(updated.optString("cookie")) && !updated.optString("account_id").isEmpty()) {
+            // Preserve access to existing review/history after a role change. No queue data is altered.
+            try (BusinessQueue queue = new BusinessQueue(this)) {
+                savedFieldHistory = !queue.summary(updated.getString("origin"), updated.getString("account_id")).isEmpty();
+            } catch (Exception ignored) { /* Existing offline recovery path remains available offline. */ }
+        }
+        final boolean hasFieldHistory = savedFieldHistory;
         final long count = pending;
         final JSONArray authorized = companies;
         final ConnectionState.Link connection = current;
         final String mode = backend, checkTime = checkedAt;
         main.post(() -> {
             internetValidated = network; link = connection; runtime = mode; serverTime = checkTime;
-            render(updated, authorized, count);
+            render(updated, authorized, count, hasFieldHistory);
         });
     }
 
-    private void render(JSONObject profile, JSONArray companies, long pending) {
+    private void render(JSONObject profile, JSONArray companies, long pending, boolean hasFieldHistory) {
         if (!visible || isDestroyed()) {
             return;
         }
         int previousScroll = refreshSession && FieldApi.isToken(profile.optString("cookie")) && scrollView != null
                 ? scrollView.getScrollY() : 0;
         refreshSession = FieldApi.isToken(profile.optString("cookie"));
-        draw("مدار | يومي الميداني");
+        draw("مدار | مساحة العمل");
         button("ألوان ومظهر مدار",()->unity.appearance(()->perform(this::readScreen)));
-        line("جلسات العمل • الموقع • المزامنة");
+        line("الحساب • الشركات • المزامنة");
         line("شبكة الجهاز: " + (internetValidated ? "إنترنت متحقق" : "غير متحقق"));
         line("خادم MADAR: " + link.name());
         if (link == ConnectionState.Link.ONLINE) {
@@ -289,9 +297,27 @@ public final class FieldActivity extends Activity {
                 }else{NativePushWorker.setEnabled(this,true);perform(this::readScreen);}
             });
         }else line("إشعارات FCM: غير مهيأة في نسخة الاختبار الحالية.");
-        if (profile.has("account_id")) button("الطلبات والتحصيل والمتابعات · دون اتصال", () -> startActivity(new Intent(this,BusinessActivity.class)));
+        boolean representative = false;
+        for (int index = 0; index < companies.length(); index++) {
+            JSONObject company = companies.optJSONObject(index);
+            if (company == null) continue;
+            String role = company.optString("role");
+            if ("rep".equals(role)) representative = true;
+            if (OfficeWorkspace.supports(role)) {
+                String label = "owner".equals(role) ? "إدارة الشركة" : "مساحة المحاسب";
+                button(label + " · " + company.optString("name"), () -> {
+                    Intent intent = new Intent(this, OfficeActivity.class);
+                    intent.putExtra("company", company.optString("id"));
+                    startActivity(intent);
+                });
+            }
+        }
+        // Offline field drafts remain recoverable; authorization of every write is unchanged.
+        if (profile.has("account_id") && (representative || hasFieldHistory || link != ConnectionState.Link.ONLINE))
+            button(representative ? "الطلبات والتحصيل والمتابعات · دون اتصال" : "استعادة ومراجعة العمليات الميدانية المحفوظة",
+                    () -> startActivity(new Intent(this,BusinessActivity.class)));
         if (!profile.has("started")) {
-            line("التتبع يبدأ بإذنك أثناء جلسة العمل. يظهر إشعار طوال جمع الموقع.");
+            if (representative) line("التتبع يبدأ بإذنك أثناء جلسة العمل. يظهر إشعار طوال جمع الموقع.");
             for (int index = 0; index < companies.length(); index++) {
                 JSONObject company = companies.optJSONObject(index);
                 if (company != null && company.optBoolean("field_allowed")) {
