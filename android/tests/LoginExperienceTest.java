@@ -20,6 +20,12 @@ public final class LoginExperienceTest {
         eq(LoginExperience.connection(ConnectionState.Link.OFFLINE, true), "تعذر الوصول إلى مدار. حاول مرة أخرى.");
         eq(LoginExperience.queue(ConnectionState.Queue.CLEAR), "تمت المزامنة");
         eq(LoginExperience.queue(ConnectionState.Queue.PENDING), "في انتظار المزامنة");
-        System.out.println("Login experience: 15 checks passed");
+        eq(LoginExperience.origin(false, "", "", "https://preview.example"), "https://preview.example");
+        eq(LoginExperience.origin(false, "", "https://chosen.example", "https://preview.example"), "https://chosen.example");
+        eq(LoginExperience.origin(false, "https://old.example", "", "https://preview.example"), "https://old.example");
+        eq(LoginExperience.origin(true, "https://old.example", "https://chosen.example", "https://preview.example"), "https://old.example");
+        eq(LoginExperience.origin(true, "", "", "https://preview.example"), "");
+        eq(LoginExperience.origin(false, "", "", ""), "");
+        System.out.println("Login experience: 21 checks passed");
     }
 }

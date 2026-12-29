@@ -7,6 +7,12 @@ final class LoginExperience {
         if (tied) return clean(profile);
         return clean(configured).isEmpty() ? clean(profile) : clean(configured);
     }
+    /** A build-time endpoint is only a first-connection fallback, never a session migration. */
+    static String origin(boolean tied, String profile, String configured, String previewDefault) {
+        String existing = origin(tied, profile, configured);
+        if (tied || ready(existing)) return existing;
+        return clean(previewDefault);
+    }
     static String clean(String value) { return value == null ? "" : value.trim(); }
     static boolean ready(String origin) { return !clean(origin).isEmpty(); }
     static boolean mayConfigure(boolean tied) { return !tied; }

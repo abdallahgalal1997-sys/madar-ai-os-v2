@@ -10,7 +10,11 @@ if [[ -z "$SDK" || ! -f "$SDK/platforms/android-35/android.jar" ]]; then
 fi
 export ANDROID_HOME="$SDK"
 # A debug APK is only for controlled installation and acceptance testing.
-gradle --no-daemon --console=plain assembleDebug
+args=()
+if [[ -n "${MADAR_PREVIEW_ORIGIN:-}" ]]; then
+  args+=("-PmadarPreviewOrigin=$MADAR_PREVIEW_ORIGIN")
+fi
+gradle --no-daemon --console=plain "${args[@]}" assembleDebug
 APK=build/outputs/apk/debug/MadarField-debug.apk
 if [[ ! -f "$APK" ]]; then
   APK=$(find build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)

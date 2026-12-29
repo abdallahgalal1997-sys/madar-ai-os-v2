@@ -389,7 +389,7 @@ public final class FieldActivity extends Activity {
     private void renderLogin(JSONObject profile) {
         boolean tied = profile.has("session");
         String origin = LoginExperience.origin(tied, profile.optString("origin"),
-                connectionSettings().getString("origin", ""));
+                connectionSettings().getString("origin", ""), BuildConfig.MADAR_PREVIEW_ORIGIN);
         boolean setup = !LoginExperience.ready(origin) || (configuringOrigin && LoginExperience.mayConfigure(tied));
         LinearLayout outer = area;
         if (setup && tied) {
@@ -433,6 +433,8 @@ public final class FieldActivity extends Activity {
             });
         } else {
             TextView title=line("تسجيل الدخول");unity.title(title);
+            if (!BuildConfig.MADAR_PREVIEW_ORIGIN.isEmpty() && origin.equals(BuildConfig.MADAR_PREVIEW_ORIGIN))
+                line("بيئة اختبار — بيانات تجريبية فقط");
             TextView endpoint=line(origin);endpoint.setTextDirection(View.TEXT_DIRECTION_LTR);
             endpoint.setTextIsSelectable(true);
             line("البريد الإلكتروني");

@@ -30,7 +30,28 @@ if (nativeFcm) {
     apply plugin: 'com.google.gms.google-services'
 }
 
+// Only the explicitly configured debug build may carry a preview origin.
+// Do not commit credentials, invent a URL, or change the release build.
+def previewOrigin = providers.gradleProperty('madarPreviewOrigin').orElse('').get().trim()
+if (previewOrigin) {
+    def uri
+    try { uri = new URI(previewOrigin) }
+    catch (Exception ignored) { throw new GradleException('Preview origin must be an HTTPS origin.') }
+    if (uri.scheme != 'https' || !uri.host || uri.rawUserInfo != null ||
+            uri.rawQuery != null || uri.rawFragment != null ||
+            !(uri.rawPath in ['', '/']) || uri.port == 0 || uri.port > 65535 ||
+            !(uri.host ==~ /[a-zA-Z0-9.-]+/)) {
+        throw new GradleException('Preview origin must be an HTTPS origin without credentials or path.')
+    }
+    previewOrigin = 'https://' + uri.rawAuthority.toLowerCase(java.util.Locale.ROOT)
+}
+
 android {
+    buildFeatures { buildConfig = true }
+    buildTypes {
+        debug { buildConfigField 'String', 'MADAR_PREVIEW_ORIGIN', '"' + previewOrigin + '"' }
+        release { buildConfigField 'String', 'MADAR_PREVIEW_ORIGIN', '""' }
+    }
     sourceSets {
         main {
             java.srcDir(nativeFcm ? 'src/fcm/java' : 'src/noFcm/java')
