@@ -46,21 +46,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
-      - name: Verify exact v7 parent and bounded invoice-rendering diff
+      - name: Verify exact retry lineage and bounded invoice-rendering diff
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "51b018ecccceba22b26909a83bc12d26b9611dff"
-          test "$(git diff --name-only HEAD^ HEAD | awk '$0 !~ /^(madar\/postgres_sales_documents\.py|tests\/test_postgres_http_staging\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
+          test "$(git rev-parse HEAD^)" = "f682b812fe4aeb1c534e9ea2f0f6542379c62a5b"
+          test "$(git rev-parse HEAD^^)" = "51b018ecccceba22b26909a83bc12d26b9611dff"
+          test "$(git diff --name-only 51b018ecccceba22b26909a83bc12d26b9611dff HEAD | awk '$0 !~ /^(madar\/postgres_sales_documents\.py|tests\/test_postgres_http_staging\.py|\.github\/workflows\/madar-operational-preview\.yml)$/ { bad++ } END { print bad+0 }')" = "0"
           python3 - <<'PY'
           import hashlib,subprocess
-          assert subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'madar/postgres_sales_documents.py', 'Only the existing posted document renderer may change; artwork and other backend contracts stay locked'
+          assert subprocess.check_output(['git','diff','--name-only','51b018ecccceba22b26909a83bc12d26b9611dff','HEAD','--','madar/','web/madar-identity.webp']).strip()==b'madar/postgres_sales_documents.py', 'Only the existing posted document renderer may change; artwork and other backend contracts stay locked'
           assert hashlib.sha256(open('web/madar-identity.webp','rb').read()).hexdigest()=='6ec81c2e25dd0bd93d2b78411a2524c17dbdda45f54c9bc1d9ff5a58ff2d247b'
           PY
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
-          git diff --stat HEAD^ HEAD > ux-evidence/diff-stat.txt
+          git diff --stat 51b018ecccceba22b26909a83bc12d26b9611dff HEAD > ux-evidence/diff-stat.txt
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -93,7 +94,7 @@ jobs:
           target=madar/postgres_sales_documents.py
           cp "$target" /tmp/madar-invoice-renderer-candidate.py
           trap 'cp /tmp/madar-invoice-renderer-candidate.py "$target"' EXIT
-          git show HEAD^:"$target" > "$target"
+          git show 51b018ecccceba22b26909a83bc12d26b9611dff:"$target" > "$target"
           set +e
           python -m unittest -v test_postgres_http_staging.PostgresHTTPTests.test_unity_print_uses_complete_same_day_customer_statement > ux-evidence/printed-invoice-baseline.log 2>&1
           status=$?

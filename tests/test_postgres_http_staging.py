@@ -973,7 +973,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         day=datetime.fromisoformat(invoice['posted_at']).astimezone(reports.CAIRO).date()
         same=[e for e in before['entries'] if datetime.fromisoformat(e['posted_at']).astimezone(reports.CAIRO).date()==day]
         collected=sum(e['credit']-e['debit'] for e in same if e['kind']=='receipt')
-        closing=sum(e['debit']-e['credit'] for e in before['entries']
+        day_closing=sum(e['debit']-e['credit'] for e in before['entries']
                     if datetime.fromisoformat(e['posted_at']).astimezone(reports.CAIRO).date()<=day)
         self.assertGreaterEqual(collected,2000)
         path=self.company_a+'/sales-documents/'+sale['id']+'/print'
@@ -981,7 +981,7 @@ class PostgresHTTPTests(cutover.Fixture, unittest.TestCase):
         self.request(path,rep,status=404,api=False)
         html,_=self.request(path,owner,api=False)
         self.assertIn('<dt>تحصيلات اليوم المسجلة</dt><dd>'+paper.money(collected)+'</dd>',html)
-        self.assertIn('<dt>الرصيد حتى آخر حركة في اليوم</dt><dd>'+paper.balance(closing)+'</dd>',html)
+        self.assertIn('<dt>الرصيد حتى آخر حركة في اليوم</dt><dd>'+paper.balance(day_closing)+'</dd>',html)
         self.assertIn('<dt>الرصيد الحالي (قد يشمل أيامًا لاحقة)</dt><dd>'+paper.balance(before['balance'])+'</dd>',html)
         self.assertEqual(before,self.request(statement_path,owner)[0])
 
