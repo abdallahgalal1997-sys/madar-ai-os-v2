@@ -46,13 +46,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded distribution-day correction
+      - name: Verify exact failed parent, accepted ancestor and bounded test correction
         run: |
           set -euo pipefail
           parent=cb2770e7fe10322e4acbe42ba75f837965ed0d33
-          test "$(git rev-parse HEAD^)" = "$parent"
+          failed=207d8490acb37ba5dda034fb90bb7c65202a7e83
+          test "$(git rev-parse HEAD^)" = "$failed"
+          test "$(git rev-parse HEAD^^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
@@ -68,7 +70,10 @@ jobs:
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact accepted Unity parent; bounded zero-opening stock and distribution-day proof only.')
+          failed='207d8490acb37ba5dda034fb90bb7c65202a7e83'
+          correction=set(subprocess.check_output(['git','diff','--name-only',failed,'HEAD'],text=True).splitlines())
+          assert correction=={'tests/test_distribution_day.py','.github/workflows/madar-operational-preview.yml'},correction
+          print('Exact accepted ancestor; correction changes only the test route and CI guard, no production changes.')
           PY
       - uses: actions/setup-python@v5
         with:

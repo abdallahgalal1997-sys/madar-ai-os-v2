@@ -50,7 +50,17 @@ def distribution_day(t, request, company, foreign, owner, accountant, rep, outsi
     replay(base+'/approve',accountant,{})
     replay(base+'/receive',rep,{'qty':4})
     t.assertEqual((6,4),(stock('main'),stock(rep_id)))
-    sale=replay('/orders',rep,{'customer':customer,'product':product,'qty':3,'stock_source':rep_id})['id']
+    # The production web composer uses the unified document contract on both engines.
+    # /orders is a legacy SQLite-only creation route; /orders/{line} is the shared lifecycle.
+    document=replay('/sales-documents/orders',rep,{
+        'customer':customer,'stock_source':rep_id,
+        'lines':[{'product':product,'qty':3,'expected_unit_price':10000}],
+    })
+    t.assertEqual(30000,document['total'])
+    t.assertEqual(1,len(document['lines']))
+    line=document['lines'][0]
+    t.assertEqual((product,3,30000),(line['product'],line['qty'],line['total']))
+    sale=line['id']
     order='/orders/'+sale
     replay(order+'/approve',accountant,{})
     if fulfill:
