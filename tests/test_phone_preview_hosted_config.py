@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest.mock import patch
 from psycopg.conninfo import conninfo_to_dict
-from preview.phone_https import require_render_acceptance
+from preview.phone_https import require_render_acceptance, require_neon_function_acceptance, NEON_DISABLED_DSN
 from preview.phone_postgres import checked_dsn
 
 HOST = "ep-test-demo.c-9.eu-central-1.aws.neon.tech"
@@ -43,3 +43,21 @@ class HostedPhoneConfigTests(unittest.TestCase):
                     checked_dsn()
             with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_DB_PROVIDER":"render"}),self.assertRaises(ValueError):
                 checked_dsn()
+
+    def test_neon_function_requires_exact_branch_authority_and_disabled_defaults(self):
+        branch="br-test-example"
+        suffix=".compute.c-9.eu-central-1.aws.neon.tech"
+        authority=branch+"-madarphone"+suffix
+        env=dict(ENV,MADAR_PHONE_PREVIEW_HTTP="neon-function-synthetic-approved",
+                 NEON_BRANCH_ID=branch,MADAR_PHONE_PREVIEW_APPROVED_BRANCH=branch,
+                 NEON_FUNCTION_HOST_SUFFIX=suffix,MADAR_PHONE_PREVIEW_HTTPS_HOST=authority,
+                 DATABASE_URL=NEON_DISABLED_DSN,DATABASE_URL_UNPOOLED=NEON_DISABLED_DSN)
+        with patch.dict(os.environ,env,clear=True):
+            self.assertEqual(require_neon_function_acceptance(ADDRESS),authority)
+            for mutation in ({"MADAR_ENV":"production"},{"NEON_BRANCH_ID":"br-other"},
+                             {"NEON_FUNCTION_HOST_SUFFIX":".evil.example"},
+                             {"MADAR_PHONE_PREVIEW_HTTPS_HOST":"elsewhere.example"},
+                             {"DATABASE_URL":"postgresql://owner@localhost:5432/db"},
+                             {"DATABASE_URL_UNPOOLED":""}):
+                with patch.dict(os.environ,mutation),self.assertRaises(ValueError):
+                    require_neon_function_acceptance(ADDRESS)

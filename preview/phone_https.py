@@ -55,6 +55,26 @@ def require_render_acceptance(base_dsn):
         raise ValueError("Invalid Render port.")
     return hostname,int(port)
 
+NEON_DISABLED_DSN = "postgresql://no_access@localhost:1/no_access"
+
+def require_neon_function_acceptance(base_dsn):
+    """Verify branch-scoped Neon ingress and disable both auto-injected owner DSNs."""
+    if (os.environ.get("MADAR_ENV") != "test"
+            or os.environ.get("MADAR_PHONE_PREVIEW_HTTP") != "neon-function-synthetic-approved"):
+        raise ValueError("Explicit Neon synthetic authorization required.")
+    require_neon_address(conninfo_to_dict(base_dsn), operator=False)
+    branch=os.environ.get("NEON_BRANCH_ID","")
+    suffix=os.environ.get("NEON_FUNCTION_HOST_SUFFIX","")
+    if (branch != os.environ.get("MADAR_PHONE_PREVIEW_APPROVED_BRANCH")
+            or not re.fullmatch(r"br-[a-z0-9-]+",branch)
+            or not re.fullmatch(r"\.compute\.[a-z0-9-]+\.[a-z0-9-]+\.aws\.neon\.tech",suffix)
+            or any(os.environ.get(k) != NEON_DISABLED_DSN for k in ("DATABASE_URL","DATABASE_URL_UNPOOLED"))):
+        raise ValueError("Exact branch and disabled default DB credentials required.")
+    authority=branch+"-madarphone"+suffix
+    if authority != os.environ.get("MADAR_PHONE_PREVIEW_HTTPS_HOST"):
+        raise ValueError("Exact approved Neon HTTPS authority required.")
+    return authority
+
 class Runtime:
     database_error = pg.DatabaseError
 
@@ -62,6 +82,8 @@ class Runtime:
         mode=os.environ.get("MADAR_PHONE_PREVIEW_HTTP")
         if mode=="render-synthetic-approved":
             self.authority,self.port=require_render_acceptance(base_dsn)
+        elif mode=="neon-function-synthetic-approved":
+            self.authority,self.port=require_neon_function_acceptance(base_dsn),None
         else:
             require_local_acceptance(base_dsn)
             self.authority,self.port=None,None
@@ -136,28 +158,7 @@ class Runtime:
         self.user(token)
         self.auth.logout(token)
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "MADAR-Preview"
-    sys_version = ""
-    def log_message(self, *args):
-        pass
-
-    def setup(self):
-        super().setup()
-        self.connection.settimeout(10)
-
-    def reply(self, status, body, cookie=None):
-        data=json.dumps(body,ensure_ascii=False,separators=(",",":")).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type","application/json; charset=utf-8")
-        self.send_header("Content-Length",str(len(data)))
-        self.send_header("Cache-Control","no-store")
-        self.send_header("X-Content-Type-Options","nosniff")
-        if cookie is not None:
-            self.send_header("Set-Cookie",cookie)
-        self.end_headers()
-        self.wfile.write(data)
-
+class BootstrapDispatch:
     def token(self):
         jar=SimpleCookie()
         jar.load(self.headers.get("Cookie",""))
@@ -202,8 +203,32 @@ class Handler(BaseHTTPRequestHandler):
         except (pg.DatabaseError,PermissionError,RuntimeError):
             self.reply(503,{"error":"preview_unavailable"})
 
-    do_GET=dispatch
-    do_POST=dispatch
+
+class Handler(BootstrapDispatch, BaseHTTPRequestHandler):
+    server_version = "MADAR-Preview"
+    sys_version = ""
+    def log_message(self, *args):
+        pass
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(10)
+
+    def reply(self, status, body, cookie=None):
+        data=json.dumps(body,ensure_ascii=False,separators=(",",":")).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type","application/json; charset=utf-8")
+        self.send_header("Content-Length",str(len(data)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        if cookie is not None:
+            self.send_header("Set-Cookie",cookie)
+        self.end_headers()
+        self.wfile.write(data)
+
+    do_GET=BootstrapDispatch.dispatch
+    do_POST=BootstrapDispatch.dispatch
+
 
 def make_local_tls_server(runtime, context):
     if (not isinstance(context,ssl.SSLContext) or not isinstance(runtime,Runtime)

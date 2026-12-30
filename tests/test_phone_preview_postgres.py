@@ -1,6 +1,7 @@
 """Real disposable PostgreSQL provisioner acceptance; never a customer DB."""
 from contextlib import closing
 import os
+import asyncio
 import secrets
 import unittest
 import json
@@ -18,6 +19,7 @@ from psycopg.conninfo import make_conninfo, conninfo_to_dict
 from madar import core, postgres_live_http, postgres_storage as pg, postgres_auth, postgres_account_reader, postgres_receipt_writer, postgres_sales_writer, postgres_tenant
 from preview.phone_roles import bind_roles
 from preview.phone_https import Runtime, make_local_tls_server
+from preview.phone_asgi import PhoneASGI
 from preview.phone_postgres import DATABASE, SCHEMA, MARKER, checked_dsn, provision
 from preview.phone_seed import ACCOUNTS, new_credentials
 from tools.run_staging_acceptance import preflight
@@ -197,3 +199,50 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 server.shutdown()
                 worker.join()
                 server.server_close()
+
+            self.verify_asgi_bootstrap(runtime, credentials, primary, other)
+
+    def verify_asgi_bootstrap(self, runtime, credentials, primary, other):
+        authority="localhost:65432"
+        app=PhoneASGI(runtime,authority)
+        async def request(path,body=None,cookie=None,expected=200,extra=(),scheme="https",method=None,host=authority):
+            raw=json.dumps(body).encode() if body is not None else b""
+            headers=[(b"host",host.encode())]
+            if cookie:
+                headers.append((b"cookie",cookie.encode()))
+            if body is not None:
+                headers.extend([(b"content-type",b"application/json"),
+                                (b"content-length",str(len(raw)).encode())])
+            messages=[{"type":"http.request","body":raw,"more_body":False}]
+            replies=[]
+            async def receive(): return messages.pop(0)
+            async def send(msg): replies.append(msg)
+            await app({"type":"http","scheme":scheme,"method":method or ("POST" if body is not None else "GET"),
+                       "path":path,"raw_path":path.encode(),"query_string":b"","headers":headers+list(extra)},receive,send)
+            self.assertEqual(replies[0]["status"],expected,replies[1]["body"])
+            return json.loads(replies[1]["body"]),dict(replies[0]["headers"]).get(b"set-cookie",b"").decode()
+        async def run():
+            await request("/healthz")
+            await request("/healthz",scheme="http",expected=400)
+            await request("/healthz",host="foreign.example",expected=400)
+            await request("/healthz",extra=[(b"host",authority.encode())],expected=400)
+            await request("/api/v1/me",expected=401)
+            await request("/api/v1/login",{"email":ACCOUNTS["owner"],"password":credentials["owner"]},
+                          extra=[(b"origin",b"https://foreign.example")],expected=403)
+            await request("/api/v1/login",{"email":"x","password":"x"*9000},expected=400)
+            await request("/api/v1/me",method="PUT",expected=405)
+            for role in ("owner","accountant","rep","other_owner"):
+                _,header=await request("/api/v1/login",{"email":ACCOUNTS[role],"password":credentials[role]})
+                self.assertIn("Secure",header)
+                self.assertIn("HttpOnly",header)
+                cookie=header.split(";",1)[0]
+                me,_=await request("/api/v1/me",cookie=cookie)
+                own,foreign=(other,primary) if role=="other_owner" else (primary,other)
+                self.assertEqual([c["id"] for c in me["companies"]],[own])
+                customers,_=await request("/api/v1/companies/"+own+"/customers",cookie=cookie)
+                self.assertEqual(len(customers),1 if role in ("rep","other_owner") else 2)
+                await request("/api/v1/companies/"+foreign+"/customers",cookie=cookie,expected=404)
+                await request("/api/v1/companies/"+own+"/orders",{},cookie=cookie,expected=404)
+                await request("/api/v1/logout",{},cookie=cookie)
+                await request("/api/v1/me",cookie=cookie,expected=401)
+        asyncio.run(run())

@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "preview/phone_asgi.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Master DNA identity, existing Unity route motion and shared operational regression"
+    name: "MADAR Unity shared bootstrap ASGI transport and full operational regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -48,30 +48,27 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded Unity identity/motion preparation
+      - name: Verify exact accepted parent and bounded shared ASGI transport
         run: |
           set -euo pipefail
-          parent=f7d9db888798bdecf1f1033b8d5b4f8a5d3d4a43
+          parent=6f765dac27a23f6a8fa28873fbad4826b7c26d86
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='f7d9db888798bdecf1f1033b8d5b4f8a5d3d4a43'
+          parent='6f765dac27a23f6a8fa28873fbad4826b7c26d86'
           allowed={
-              'android/src/main/java/com/madar/field/MadarPalette.java',
-              'android/tests/MadarPaletteTest.java',
-              'design/madar-unity-tokens.json',
-              'docs/unity/REFERENCE-BINDING.md',
-              'tools/check_unity_tokens.py',
-              'web/experiences.css',
-              'preview/operating_workspace.py',
+              'preview/phone_https.py',
+              'preview/phone_asgi.py',
+              'tests/test_phone_preview_postgres.py',
+              'tests/test_phone_preview_hosted_config.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact accepted parent; bounded owner-reference palette, route motion and actual browser assertions only.')
+          print('Exact accepted Unity parent; bounded shared ASGI transport only.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -107,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest -v test_phone_preview_hosted_config 2>&1 | tee ux-evidence/phone-hosted-config.log
-          grep -q '^Ran 2 tests ' ux-evidence/phone-hosted-config.log
+          grep -q '^Ran 3 tests ' ux-evidence/phone-hosted-config.log
           grep -q '^OK$' ux-evidence/phone-hosted-config.log
       - name: Verify existing JavaScript contracts
         run: |
@@ -165,7 +162,7 @@ jobs:
           python - <<'PY'
           import json
           r=json.load(open('ux-evidence/full-regression.json'))
-          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=742 and r['skipped']==r['failures']==r['errors']==0
+          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=744 and r['skipped']==r['failures']==r['errors']==0
           PY
       - name: Android core regression
         run: |
@@ -175,7 +172,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-unity-reference-motion-verified
+          name: madar-phone-neon-asgi-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn
