@@ -35,7 +35,8 @@ def bind_roles():
         users = {r["email"] for r in pg.rows(db,"SELECT email FROM users")}
         if users != set(ACCOUNTS.values()) | {MASTER, "system:dispatch-overdue"}:
             raise ValueError("Unexpected synthetic identities.")
-        companies = [r["id"] for r in pg.rows(db,"SELECT id FROM companies ORDER BY id")]
+        labels = {r["id"]:r["name"] for r in pg.rows(db,"SELECT id,name FROM companies ORDER BY id")}
+        companies = list(labels)
         if len(companies) != 2 or pg.one(db,"SELECT count(*) AS n FROM tenant_bindings")["n"]:
             raise ValueError("Fresh synthetic company scope required.")
         if pg.one(db,"SELECT count(*) AS n FROM sessions")["n"]:
@@ -62,4 +63,4 @@ def bind_roles():
         db.execute("CREATE TABLE phone_preview_role_marker (scope text PRIMARY KEY CHECK(scope='synthetic-phone-role-bindings-v1'))")
         db.execute("INSERT INTO phone_preview_role_marker VALUES ('synthetic-phone-role-bindings-v1')")
         db.execute("REVOKE ALL ON phone_preview_role_marker FROM PUBLIC")
-        return {"auth":auth,"accounts":accounts,"workspace":workspace,"receipts":receipts,"sales":sales}
+        return {"auth":auth,"accounts":accounts,"workspace":workspace,"receipts":receipts,"sales":sales,"company_labels":labels}

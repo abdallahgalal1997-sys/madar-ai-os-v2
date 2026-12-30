@@ -5,14 +5,19 @@ import secrets
 import unittest
 import json
 import tempfile
+import ssl
+import subprocess
+from http.client import HTTPSConnection
+from threading import Thread
 from pathlib import Path
 from unittest.mock import patch
 
 from psycopg import connect, sql
-from psycopg.conninfo import make_conninfo
+from psycopg.conninfo import make_conninfo, conninfo_to_dict
 
 from madar import core, postgres_live_http, postgres_storage as pg, postgres_auth, postgres_account_reader, postgres_receipt_writer, postgres_sales_writer, postgres_tenant
 from preview.phone_roles import bind_roles
+from preview.phone_https import Runtime, make_local_tls_server
 from preview.phone_postgres import DATABASE, SCHEMA, MARKER, checked_dsn, provision
 from preview.phone_seed import ACCOUNTS, new_credentials
 from tools.run_staging_acceptance import preflight
@@ -99,6 +104,7 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     with self.assertRaises((ValueError, core.Problem, PermissionError)):
                         with postgres_tenant.tenant_transaction(scoped,SCHEMA,other):
                             self.fail("Cross-company role accepted.")
+                self.verify_tls_bootstrap(dsn, credentials, bindings, configs, Path(tmp))
             with closing(pg.connect(dsn,SCHEMA)) as db:
                 self.assertEqual(pg.one(db,"SELECT scope FROM phone_preview_marker")["scope"],MARKER)
                 identities={}
@@ -125,3 +131,69 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     with pg.write(db):
                         core.revoke_session(db,token,backend=pg)
                 self.assertEqual(pg.one(db,"SELECT count(*) AS n FROM sessions")["n"],0)
+
+    def verify_tls_bootstrap(self, dsn, credentials, bindings, configs, root):
+        address=conninfo_to_dict(dsn)
+        base=make_conninfo(**{key:address[key] for key in ("host","port","dbname","sslmode")})
+        cert,key=root/"preview-cert.pem",root/"preview-key.pem"
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-nodes",
+                        "-keyout",str(key),"-out",str(cert),"-days","1","-subj","/CN=localhost",
+                        "-addext","subjectAltName=DNS:localhost"],check=True,
+                       stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version=ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(cert,key)
+        client_context=ssl.create_default_context(cafile=str(cert))
+        with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_HTTP":"local-tls-acceptance"}):
+            with self.assertRaises(ValueError):
+                Runtime(dsn, configs["auth"],configs["workspace"],bindings["company_labels"])
+            runtime=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"])
+            server=make_local_tls_server(runtime,context)
+            worker=Thread(target=server.serve_forever,daemon=True)
+            worker.start()
+            try:
+                def req(path,body=None,cookie=None,expected=200,origin=None):
+                    headers={}
+                    if cookie:
+                        headers["Cookie"]=cookie
+                    if origin:
+                        headers["Origin"]=origin
+                    if body is not None:
+                        headers["Content-Type"]="application/json"
+                    with closing(HTTPSConnection("localhost",server.server_port,context=client_context,timeout=10)) as conn:
+                        conn.request("GET" if body is None else "POST",path,None if body is None else json.dumps(body),headers)
+                        response=conn.getresponse()
+                        raw=response.read()
+                        self.assertEqual(response.status,expected)
+                        return json.loads(raw),response.getheader("Set-Cookie","")
+                req("/healthz")
+                req("/api/v1/me",expected=401)
+                req("/api/v1/login",{"email":ACCOUNTS["owner"],"password":"wrong-password"},expected=401)
+                req("/api/v1/login",{"email":ACCOUNTS["owner"],"password":credentials["owner"]},expected=403,origin="https://foreign.example")
+                company_ids={label:company for company,label in bindings["company_labels"].items()}
+                primary=company_ids["شركة مدار التجريبية"]
+                other=company_ids["شركة اختبار العزل"]
+                for role in ("owner","accountant","rep","other_owner"):
+                    result,header=req("/api/v1/login",{"email":ACCOUNTS[role],"password":credentials[role]})
+                    self.assertTrue(result["ok"])
+                    self.assertIn("Secure",header)
+                    self.assertIn("HttpOnly",header)
+                    cookie=header.split(";",1)[0]
+                    me,_=req("/api/v1/me",cookie=cookie)
+                    self.assertEqual(me["email"],ACCOUNTS[role])
+                    own=other if role=="other_owner" else primary
+                    foreign=primary if role=="other_owner" else other
+                    self.assertEqual([c["id"] for c in me["companies"]],[own])
+                    status,_=req("/api/v1/mobile/status",cookie=cookie)
+                    self.assertEqual(status["account"],ACCOUNTS[role])
+                    self.assertFalse(status["companies"][0]["field_allowed"])
+                    customers,_=req("/api/v1/companies/"+own+"/customers",cookie=cookie)
+                    self.assertEqual(len(customers),1 if role in ("rep","other_owner") else 2)
+                    req("/api/v1/companies/"+foreign+"/customers",cookie=cookie,expected=404)
+                    req("/api/v1/companies/"+own+"/orders",{},cookie=cookie,expected=404)
+                    req("/api/v1/logout",{},cookie=cookie)
+                    req("/api/v1/me",cookie=cookie,expected=401)
+            finally:
+                server.shutdown()
+                worker.join()
+                server.server_close()

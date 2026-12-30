@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR isolated PostgreSQL role binding and shared transaction regression"
+    name: "MADAR restricted HTTPS bootstrap and shared transaction regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -51,25 +51,23 @@ jobs:
       - name: Verify exact accepted parent and bounded phone preview preparation
         run: |
           set -euo pipefail
-          parent=51728e3e5ce3814ad2c101668793fd2fac8f4e7c
+          parent=2157bbc78b31c44949f7ff6c1ad93c972ac6f0c1
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='51728e3e5ce3814ad2c101668793fd2fac8f4e7c'
+          parent='2157bbc78b31c44949f7ff6c1ad93c972ac6f0c1'
           allowed={
-              'madar/postgres_auth.py',
-              'madar/postgres_account_reader.py',
-              'madar/postgres_receipt_writer.py',
               'preview/phone_roles.py',
+              'preview/phone_https.py',
               'tests/test_phone_preview_postgres.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact accepted parent; existing staging wrappers unchanged in authorization, shared transaction grants.')
+          print('Exact accepted parent; restricted local TLS bootstrap only.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -167,7 +165,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-phone-postgres-roles-verified
+          name: madar-phone-https-bootstrap-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn
