@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "preview/phone_asgi.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["madar/core.py", "tests/test_distribution_day.py", "android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "preview/phone_asgi.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Unity shared bootstrap ASGI transport and full operational regression"
+    name: "MADAR distribution day and zero-opening stock full operational regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -48,27 +48,27 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded shared ASGI transport
+      - name: Verify exact accepted parent and bounded distribution-day correction
         run: |
           set -euo pipefail
-          parent=6f765dac27a23f6a8fa28873fbad4826b7c26d86
+          parent=cb2770e7fe10322e4acbe42ba75f837965ed0d33
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='6f765dac27a23f6a8fa28873fbad4826b7c26d86'
+          parent='cb2770e7fe10322e4acbe42ba75f837965ed0d33'
           allowed={
-              'preview/phone_https.py',
-              'preview/phone_asgi.py',
-              'tests/test_phone_preview_postgres.py',
-              'tests/test_phone_preview_hosted_config.py',
+              'madar/core.py',
+              'web/app.js',
+              'tests/test_distribution_day.py',
+              'preview/operating_workspace.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact accepted Unity parent; bounded shared ASGI transport only.')
+          print('Exact accepted Unity parent; bounded zero-opening stock and distribution-day proof only.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -138,6 +138,12 @@ jobs:
           python -m unittest -v test_postgres_http_staging.PostgresHTTPTests.test_native_custody_read_contract 2>&1 | tee ux-evidence/native-custody-contract.log
           grep -q '^Ran 1 test ' ux-evidence/native-custody-contract.log
           grep -q '^OK$' ux-evidence/native-custody-contract.log
+      - name: Verify full distribution-day workflow on SQLite and disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_distribution_day 2>&1 | tee ux-evidence/distribution-day.log
+          grep -q '^Ran 2 tests ' ux-evidence/distribution-day.log
+          grep -q '^OK$' ux-evidence/distribution-day.log
       - name: Verify Cairo-day printed invoice and scoped read
         run: |
           set -euo pipefail
@@ -162,7 +168,7 @@ jobs:
           python - <<'PY'
           import json
           r=json.load(open('ux-evidence/full-regression.json'))
-          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=744 and r['skipped']==r['failures']==r['errors']==0
+          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=746 and r['skipped']==r['failures']==r['errors']==0
           PY
       - name: Android core regression
         run: |
@@ -172,7 +178,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-phone-neon-asgi-verified
+          name: madar-distribution-day-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

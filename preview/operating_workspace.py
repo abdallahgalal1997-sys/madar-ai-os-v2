@@ -413,6 +413,21 @@ class OperatingWorkspace(unittest.TestCase):
                     expect(records).to_have_attribute("data-record-layout","cards")
                     page.set_viewport_size({"width":1440,"height":960})
                     proof["responsive_content_cards_table_switch_and_single_action_sheet"]=True
+                    # A new catalog SKU starts at zero before a purchase; do not invent opening stock.
+                    navigate(page,"inventory")
+                    catalog_tab=page.locator(".operating-page:not([hidden]) .operating-task-tabs").get_by_role("button",name="إدارة الأصناف والأسعار",exact=True)
+                    if catalog_tab.count():catalog_tab.click()
+                    stock_input=page.locator(".operating-page:not([hidden]) input[name=stock]")
+                    expect(stock_input).to_have_count(1)
+                    expect(stock_input).to_be_visible()
+                    expect(stock_input).to_have_attribute("min","0")
+                    expect(stock_input).to_have_value("0")
+                    self.assertTrue(stock_input.evaluate("(n)=>n.checkValidity()"))
+                    stock_input.fill("-1")
+                    self.assertFalse(stock_input.evaluate("(n)=>n.checkValidity()"))
+                    stock_input.fill("0")
+                    self.assertTrue(stock_input.evaluate("(n)=>n.checkValidity()"))
+                    proof["catalog_zero_opening_stock_control"]=True
                     page.locator(".operating-account > summary").click()
                     page.locator(".operating-signout").click()
                     expect(page.locator("input[name=email]")).to_be_visible()

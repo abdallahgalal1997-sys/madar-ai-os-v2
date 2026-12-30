@@ -277,7 +277,10 @@ def add_product(db, company, user, data, *, postgres=False):
     from madar import procurement_storage as st
     category = product_category(db,company,data.get('category'),postgres=postgres)
     product = identifier()
-    stock = integer(data, 'stock')
+    # New catalog items may begin at zero before the first purchase receipt.
+    stock = data.get('stock')
+    if type(stock) is not int or not 0 <= stock <= 1_000_000_000:
+        raise Problem(400, 'invalid_stock')
     statement=('INSERT INTO products(company,id,name,price,stock,reserved) VALUES (?,?,?,?,?,0)' if postgres else
                'INSERT INTO products(company,id,name,price,stock) VALUES (?,?,?,?,?)')
     st.execute(db,statement,(company,product,field(data,'name'),integer(data,'price'),stock),postgres=postgres)

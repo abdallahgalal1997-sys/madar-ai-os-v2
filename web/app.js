@@ -5287,7 +5287,7 @@ function productManagementControls(data,unassigned,refresh,editable){
     const newProduct = form([
       label('الاسم',input('name')),
       label('السعر بالجنيه',amount('price')),
-      label('الكمية الافتتاحية',input('stock','number',{min:1,step:1,max:1000000000})),
+      label('الكمية الافتتاحية',input('stock','number',{min:0,step:1,max:1000000000,value:'0'})),
       label('التصنيف',select('category',unassigned))
     ],'إضافة صنف',fields => refresh('/products',
       {...fields,category:fields.category || null,price:cents(fields.price),stock:Number(fields.stock)},'تم تسجيل الصنف.',true));
