@@ -94,53 +94,62 @@ def bind(dsn, schema, principal, company, *, extend=None):
     if dsn != os.environ['MADAR_TEST_POSTGRES_DSN'] or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
         raise ValueError('Receipt writer binding requires the isolated C14 staging schema.')
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
-        pg.lock_schema_migrations(db,schema)
-        if [row['version'] for row in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41)),list(range(1,42))):
-            raise ValueError('Receipt writer binding requires PostgreSQL migration 035–041.')
-        role = postgres_tenant.eligible_role(db,schema,principal)
-        if role is None or not pg.one(db,'SELECT id FROM companies WHERE id=%s',company):
-            raise ValueError('Use a dedicated unprivileged login and an existing company.')
-        if pg.one(db,'SELECT company FROM tenant_bindings WHERE principal=%s',role['oid']):
-            raise ValueError('Use an unbound login for the receipt writer.')
-        if pg.one(db, """
-            SELECT EXISTS (
-                SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f')
-                  AND (has_table_privilege(%s,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                   OR has_any_column_privilege(%s,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
-            ) AS granted
-        """,schema,principal,principal)['granted']:
-            raise ValueError('Use a fresh receipt writer login without existing relation privileges.')
+        _bind_in_transaction(db, schema, principal, company, extend=extend)
 
-        db.execute('INSERT INTO tenant_bindings(principal,company) VALUES (%s,%s)', (role['oid'],company))
-        login, namespace = sql.Identifier(principal), sql.Identifier(schema)
-        db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(namespace,login))
-        db.execute(sql.SQL(ALLOCATOR).format(schema=namespace))
-        allocator = sql.Identifier(schema,'receipt_write_sequences')
-        db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}(text) FROM PUBLIC').format(allocator))
-        db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {}(text) TO {}').format(allocator,login))
-        for access, projections in (('SELECT',READ_COLUMNS|opening_projection(db)),('INSERT',INSERT_COLUMNS)):
-            for relation, fields in projections.items():
-                db.execute(sql.SQL('GRANT {} ({}) ON {} TO {}').format(
-                    sql.SQL(access),sql.SQL(', ').join(map(sql.Identifier,fields)),
-                    sql.Identifier(schema,relation),login))
 
-        scope = sql.SQL(COMPANY_SCOPE).format(schema=namespace)
-        policy = sql.Identifier('stage_receipts_'+str(role['oid']))
-        for relation in ('commands','outbox'):
-            db.execute(sql.SQL('ALTER TABLE {} ENABLE ROW LEVEL SECURITY').format(sql.Identifier(schema,relation)))
-        for relation in ('commands','access_releases'):
-            db.execute(sql.SQL('CREATE POLICY {} ON {} FOR SELECT TO {} USING ({})').format(
-                policy,sql.Identifier(schema,relation),login,scope))
-        db.execute(sql.SQL('CREATE POLICY {} ON {} FOR INSERT TO {} WITH CHECK ({})').format(
-            sql.Identifier('stage_receipts_insert_'+str(role['oid'])),sql.Identifier(schema,'commands'),login,scope))
-        for relation, expression in CHECKS.items():
-            check = sql.SQL(expression).format(schema=namespace)
-            mode = sql.SQL('RESTRICTIVE') if relation != 'outbox' else sql.SQL('PERMISSIVE')
-            db.execute(sql.SQL('CREATE POLICY {} ON {} AS {} FOR INSERT TO {} WITH CHECK ({})').format(
-                policy,sql.Identifier(schema,relation),mode,login,check))
-        if extend is not None:
-            extend(db, schema, login, role['oid'])
+def _bind_in_transaction(db, schema, principal, company, *, extend=None):
+    """Grant the existing contract inside an explicitly authorized owner transaction."""
+    from psycopg.pq import TransactionStatus
+    if db.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError('Binding requires an active database transaction.')
+    pg.lock_schema_migrations(db,schema)
+    if [row['version'] for row in pg.rows(db,'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41)),list(range(1,42))):
+        raise ValueError('Receipt writer binding requires PostgreSQL migration 035–041.')
+    role = postgres_tenant.eligible_role(db,schema,principal)
+    if role is None or not pg.one(db,'SELECT id FROM companies WHERE id=%s',company):
+        raise ValueError('Use a dedicated unprivileged login and an existing company.')
+    if pg.one(db,'SELECT company FROM tenant_bindings WHERE principal=%s',role['oid']):
+        raise ValueError('Use an unbound login for the receipt writer.')
+    if pg.one(db, """
+        SELECT EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f')
+              AND (has_table_privilege(%s,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+               OR has_any_column_privilege(%s,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
+        ) AS granted
+    """,schema,principal,principal)['granted']:
+        raise ValueError('Use a fresh receipt writer login without existing relation privileges.')
+
+    db.execute('INSERT INTO tenant_bindings(principal,company) VALUES (%s,%s)', (role['oid'],company))
+    login, namespace = sql.Identifier(principal), sql.Identifier(schema)
+    db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(namespace,login))
+    db.execute(sql.SQL(ALLOCATOR).format(schema=namespace))
+    allocator = sql.Identifier(schema,'receipt_write_sequences')
+    db.execute(sql.SQL('REVOKE ALL ON FUNCTION {}(text) FROM PUBLIC').format(allocator))
+    db.execute(sql.SQL('GRANT EXECUTE ON FUNCTION {}(text) TO {}').format(allocator,login))
+    for access, projections in (('SELECT',READ_COLUMNS|opening_projection(db)),('INSERT',INSERT_COLUMNS)):
+        for relation, fields in projections.items():
+            db.execute(sql.SQL('GRANT {} ({}) ON {} TO {}').format(
+                sql.SQL(access),sql.SQL(', ').join(map(sql.Identifier,fields)),
+                sql.Identifier(schema,relation),login))
+
+    scope = sql.SQL(COMPANY_SCOPE).format(schema=namespace)
+    policy = sql.Identifier('stage_receipts_'+str(role['oid']))
+    for relation in ('commands','outbox'):
+        db.execute(sql.SQL('ALTER TABLE {} ENABLE ROW LEVEL SECURITY').format(sql.Identifier(schema,relation)))
+    for relation in ('commands','access_releases'):
+        db.execute(sql.SQL('CREATE POLICY {} ON {} FOR SELECT TO {} USING ({})').format(
+            policy,sql.Identifier(schema,relation),login,scope))
+    db.execute(sql.SQL('CREATE POLICY {} ON {} FOR INSERT TO {} WITH CHECK ({})').format(
+        sql.Identifier('stage_receipts_insert_'+str(role['oid'])),sql.Identifier(schema,'commands'),login,scope))
+    for relation, expression in CHECKS.items():
+        check = sql.SQL(expression).format(schema=namespace)
+        mode = sql.SQL('RESTRICTIVE') if relation != 'outbox' else sql.SQL('PERMISSIVE')
+        db.execute(sql.SQL('CREATE POLICY {} ON {} AS {} FOR INSERT TO {} WITH CHECK ({})').format(
+            policy,sql.Identifier(schema,relation),mode,login,check))
+    if extend is not None:
+        extend(db, schema, login, role['oid'])
+
 
 
 class ReceiptWriter:

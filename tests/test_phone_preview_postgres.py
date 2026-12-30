@@ -3,12 +3,16 @@ from contextlib import closing
 import os
 import secrets
 import unittest
+import json
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
 from psycopg import connect, sql
 from psycopg.conninfo import make_conninfo
 
-from madar import core, postgres_live_http, postgres_storage as pg
+from madar import core, postgres_live_http, postgres_storage as pg, postgres_auth, postgres_account_reader, postgres_receipt_writer, postgres_sales_writer, postgres_tenant
+from preview.phone_roles import bind_roles
 from preview.phone_postgres import DATABASE, SCHEMA, MARKER, checked_dsn, provision
 from preview.phone_seed import ACCOUNTS, new_credentials
 from tools.run_staging_acceptance import preflight
@@ -33,16 +37,19 @@ class PhonePreviewPostgresTests(unittest.TestCase):
         login = "phone_seed_" + secrets.token_hex(8)
         password = secrets.token_urlsafe(32)
         with closing(connect(admin, autocommit=True)) as db:
-            db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(sql.Identifier(login),sql.Literal(password)))
+            db.execute(sql.SQL("CREATE ROLE {} LOGIN CREATEROLE PASSWORD {}").format(sql.Identifier(login),sql.Literal(password)))
         def drop_role():
             with closing(connect(admin,autocommit=True)) as db:
                 db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(login)))
         self.addCleanup(drop_role)
         with closing(connect(admin, autocommit=True)) as db:
             db.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(sql.Identifier(DATABASE),sql.Identifier(login)))
+        created_runtime_roles=[]
         def drop_database():
             with closing(connect(admin,autocommit=True)) as db:
                 db.execute(sql.SQL("DROP DATABASE {}").format(sql.Identifier(DATABASE)))
+                for principal in created_runtime_roles:
+                    db.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(principal)))
         self.addCleanup(drop_database)
         dsn=make_conninfo(admin,dbname=DATABASE,user=login,password=password,sslmode="disable")
         credentials=new_credentials()
@@ -54,6 +61,44 @@ class PhonePreviewPostgresTests(unittest.TestCase):
             self.assertFalse(result["runtime_enabled"])
             with self.assertRaisesRegex(ValueError,"not empty"):
                 provision(new_credentials())
+            bindings=bind_roles()
+            created_runtime_roles.append(bindings["auth"]["user"])
+            for kind in ("accounts","workspace","receipts","sales"):
+                created_runtime_roles.extend(info["user"] for info in bindings[kind].values())
+            self.assertEqual(len(set(created_runtime_roles)),9)
+            with self.assertRaisesRegex(ValueError,"already bound"):
+                bind_roles()
+            with tempfile.TemporaryDirectory() as tmp:
+                configs={}
+                for kind, config in bindings.items():
+                    p=Path(tmp)/(kind+".json")
+                    p.touch(mode=0o600)
+                    p.write_text(json.dumps(config))
+                    configs[kind]=p
+                auth=postgres_auth.Authentication(dsn,SCHEMA,configs["auth"])
+                readers=postgres_account_reader.AccountReader(dsn,SCHEMA,configs["accounts"])
+                workspace=postgres_account_reader.WorkspaceReader(dsn,SCHEMA,configs["workspace"])
+                receipts=postgres_receipt_writer.ReceiptWriter(dsn,SCHEMA,configs["receipts"])
+                sales=postgres_sales_writer.SalesWriter(dsn,SCHEMA,configs["sales"])
+                self.assertTrue(auth.restricted)
+                self.assertEqual(len(readers.dsns),2)
+                self.assertEqual(len(workspace.dsns),2)
+                self.assertEqual(len(receipts.dsns),2)
+                self.assertEqual(len(sales.dsns),2)
+                token=auth.login({"email":ACCOUNTS["rep"],"password":credentials["rep"]})
+                self.assertEqual(auth.identity(token)["email"],ACCOUNTS["rep"])
+                auth.logout(token)
+                from psycopg.errors import InsufficientPrivilege
+                with closing(pg.connect(auth.dsn,SCHEMA)) as auth_db:
+                    with self.assertRaises(InsufficientPrivilege):
+                        auth_db.execute("SELECT id FROM customers")
+                company, other=sorted(sales.dsns)
+                with closing(pg.connect(sales.dsns[company],SCHEMA)) as scoped:
+                    with postgres_tenant.tenant_transaction(scoped,SCHEMA,company):
+                        self.assertEqual(pg.rows(scoped,"SELECT id FROM products WHERE company=%s",other),[])
+                    with self.assertRaises((ValueError, core.Problem, PermissionError)):
+                        with postgres_tenant.tenant_transaction(scoped,SCHEMA,other):
+                            self.fail("Cross-company role accepted.")
             with closing(pg.connect(dsn,SCHEMA)) as db:
                 self.assertEqual(pg.one(db,"SELECT scope FROM phone_preview_marker")["scope"],MARKER)
                 identities={}

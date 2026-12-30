@@ -19,26 +19,35 @@ def bind(dsn, schema, principal):
     if dsn != os.environ['MADAR_TEST_POSTGRES_DSN'] or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
         raise ValueError('Authentication binding requires the isolated C14 staging schema.')
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
-        pg.lock_schema_migrations(db, schema)
-        if [row['version'] for row in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41)),list(range(1,42))):
-            raise ValueError('Authentication binding requires PostgreSQL migration 035–041.')
-        if postgres_tenant.eligible_role(db, schema, principal) is None:
-            raise ValueError('Use a dedicated unprivileged authentication login.')
-        if pg.one(db, """
-            SELECT EXISTS (
-                SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f')
-                AND (has_table_privilege(%s,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-                     OR has_any_column_privilege(%s,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
-            ) AS granted
-        """,schema,principal,principal)['granted']:
-            raise ValueError('Use a fresh login without existing relation privileges.')
-        login = sql.Identifier(principal)
-        db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(schema),login))
-        db.execute(sql.SQL('GRANT SELECT (id,email,password,master) ON {} TO {}').format(
-            sql.Identifier(schema,'users'),login))
-        db.execute(sql.SQL('GRANT SELECT (token_hash,user_id,expires), INSERT (token_hash,user_id,expires), DELETE ON {} TO {}').format(
-            sql.Identifier(schema,'sessions'),login))
+        _bind_in_transaction(db, schema, principal)
+
+
+def _bind_in_transaction(db, schema, principal):
+    """Grant the existing contract inside an explicitly authorized owner transaction."""
+    from psycopg.pq import TransactionStatus
+    if db.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError('Binding requires an active database transaction.')
+    pg.lock_schema_migrations(db, schema)
+    if [row['version'] for row in pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41)),list(range(1,42))):
+        raise ValueError('Authentication binding requires PostgreSQL migration 035–041.')
+    if postgres_tenant.eligible_role(db, schema, principal) is None:
+        raise ValueError('Use a dedicated unprivileged authentication login.')
+    if pg.one(db, """
+        SELECT EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f')
+            AND (has_table_privilege(%s,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                 OR has_any_column_privilege(%s,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))
+        ) AS granted
+    """,schema,principal,principal)['granted']:
+        raise ValueError('Use a fresh login without existing relation privileges.')
+    login = sql.Identifier(principal)
+    db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(schema),login))
+    db.execute(sql.SQL('GRANT SELECT (id,email,password,master) ON {} TO {}').format(
+        sql.Identifier(schema,'users'),login))
+    db.execute(sql.SQL('GRANT SELECT (token_hash,user_id,expires), INSERT (token_hash,user_id,expires), DELETE ON {} TO {}').format(
+        sql.Identifier(schema,'sessions'),login))
+
 
 
 class Authentication:

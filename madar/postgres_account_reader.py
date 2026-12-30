@@ -55,44 +55,53 @@ def bind(dsn, schema, principal, company, *, workspace=False):
     if dsn != os.environ['MADAR_TEST_POSTGRES_DSN'] or not re.fullmatch(r'madar_pilot_c14_[a-f0-9]{32}', schema):
         raise ValueError('Account reader binding requires the isolated C14 staging schema.')
     with closing(pg.connect(dsn, schema)) as db, pg.write(db):
-        pg.lock_schema_migrations(db, schema)
-        versions = pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')
-        if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41)),list(range(1,42))):
-            raise ValueError('Account reader binding requires PostgreSQL migration 035–041.')
-        role = postgres_tenant.eligible_role(db, schema, principal)
-        if role is None or not pg.one(db, 'SELECT id FROM companies WHERE id=%s', company):
-            raise ValueError('Use a dedicated unprivileged login and an existing company.')
-        if pg.one(db, 'SELECT company FROM tenant_bindings WHERE principal=%s', role['oid']):
-            raise ValueError('Use an unbound login for this account reader.')
-        if pg.one(db, """
-            SELECT EXISTS (
-                SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f')
-                AND (has_table_privilege(%s,c.oid,'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-                  OR has_any_column_privilege(%s,c.oid,'SELECT, INSERT, UPDATE, REFERENCES'))
-            ) AS granted
-        """,schema,principal,principal)['granted']:
-            raise ValueError('Use a fresh account reader login without existing relation privileges.')
-        db.execute('INSERT INTO tenant_bindings(principal,company) VALUES (%s,%s)', (role['oid'],company))
-        login = sql.Identifier(principal)
-        db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(schema),login))
-        projections = PROJECTIONS | opening_projection(db)
-        if workspace:
-            projections.update(WORKSPACE_PROJECTIONS)
-        for relation, fields in projections.items():
-            db.execute(sql.SQL('GRANT SELECT ({}) ON {} TO {}').format(
-                sql.SQL(', ').join(map(sql.Identifier,fields)),sql.Identifier(schema,relation),login))
-        if workspace:
-            for relation in WORKSPACE_POLICY_TABLES:
-                scope = sql.SQL("""
-                    company=current_setting('madar.company',true)
-                    AND EXISTS (SELECT 1 FROM {} b WHERE b.company={}.company
-                        AND b.principal=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=SESSION_USER))
-                """).format(sql.Identifier(schema,'tenant_bindings'),sql.Identifier(relation))
-                for mode in ('PERMISSIVE','RESTRICTIVE'):
-                    name = sql.Identifier(f"staff_workspace_{mode.lower()}_{role['oid']}")
-                    db.execute(sql.SQL('CREATE POLICY {} ON {} AS {} FOR SELECT TO {} USING ({})').format(
-                        name,sql.Identifier(schema,relation),sql.SQL(mode),login,scope))
+        _bind_in_transaction(db, schema, principal, company, workspace=workspace)
+
+
+def _bind_in_transaction(db, schema, principal, company, *, workspace=False):
+    """Grant the existing contract inside an explicitly authorized owner transaction."""
+    from psycopg.pq import TransactionStatus
+    if db.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError('Binding requires an active database transaction.')
+    pg.lock_schema_migrations(db, schema)
+    versions = pg.rows(db, 'SELECT version FROM storage_migrations ORDER BY version')
+    if [row['version'] for row in versions] not in (list(range(1,36)),list(range(1,37)),list(range(1,38)),list(range(1,39)),list(range(1,40)),list(range(1,41)),list(range(1,42))):
+        raise ValueError('Account reader binding requires PostgreSQL migration 035–041.')
+    role = postgres_tenant.eligible_role(db, schema, principal)
+    if role is None or not pg.one(db, 'SELECT id FROM companies WHERE id=%s', company):
+        raise ValueError('Use a dedicated unprivileged login and an existing company.')
+    if pg.one(db, 'SELECT company FROM tenant_bindings WHERE principal=%s', role['oid']):
+        raise ValueError('Use an unbound login for this account reader.')
+    if pg.one(db, """
+        SELECT EXISTS (
+            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+            WHERE n.nspname=%s AND c.relkind IN ('r','p','v','m','f')
+            AND (has_table_privilege(%s,c.oid,'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+              OR has_any_column_privilege(%s,c.oid,'SELECT, INSERT, UPDATE, REFERENCES'))
+        ) AS granted
+    """,schema,principal,principal)['granted']:
+        raise ValueError('Use a fresh account reader login without existing relation privileges.')
+    db.execute('INSERT INTO tenant_bindings(principal,company) VALUES (%s,%s)', (role['oid'],company))
+    login = sql.Identifier(principal)
+    db.execute(sql.SQL('GRANT USAGE ON SCHEMA {} TO {}').format(sql.Identifier(schema),login))
+    projections = PROJECTIONS | opening_projection(db)
+    if workspace:
+        projections.update(WORKSPACE_PROJECTIONS)
+    for relation, fields in projections.items():
+        db.execute(sql.SQL('GRANT SELECT ({}) ON {} TO {}').format(
+            sql.SQL(', ').join(map(sql.Identifier,fields)),sql.Identifier(schema,relation),login))
+    if workspace:
+        for relation in WORKSPACE_POLICY_TABLES:
+            scope = sql.SQL("""
+                company=current_setting('madar.company',true)
+                AND EXISTS (SELECT 1 FROM {} b WHERE b.company={}.company
+                    AND b.principal=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=SESSION_USER))
+            """).format(sql.Identifier(schema,'tenant_bindings'),sql.Identifier(relation))
+            for mode in ('PERMISSIVE','RESTRICTIVE'):
+                name = sql.Identifier(f"staff_workspace_{mode.lower()}_{role['oid']}")
+                db.execute(sql.SQL('CREATE POLICY {} ON {} AS {} FOR SELECT TO {} USING ({})').format(
+                    name,sql.Identifier(schema,relation),sql.SQL(mode),login,scope))
+
 
 
 def unique_binding_fields(pairs):
