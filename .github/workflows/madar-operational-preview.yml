@@ -46,37 +46,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 4
+          fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact repair lineage and bounded authorization test correction
+      - name: Verify exact accepted parent and bounded hosted customer reads
         run: |
           set -euo pipefail
-          parent=cb2770e7fe10322e4acbe42ba75f837965ed0d33
-          failed=207d8490acb37ba5dda034fb90bb7c65202a7e83
-          retry=a41bcecfc9e7b43f7cf971f1593e36ff5cea43c7
-          test "$(git rev-parse HEAD^)" = "$retry"
-          test "$(git rev-parse HEAD^^)" = "$failed"
-          test "$(git rev-parse HEAD^^^)" = "$parent"
+          parent=02f72c1b08d96afd0cddf28c3c0849f8aaf1d9e4
+          test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='cb2770e7fe10322e4acbe42ba75f837965ed0d33'
-          allowed={
-              'madar/core.py',
-              'web/app.js',
-              'tests/test_distribution_day.py',
-              'preview/operating_workspace.py',
-              '.github/workflows/madar-operational-preview.yml',
-          }
+          parent='02f72c1b08d96afd0cddf28c3c0849f8aaf1d9e4'
+          allowed={'madar/postgres_http.py','preview/phone_https.py','tests/test_phone_preview_postgres.py','.github/workflows/madar-operational-preview.yml'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          failed='207d8490acb37ba5dda034fb90bb7c65202a7e83'
-          retry='a41bcecfc9e7b43f7cf971f1593e36ff5cea43c7'
-          correction=set(subprocess.check_output(['git','diff','--name-only',retry,'HEAD'],text=True).splitlines())
-          assert correction=={'tests/test_distribution_day.py','.github/workflows/madar-operational-preview.yml'},correction
-          print('Exact accepted ancestor; correction changes only role-aware test and CI guard, no production changes.')
           PY
       - uses: actions/setup-python@v5
         with:

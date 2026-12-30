@@ -25,7 +25,7 @@ from preview.phone_seed import ACCOUNTS
 
 ALLOWED_EMAILS = frozenset(ACCOUNTS.values())
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
-CUSTOMERS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/customers")
+CUSTOMERS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/customers(?:/([a-f0-9-]{36})(?:/(account|statement))?)?")
 
 def require_local_acceptance(base_dsn):
     if os.environ.get("MADAR_ENV") != "test" or os.environ.get("MADAR_PHONE_PREVIEW_HTTP") != "local-tls-acceptance":
@@ -139,19 +139,27 @@ class Runtime:
             # GPS, live notifications and the full business runtime are NOT enabled in this milestone.
             companies=[{**c,"field_allowed":False,"notifications_unread":None} for c in self.companies(user)]
             return {**postgres_live_http.connection(),"database_runtime":"postgresql_synthetic_preview",
-                    "account":user["email"],"companies":companies,"preview_scope":"login_and_customer_read"}
+                    "account":user["email"],"companies":companies,"preview_scope":"login_and_customer_account_read"}
         if path == "/api/v1/connectivity":
             return {**postgres_live_http.connection(),"database_runtime":"postgresql_synthetic_preview"}
         match=CUSTOMERS.fullmatch(path)
         if match:
-            company=match.group(1)
+            company,customer_id,projection=match.groups()
             if company not in self.labels:
                 raise core.Problem(404,"company_not_found")
             with self.workspace.transaction(company) as db:
                 role,config=postgres_live_http.access(db,company,user)
                 if config["read"] is not None:
                     raise core.Problem(403,"restricted_read_unavailable")
-                return StagingRuntime.customers(db,company,user["id"] if role=="rep" else None)
+                rep=user["id"] if role=="rep" else None
+                if customer_id is None:
+                    return StagingRuntime.customers(db,company,rep)
+                customer=StagingRuntime.customer(db,company,customer_id,rep)
+                if projection=="statement":
+                    return StagingRuntime.statement(db,company,customer)
+                if projection=="account":
+                    return StagingRuntime.customer_account(db,company,customer)
+                return customer
         raise core.Problem(404,"preview_route_unavailable")
 
     def logout(self, token):

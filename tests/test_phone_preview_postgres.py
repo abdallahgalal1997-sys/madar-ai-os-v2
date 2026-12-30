@@ -192,6 +192,22 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     customers,_=req("/api/v1/companies/"+own+"/customers",cookie=cookie)
                     self.assertEqual(len(customers),1 if role in ("rep","other_owner") else 2)
                     req("/api/v1/companies/"+foreign+"/customers",cookie=cookie,expected=404)
+                    for customer in customers:
+                        path="/api/v1/companies/"+own+"/customers/"+customer["id"]
+                        detail,_=req(path,cookie=cookie)
+                        statement,_=req(path+"/statement",cookie=cookie)
+                        account,_=req(path+"/account",cookie=cookie)
+                        self.assertEqual(detail["id"],customer["id"])
+                        self.assertEqual(account["account"],statement)
+                        self.assertEqual(statement["balance"],9500 if customer["name"]=="عميل تجريبي - المندوب" else 0)
+                        self.assertEqual(len(account["orders"]),1 if statement["balance"] else 0)
+                        req("/api/v1/companies/"+foreign+"/customers/"+customer["id"]+"/account",cookie=cookie,expected=404)
+                        req(path+"/receipts",{},cookie=cookie,expected=404)
+                    if role=="rep":
+                        with runtime.workspace.transaction(own) as db:
+                            hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
+                        req("/api/v1/companies/"+own+"/customers/"+hidden+"/account",cookie=cookie,expected=404)
+
                     req("/api/v1/companies/"+own+"/orders",{},cookie=cookie,expected=404)
                     req("/api/v1/logout",{},cookie=cookie)
                     req("/api/v1/me",cookie=cookie,expected=401)
@@ -242,6 +258,19 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 customers,_=await request("/api/v1/companies/"+own+"/customers",cookie=cookie)
                 self.assertEqual(len(customers),1 if role in ("rep","other_owner") else 2)
                 await request("/api/v1/companies/"+foreign+"/customers",cookie=cookie,expected=404)
+                for customer in customers:
+                    path="/api/v1/companies/"+own+"/customers/"+customer["id"]
+                    statement,_=await request(path+"/statement",cookie=cookie)
+                    account,_=await request(path+"/account",cookie=cookie)
+                    self.assertEqual(account["account"],statement)
+                    self.assertEqual(statement["balance"],9500 if customer["name"]=="عميل تجريبي - المندوب" else 0)
+                    await request("/api/v1/companies/"+foreign+"/customers/"+customer["id"]+"/statement",cookie=cookie,expected=404)
+                    await request(path+"/receipts",{},cookie=cookie,expected=404)
+                if role=="rep":
+                    with runtime.workspace.transaction(own) as db:
+                        hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
+                    await request("/api/v1/companies/"+own+"/customers/"+hidden+"/statement",cookie=cookie,expected=404)
+
                 await request("/api/v1/companies/"+own+"/orders",{},cookie=cookie,expected=404)
                 await request("/api/v1/logout",{},cookie=cookie)
                 await request("/api/v1/me",cookie=cookie,expected=401)

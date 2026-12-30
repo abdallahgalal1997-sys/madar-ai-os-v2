@@ -386,14 +386,15 @@ class StagingRuntime:
                 entry['posted_at'] = entry['posted_at'].isoformat()
         return account
 
-    def customer_account(self, db, company, customer):
+    @classmethod
+    def customer_account(cls, db, company, customer):
         contact = postgres_contacts.profile_contact(db, company, customer['id'], customer['rep'])
         orders = pg.rows(db, """
             SELECT o.id,o.qty,o.total,o.status,o.stage,p.name AS product
             FROM orders o JOIN products p ON p.company=o.company AND p.id=o.product
             WHERE o.company=%s AND o.customer=%s ORDER BY o.source_sequence DESC LIMIT %s
         """, company, customer['id'], customer_profiles.FEED_LIMIT)
-        return {'account': self.statement(db, company, customer), 'contact': contact, 'orders': orders}
+        return {'account': cls.statement(db, company, customer), 'contact': contact, 'orders': orders}
 
     @staticmethod
     def branded_print(db, company, title, content):
