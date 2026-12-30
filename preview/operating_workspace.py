@@ -233,12 +233,18 @@ class OperatingWorkspace(unittest.TestCase):
                     swatches=page.locator(".madar-palette-choice")
                     expect(swatches).to_have_count(6)
                     rendered=set()
-                    for color in ("royal","titanium","emerald","amethyst","burgundy","pearl"):
-                        page.locator(".madar-palette-choice[data-palette="+color+"]").click()
+                    brand_hex={"royal":"#142D50","titanium":"#454D59","emerald":"#145C46","amethyst":"#543779","burgundy":"#690D2A","pearl":"#929EAF"}
+                    for color,brand in brand_hex.items():
+                        choice=page.locator(".madar-palette-choice[data-palette="+color+"]")
+                        choice.click()
                         expect(page.locator("html")).to_have_attribute("data-madar-palette",color)
                         rendered.add(page.locator("html").evaluate("(n)=>getComputedStyle(n).getPropertyValue('--unity-nav').trim()"))
+                        self.assertEqual(brand,page.locator("html").evaluate("(n)=>getComputedStyle(n).getPropertyValue('--unity-brand').trim()"))
+                        rgb="rgb("+", ".join(str(int(brand[i:i+2],16)) for i in (1,3,5))+")"
+                        self.assertEqual(rgb,choice.locator("i").evaluate("(n)=>getComputedStyle(n).backgroundColor"))
                         expect(page.locator(".operating-shell")).to_have_attribute("data-page","today")
                     self.assertEqual(6,len(rendered))
+                    proof["master_dna_canonical_palette_bases"]=brand_hex
                     swatches.filter(has_text="زمردي").click()
                     capture(page,"owner-emerald-palette.png")
                     page.locator(".appearance-controls button[aria-label='الوضع الداكن']").click()
@@ -251,6 +257,16 @@ class OperatingWorkspace(unittest.TestCase):
 
                     page.locator(".operating-account > summary").press("Escape")
                     expect(page.locator(".operating-signout")).not_to_be_visible()
+                    # Exercise the actual mounted pages in both motion modes, not a mock.
+                    page.emulate_media(reduced_motion="no-preference")
+                    navigate(page,"customers")
+                    active=page.locator(".operating-page:not([hidden])")
+                    self.assertEqual("madar-unity-route-reveal",active.evaluate("(n)=>getComputedStyle(n).animationName"))
+                    page.emulate_media(reduced_motion="reduce")
+                    navigate(page,"today")
+                    self.assertEqual("none",active.evaluate("(n)=>getComputedStyle(n).animationName"))
+                    page.emulate_media(reduced_motion="no-preference")
+                    proof["unity_route_motion_respects_system_preference"]=True
                     page.locator(".operating-connection > summary").click()
                     expect(page.locator("#madar-connectivity")).to_be_visible()
                     page.locator(".operating-connection > summary").click()

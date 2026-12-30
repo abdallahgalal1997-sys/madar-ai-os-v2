@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR Neon synthetic DB and Render ingress configuration plus shared transaction regression"
+    name: "MADAR Master DNA identity, existing Unity route motion and shared operational regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -48,26 +48,30 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded phone preview preparation
+      - name: Verify exact accepted parent and bounded Unity identity/motion preparation
         run: |
           set -euo pipefail
-          parent=fbd02c55d3333feb1a4cf6f18d2b4ee4608ee2f0
+          parent=f7d9db888798bdecf1f1033b8d5b4f8a5d3d4a43
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='fbd02c55d3333feb1a4cf6f18d2b4ee4608ee2f0'
+          parent='f7d9db888798bdecf1f1033b8d5b4f8a5d3d4a43'
           allowed={
-              'preview/phone_https.py',
-              'preview/phone_postgres.py',
-              'tests/test_phone_preview_hosted_config.py',
+              'android/src/main/java/com/madar/field/MadarPalette.java',
+              'android/tests/MadarPaletteTest.java',
+              'design/madar-unity-tokens.json',
+              'docs/unity/REFERENCE-BINDING.md',
+              'tools/check_unity_tokens.py',
+              'web/experiences.css',
+              'preview/operating_workspace.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact accepted parent; explicitly gated Render HTTPS and direct Neon synthetic DB only.')
+          print('Exact accepted parent; bounded owner-reference palette, route motion and actual browser assertions only.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -171,7 +175,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-phone-hosted-config-verified
+          name: madar-unity-reference-motion-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

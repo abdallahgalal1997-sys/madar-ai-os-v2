@@ -1162,12 +1162,12 @@
 }
 
 /* MADAR Unity: shared palette tokens; semantic financial/status colors intentionally unchanged. */
-:root[data-ui=luxe][data-experience=operating][data-madar-palette=royal]{--unity-nav:#10273D;--unity-nav-raised:#203E59;--unity-nav-active:#2B5279;--unity-palette-accent:#215FA9;--unity-palette-dark-accent:#A4C9FF;--unity-palette-canvas:#F2F5F9;--unity-palette-dark-canvas:#111925;--unity-palette-dark-surface:#202B3A}
-:root[data-ui=luxe][data-experience=operating][data-madar-palette=titanium]{--unity-nav:#263039;--unity-nav-raised:#394B58;--unity-nav-active:#4B6170;--unity-palette-accent:#475D6C;--unity-palette-dark-accent:#BBCEDB;--unity-palette-canvas:#F3F5F6;--unity-palette-dark-canvas:#1A2025;--unity-palette-dark-surface:#2B343D}
-:root[data-ui=luxe][data-experience=operating][data-madar-palette=emerald]{--unity-nav:#103B35;--unity-nav-raised:#215449;--unity-nav-active:#286B59;--unity-palette-accent:#176E5A;--unity-palette-dark-accent:#8FDEC5;--unity-palette-canvas:#EDF6F2;--unity-palette-dark-canvas:#14251F;--unity-palette-dark-surface:#233A31}
-:root[data-ui=luxe][data-experience=operating][data-madar-palette=amethyst]{--unity-nav:#302640;--unity-nav-raised:#47365D;--unity-nav-active:#604981;--unity-palette-accent:#684592;--unity-palette-dark-accent:#D8C1FA;--unity-palette-canvas:#F5F1FA;--unity-palette-dark-canvas:#211A2C;--unity-palette-dark-surface:#332641}
-:root[data-ui=luxe][data-experience=operating][data-madar-palette=burgundy]{--unity-nav:#48242E;--unity-nav-raised:#603442;--unity-nav-active:#794653;--unity-palette-accent:#873C50;--unity-palette-dark-accent:#F0ADC1;--unity-palette-canvas:#FAF2EF;--unity-palette-dark-canvas:#281B20;--unity-palette-dark-surface:#422C35}
-:root[data-ui=luxe][data-experience=operating][data-madar-palette=pearl]{--unity-nav:#27394B;--unity-nav-raised:#3A4F65;--unity-nav-active:#4A6682;--unity-palette-accent:#42658A;--unity-palette-dark-accent:#BBD4F2;--unity-palette-canvas:#F4F6F8;--unity-palette-dark-canvas:#202A35;--unity-palette-dark-surface:#303F50}
+:root[data-ui=luxe][data-experience=operating][data-madar-palette=royal]{--unity-brand:#142D50;--unity-nav:#142D50;--unity-palette-accent:#142D50;--unity-palette-dark-accent:#A4C9FF;--unity-nav-raised:#243C5C;--unity-nav-active:#304665;--unity-palette-canvas:#F2F5F9;--unity-palette-dark-canvas:#111925;--unity-palette-dark-surface:#202B3A}
+:root[data-ui=luxe][data-experience=operating][data-madar-palette=titanium]{--unity-brand:#454D59;--unity-nav:#454D59;--unity-palette-accent:#454D59;--unity-palette-dark-accent:#BBCEDB;--unity-nav-raised:#525965;--unity-nav-active:#5B626D;--unity-palette-canvas:#F3F5F6;--unity-palette-dark-canvas:#1A2025;--unity-palette-dark-surface:#2B343D}
+:root[data-ui=luxe][data-experience=operating][data-madar-palette=emerald]{--unity-brand:#145C46;--unity-nav:#145C46;--unity-palette-accent:#145C46;--unity-palette-dark-accent:#8FDEC5;--unity-nav-raised:#246753;--unity-nav-active:#30705C;--unity-palette-canvas:#EDF6F2;--unity-palette-dark-canvas:#14251F;--unity-palette-dark-surface:#233A31}
+:root[data-ui=luxe][data-experience=operating][data-madar-palette=amethyst]{--unity-brand:#543779;--unity-nav:#543779;--unity-palette-accent:#543779;--unity-palette-dark-accent:#D8C1FA;--unity-nav-raised:#604582;--unity-nav-active:#694F89;--unity-palette-canvas:#F5F1FA;--unity-palette-dark-canvas:#211A2C;--unity-palette-dark-surface:#332641}
+:root[data-ui=luxe][data-experience=operating][data-madar-palette=burgundy]{--unity-brand:#690D2A;--unity-nav:#690D2A;--unity-palette-accent:#690D2A;--unity-palette-dark-accent:#F0ADC1;--unity-nav-raised:#741E39;--unity-nav-active:#7B2A44;--unity-palette-canvas:#FAF2EF;--unity-palette-dark-canvas:#281B20;--unity-palette-dark-surface:#422C35}
+:root[data-ui=luxe][data-experience=operating][data-madar-palette=pearl]{--unity-brand:#929EAF;--unity-nav:#36465A;--unity-palette-accent:#52647A;--unity-palette-dark-accent:#BBD4F2;--unity-nav-raised:#445366;--unity-nav-active:#4E5C6E;--unity-palette-canvas:#F4F6F8;--unity-palette-dark-canvas:#202A35;--unity-palette-dark-surface:#303F50}
 
 :root[data-ui=luxe][data-experience=operating][data-madar-palette] {
  --canvas:var(--unity-palette-canvas);--teal:var(--unity-palette-accent);
@@ -1188,12 +1188,12 @@
 :root[data-experience=operating] .madar-palette-choice{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px;background:var(--surface);color:var(--ink);border:1px solid var(--control-border);border-radius:12px;font-size:13px;text-align:start}
 :root[data-experience=operating] .madar-palette-choice[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--focus);background:var(--raised-tint)}
 :root[data-experience=operating] .madar-palette-choice i{width:23px;height:23px;border-radius:50%;border:1px solid #b3bac5;flex:none}
-:root[data-experience=operating] .madar-palette-choice[data-palette=royal] i{background:#10273D}
-:root[data-experience=operating] .madar-palette-choice[data-palette=titanium] i{background:#263039}
-:root[data-experience=operating] .madar-palette-choice[data-palette=emerald] i{background:#103B35}
-:root[data-experience=operating] .madar-palette-choice[data-palette=amethyst] i{background:#302640}
-:root[data-experience=operating] .madar-palette-choice[data-palette=burgundy] i{background:#48242E}
-:root[data-experience=operating] .madar-palette-choice[data-palette=pearl] i{background:#8FA3B7}
+:root[data-experience=operating] .madar-palette-choice[data-palette=royal] i{background:#142D50}
+:root[data-experience=operating] .madar-palette-choice[data-palette=titanium] i{background:#454D59}
+:root[data-experience=operating] .madar-palette-choice[data-palette=emerald] i{background:#145C46}
+:root[data-experience=operating] .madar-palette-choice[data-palette=amethyst] i{background:#543779}
+:root[data-experience=operating] .madar-palette-choice[data-palette=burgundy] i{background:#690D2A}
+:root[data-experience=operating] .madar-palette-choice[data-palette=pearl] i{background:#929EAF}
 :root[data-experience=operating] .madar-customer-directory{display:grid;gap:12px;margin-block:12px}
 :root[data-experience=operating] .madar-customer-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}
 :root[data-experience=operating] .madar-customer-result{display:flex;gap:10px;align-items:center;text-align:start;min-height:62px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;padding:12px}
@@ -1243,4 +1243,25 @@
  :root[data-experience=operating] .madar-day-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  :root[data-experience=operating] .madar-account-fact{padding:10px}
  :root[data-experience=operating] .madar-account-fact strong{font-size:15px}
+}
+
+/* Master DNA motion extension. Existing route/panel nodes, focus, drafts and
+   all transaction handlers stay mounted. No synthetic loading or posting state. */
+@media(prefers-reduced-motion:no-preference){
+ :root[data-experience=operating] .operating-page:not([hidden]){
+  animation:madar-unity-route-reveal 180ms cubic-bezier(.2,.7,.25,1) both
+ }
+ :root[data-experience=operating] .operating-page:not([hidden])>.operating-task-bar{
+  animation:madar-unity-context-reveal 170ms cubic-bezier(.2,.7,.25,1) both
+ }
+ :root[data-experience=operating] .madar-customer-result{
+  transition:border-color 150ms ease,background-color 150ms ease,color 150ms ease
+ }
+}
+@keyframes madar-unity-route-reveal{from{opacity:.82}to{opacity:1}}
+@keyframes madar-unity-context-reveal{from{opacity:.75;translate:0 3px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){
+ :root[data-experience=operating] .operating-page,
+ :root[data-experience=operating] .operating-task-bar,
+ :root[data-experience=operating] .madar-customer-result{animation:none!important;transition:none!important}
 }
