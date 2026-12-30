@@ -20,6 +20,22 @@ SCHEMA = "madar_pilot_phone_preview"
 MARKER = "madar-phone-preview-synthetic-v1"
 LOCK = 520260123001
 
+def require_neon_address(values, *, operator):
+    """Exact approved direct Neon endpoint; no owner secret in runtime address."""
+    allowed = {"dbname", "host", "port", "sslmode", "sslrootcert", "channel_binding"}
+    if operator:
+        allowed |= {"user", "password"}
+    host = os.environ.get("MADAR_PHONE_PREVIEW_APPROVED_DB_HOST", "")
+    if (os.environ.get("MADAR_PHONE_PREVIEW_DB_PROVIDER") != "neon"
+            or set(values) != allowed
+            or values.get("dbname") != DATABASE or values.get("host") != host
+            or not re.fullmatch(r"ep-[a-z0-9-]+(?:\.[a-z0-9-]+)+\.neon\.tech", host)
+            or host.split(".")[0].endswith("-pooler")
+            or values.get("port") != "5432" or values.get("sslmode") != "verify-full"
+            or values.get("sslrootcert") != "system" or values.get("channel_binding") != "require"
+            or (operator and (values.get("user") != "madar_preview_provisioner" or not values.get("password")))):
+        raise ValueError("Explicit dedicated direct Neon address, verified TLS and scoped credentials required.")
+
 def checked_dsn():
     if (os.environ.get("MADAR_ENV") != "test"
             or os.environ.get("MADAR_DATABASE_ENGINE", "sqlite") != "sqlite"
@@ -30,7 +46,7 @@ def checked_dsn():
         values = conninfo_to_dict(dsn)
     except Exception:
         raise ValueError("Invalid dedicated preview database configuration.") from None
-    if (set(values) - {"dbname", "host", "port", "user", "password", "sslmode", "sslrootcert"}
+    if (set(values) - {"dbname", "host", "port", "user", "password", "sslmode", "sslrootcert", "channel_binding"}
             or values.get("dbname") != DATABASE
             or any(not values.get(key) for key in ("host", "port", "user", "password", "sslmode"))):
         raise ValueError("Dedicated named preview database and explicit connection fields required.")
@@ -45,6 +61,8 @@ def checked_dsn():
         if (host != "127.0.0.1" or host != source.get("host")
                 or values["port"] != source.get("port") or values["sslmode"] != "disable"):
             raise ValueError("CI preview must remain in the disposable local source cluster.")
+    elif mode == "isolated-neon":
+        require_neon_address(values, operator=True)
     elif mode == "isolated-hosted":
         if (host != os.environ.get("MADAR_PHONE_PREVIEW_APPROVED_DB_HOST")
                 or host in ("localhost", "127.0.0.1") or values["sslmode"] != "verify-full"):

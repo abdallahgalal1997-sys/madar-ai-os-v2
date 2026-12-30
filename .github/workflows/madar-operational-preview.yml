@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR restricted HTTPS bootstrap and shared transaction regression"
+    name: "MADAR Neon synthetic DB and Render ingress configuration plus shared transaction regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -51,23 +51,23 @@ jobs:
       - name: Verify exact accepted parent and bounded phone preview preparation
         run: |
           set -euo pipefail
-          parent=2157bbc78b31c44949f7ff6c1ad93c972ac6f0c1
+          parent=fbd02c55d3333feb1a4cf6f18d2b4ee4608ee2f0
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='2157bbc78b31c44949f7ff6c1ad93c972ac6f0c1'
+          parent='fbd02c55d3333feb1a4cf6f18d2b4ee4608ee2f0'
           allowed={
-              'preview/phone_roles.py',
               'preview/phone_https.py',
-              'tests/test_phone_preview_postgres.py',
+              'preview/phone_postgres.py',
+              'tests/test_phone_preview_hosted_config.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact accepted parent; restricted local TLS bootstrap only.')
+          print('Exact accepted parent; explicitly gated Render HTTPS and direct Neon synthetic DB only.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -99,6 +99,12 @@ jobs:
           python -m unittest -v test_phone_preview_postgres 2>&1 | tee ux-evidence/phone-postgres.log
           grep -q '^Ran 2 tests ' ux-evidence/phone-postgres.log
           grep -q '^OK$' ux-evidence/phone-postgres.log
+      - name: Verify fail-closed hosted preview configuration
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_phone_preview_hosted_config 2>&1 | tee ux-evidence/phone-hosted-config.log
+          grep -q '^Ran 2 tests ' ux-evidence/phone-hosted-config.log
+          grep -q '^OK$' ux-evidence/phone-hosted-config.log
       - name: Verify existing JavaScript contracts
         run: |
           set -euo pipefail
@@ -155,7 +161,7 @@ jobs:
           python - <<'PY'
           import json
           r=json.load(open('ux-evidence/full-regression.json'))
-          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=741 and r['skipped']==r['failures']==r['errors']==0
+          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=742 and r['skipped']==r['failures']==r['errors']==0
           PY
       - name: Android core regression
         run: |
@@ -165,7 +171,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-phone-https-bootstrap-verified
+          name: madar-phone-hosted-config-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn

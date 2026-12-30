@@ -11,6 +11,8 @@ import json
 import os
 import re
 import ssl
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Lock
 from time import monotonic
 from psycopg.conninfo import conninfo_to_dict
@@ -18,7 +20,7 @@ from psycopg.conninfo import conninfo_to_dict
 from madar import appearance, core, postgres_auth, postgres_account_reader
 from madar import postgres_live_http, postgres_storage as pg
 from madar.postgres_http import StagingRuntime
-from preview.phone_postgres import DATABASE, SCHEMA
+from preview.phone_postgres import DATABASE, SCHEMA, require_neon_address
 from preview.phone_seed import ACCOUNTS
 
 ALLOWED_EMAILS = frozenset(ACCOUNTS.values())
@@ -37,11 +39,35 @@ def require_local_acceptance(base_dsn):
             or cfg["port"] != src.get("port") or cfg["sslmode"] != "disable"):
         raise ValueError("Use the isolated local preview database address without credentials.")
 
+def require_render_acceptance(base_dsn):
+    """Hosted synthetic access requires Render HTTPS ingress and direct verified Neon TLS."""
+    if (os.environ.get("MADAR_ENV") != "test"
+            or os.environ.get("MADAR_PHONE_PREVIEW_HTTP") != "render-synthetic-approved"
+            or os.environ.get("RENDER") != "true"):
+        raise ValueError("Explicit hosted synthetic authorization required.")
+    cfg=conninfo_to_dict(base_dsn)
+    hostname=os.environ.get("RENDER_EXTERNAL_HOSTNAME","")
+    require_neon_address(cfg, operator=False)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*\.onrender\.com",hostname):
+        raise ValueError("Dedicated Render preview ingress required.")
+    port=os.environ.get("PORT","")
+    if not port.isdigit() or not 1024<=int(port)<=65535:
+        raise ValueError("Invalid Render port.")
+    return hostname,int(port)
+
 class Runtime:
     database_error = pg.DatabaseError
 
     def __init__(self, base_dsn, auth_config, workspace_config, labels):
-        require_local_acceptance(base_dsn)
+        mode=os.environ.get("MADAR_PHONE_PREVIEW_HTTP")
+        if mode=="render-synthetic-approved":
+            self.authority,self.port=require_render_acceptance(base_dsn)
+        else:
+            require_local_acceptance(base_dsn)
+            self.authority,self.port=None,None
+        if auth_config is None or workspace_config is None:
+            raise ValueError("Private restricted role configuration required.")
+        self.mode=mode
         self.auth = postgres_auth.Authentication(base_dsn,SCHEMA,auth_config)
         self.workspace = postgres_account_reader.WorkspaceReader(base_dsn,SCHEMA,workspace_config)
         if (not self.auth.restricted or len(labels) != 2 or set(labels) != set(self.workspace.dsns)
@@ -139,13 +165,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def dispatch(self):
         try:
+            # A minimal health reply has no tenant data; provider health checks may
+            # use the internal authority, unlike all authenticated application traffic.
+            if self.command=="GET" and self.path=="/healthz":
+                self.reply(200,{"status":"ok","scope":"synthetic_bootstrap"});return
             if self.headers.get("Host") != self.server.authority:
                 raise core.Problem(400,"invalid_host")
             origin=self.headers.get("Origin")
             if origin and origin != "https://"+self.server.authority:
                 raise core.Problem(403,"invalid_origin")
-            if self.command=="GET" and self.path=="/healthz":
-                self.reply(200,{"status":"ok","scope":"synthetic_bootstrap"});return
             rt=self.server.runtime
             if self.command=="GET":
                 self.reply(200,rt.read(self.token(),self.path));return
@@ -178,7 +206,8 @@ class Handler(BaseHTTPRequestHandler):
     do_POST=dispatch
 
 def make_local_tls_server(runtime, context):
-    if not isinstance(context,ssl.SSLContext) or not isinstance(runtime,Runtime):
+    if (not isinstance(context,ssl.SSLContext) or not isinstance(runtime,Runtime)
+            or runtime.mode!="local-tls-acceptance"):
         raise ValueError("TLS context and restricted runtime required.")
     server=ThreadingHTTPServer(("127.0.0.1",0),Handler)
     server.runtime=runtime
@@ -189,3 +218,38 @@ def make_local_tls_server(runtime, context):
         server.server_close()
         raise
     return server
+
+def make_render_server(runtime):
+    if not isinstance(runtime,Runtime) or runtime.mode!="render-synthetic-approved":
+        raise ValueError("Hosted synthetic runtime approval required.")
+    # Render terminates HTTPS and redirects public HTTP. This socket is only
+    # the provider's internal upstream; credentials remain in Secure cookies.
+    server=ThreadingHTTPServer(("0.0.0.0",runtime.port),Handler)
+    server.runtime=runtime
+    server.authority=runtime.authority
+    return server
+
+def main():
+    """Read secrets from provider configuration, never stdout or Git."""
+    try:
+        base=os.environ["MADAR_PHONE_PREVIEW_RUNTIME_ADDRESS"]
+        require_render_acceptance(base)
+        labels=json.loads(os.environ["MADAR_PHONE_PREVIEW_COMPANY_LABELS"])
+        with TemporaryDirectory(prefix="madar-phone-runtime-") as folder:
+            config={}
+            for kind in ("auth","workspace"):
+                path=Path(folder)/(kind+".json")
+                fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+                with os.fdopen(fd,"w",encoding="utf-8") as stream:
+                    stream.write(os.environ["MADAR_PHONE_PREVIEW_"+kind.upper()+"_JSON"])
+                config[kind]=path
+            rt=Runtime(base,config["auth"],config["workspace"],labels)
+            with make_render_server(rt) as server:
+                server.serve_forever()
+    except Exception:
+        # Provider logs must not reveal DSNs, credentials, connection errors,
+        # configuration JSON, or account identities.
+        raise SystemExit("Synthetic preview startup refused.") from None
+
+if __name__=="__main__":
+    main()
