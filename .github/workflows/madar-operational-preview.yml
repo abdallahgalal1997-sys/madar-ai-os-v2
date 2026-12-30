@@ -46,15 +46,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
-      - name: Verify exact failed parent, accepted ancestor and bounded test correction
+      - name: Verify exact repair lineage and bounded authorization test correction
         run: |
           set -euo pipefail
           parent=cb2770e7fe10322e4acbe42ba75f837965ed0d33
           failed=207d8490acb37ba5dda034fb90bb7c65202a7e83
-          test "$(git rev-parse HEAD^)" = "$failed"
-          test "$(git rev-parse HEAD^^)" = "$parent"
+          retry=a41bcecfc9e7b43f7cf971f1593e36ff5cea43c7
+          test "$(git rev-parse HEAD^)" = "$retry"
+          test "$(git rev-parse HEAD^^)" = "$failed"
+          test "$(git rev-parse HEAD^^^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
@@ -71,9 +73,10 @@ jobs:
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           failed='207d8490acb37ba5dda034fb90bb7c65202a7e83'
-          correction=set(subprocess.check_output(['git','diff','--name-only',failed,'HEAD'],text=True).splitlines())
+          retry='a41bcecfc9e7b43f7cf971f1593e36ff5cea43c7'
+          correction=set(subprocess.check_output(['git','diff','--name-only',retry,'HEAD'],text=True).splitlines())
           assert correction=={'tests/test_distribution_day.py','.github/workflows/madar-operational-preview.yml'},correction
-          print('Exact accepted ancestor; correction changes only the test route and CI guard, no production changes.')
+          print('Exact accepted ancestor; correction changes only role-aware test and CI guard, no production changes.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -147,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest -v test_distribution_day 2>&1 | tee ux-evidence/distribution-day.log
-          grep -q '^Ran 2 tests ' ux-evidence/distribution-day.log
+          grep -q '^Ran 3 tests ' ux-evidence/distribution-day.log
           grep -q '^OK$' ux-evidence/distribution-day.log
       - name: Verify Cairo-day printed invoice and scoped read
         run: |
@@ -173,7 +176,7 @@ jobs:
           python - <<'PY'
           import json
           r=json.load(open('ux-evidence/full-regression.json'))
-          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=746 and r['skipped']==r['failures']==r['errors']==0
+          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=747 and r['skipped']==r['failures']==r['errors']==0
           PY
       - name: Android core regression
         run: |

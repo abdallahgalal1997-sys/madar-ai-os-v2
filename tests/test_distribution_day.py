@@ -64,8 +64,11 @@ def distribution_day(t, request, company, foreign, owner, accountant, rep, outsi
     order='/orders/'+sale
     replay(order+'/approve',accountant,{})
     if fulfill:
+        # Fulfillment is owner-only for ready/ship; accountant approval is distinct.
+        # Check the denial at each stage and never grant roles to make the test green.
         for action in ('ready','ship','deliver'):
-            replay(order+'/'+action,accountant,{})
+            post(order+'/'+action,accountant,{},status=403)
+            replay(order+'/'+action,owner,{})
     t.assertEqual(30000,get(account)['balance'])
     t.assertEqual((6,1),(stock('main'),stock(rep_id)))
     receipt_path='/customers/'+customer+'/receipts'
@@ -109,6 +112,16 @@ class DistributionDaySQLite(unittest.TestCase):
         self.addCleanup(f.doCleanups); f.setUp()
         distribution_day(self,f.request,f.approval,f.direct,f.owner_b,f.accountant,
                          f.rep,f.owner_a,f.rep_id,fulfill=False)
+
+    def test_purchase_through_fulfillment_and_custody_settlement(self):
+        f=test_workflows.FlowTests()
+        self.addCleanup(f.doCleanups); f.setUp()
+        workflow='/master'+f.approval+'/workflow'
+        draft=f.request(workflow+'/draft',f.master,{
+            'approval':True,'fulfillment':True,'expected_version':1})[0]
+        f.request(workflow+'/publish',f.master,{'draft_id':draft['draft']['id']})
+        distribution_day(self,f.request,f.approval,f.direct,f.owner_b,f.accountant,
+                         f.rep,f.owner_a,f.rep_id,fulfill=True)
 
 
 @unittest.skipUnless(os.environ.get('MADAR_TEST_POSTGRES_DSN') and
