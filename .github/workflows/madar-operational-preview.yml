@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -19,7 +19,7 @@ env:
   PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   operating-workspace:
-    name: "MADAR phone preview preparation and shared transaction regression"
+    name: "MADAR synthetic PostgreSQL provisioning and shared transaction regression"
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     services:
@@ -51,21 +51,22 @@ jobs:
       - name: Verify exact accepted parent and bounded phone preview preparation
         run: |
           set -euo pipefail
-          parent=7d66866c534f755172ae8fd093e92700a737238f
+          parent=d24df97bcdd1ccb7d3650615037d1473f6eda0c4
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='7d66866c534f755172ae8fd093e92700a737238f'
+          parent='d24df97bcdd1ccb7d3650615037d1473f6eda0c4'
           allowed={
-              'tests/test_phone_preview_seed.py',
+              'preview/phone_postgres.py',
+              'tests/test_phone_preview_postgres.py',
               '.github/workflows/madar-operational-preview.yml',
           }
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          print('Exact rejected parent; recognize schema system actor, no runtime guard change.')
+          print('Exact accepted parent; dedicated preview provisioning only, staging and production gates unchanged.')
           PY
       - uses: actions/setup-python@v5
         with:
@@ -91,6 +92,12 @@ jobs:
           python -m unittest -v test_phone_preview_seed 2>&1 | tee ux-evidence/phone-seed.log
           grep -q '^Ran 3 tests ' ux-evidence/phone-seed.log
           grep -q '^OK$' ux-evidence/phone-seed.log
+      - name: Verify real isolated PostgreSQL preview provisioning
+        run: |
+          set -euo pipefail
+          python -m unittest -v test_phone_preview_postgres 2>&1 | tee ux-evidence/phone-postgres.log
+          grep -q '^Ran 2 tests ' ux-evidence/phone-postgres.log
+          grep -q '^OK$' ux-evidence/phone-postgres.log
       - name: Verify existing JavaScript contracts
         run: |
           set -euo pipefail
@@ -147,7 +154,7 @@ jobs:
           python - <<'PY'
           import json
           r=json.load(open('ux-evidence/full-regression.json'))
-          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=739 and r['skipped']==r['failures']==r['errors']==0
+          assert r['status']=='staging_tests_passed' and r['passed']==r['expected_tests'] and r['expected_tests']>=741 and r['skipped']==r['failures']==r['errors']==0
           PY
       - name: Android core regression
         run: |
@@ -157,7 +164,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: madar-phone-preview-preparation-verified
+          name: madar-phone-postgres-provisioning-verified
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn
