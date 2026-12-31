@@ -48,18 +48,18 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded hosted operational commands
+      - name: Verify exact accepted parent and bounded native app identity and login polish
         run: |
           set -euo pipefail
-          parent=29dc3b1141f9ba1b931631ce490ae581630625b2
+          parent=84a5fd50371e0a39f6e30b3e1f8b4d3e7cf1de78
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='29dc3b1141f9ba1b931631ce490ae581630625b2'
-          allowed={'preview/phone_roles.py','preview/phone_commands.py','madar/postgres_mobile_business.py','preview/phone_https.py','preview/phone_asgi.py','tests/test_phone_preview_postgres.py','.github/workflows/madar-operational-preview.yml','android/src/main/java/com/madar/field/CustodyCommand.java','android/src/main/java/com/madar/field/CustodyPendingStore.java','android/src/main/java/com/madar/field/CustodyActivity.java','android/tests/CustodyCommandTest.java','android/test-core.sh'}
+          parent='84a5fd50371e0a39f6e30b3e1f8b4d3e7cf1de78'
+          allowed={'android/src/main/AndroidManifest.xml','android/src/main/res/values/strings.xml','android/src/main/res/values-ar/strings.xml','android/src/main/res/drawable/madar_launcher_foreground.xml','android/src/main/res/mipmap-anydpi-v26/madar_launcher.xml','android/src/main/res/values/madar_launcher.xml','android/build.gradle','android/src/main/java/com/madar/field/LoginExperience.java','android/src/main/java/com/madar/field/FieldActivity.java','android/tests/LoginExperienceTest.java','.github/workflows/android-debug.yml','.github/workflows/madar-operational-preview.yml'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           PY

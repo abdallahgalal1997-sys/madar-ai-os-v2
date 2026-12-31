@@ -8,7 +8,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application android:allowBackup="false" android:fullBackupContent="false"
         android:dataExtractionRules="@xml/field_data_extraction"
-        android:usesCleartextTraffic="false" android:label="مدار">
+        android:usesCleartextTraffic="false" android:supportsRtl="true"
+        android:label="@string/madar_app_name" android:icon="@mipmap/madar_launcher"
+        android:roundIcon="@mipmap/madar_launcher">
         <activity android:name="com.madar.field.FieldActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

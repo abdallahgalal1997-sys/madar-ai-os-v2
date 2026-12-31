@@ -10,6 +10,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Public HTTPS origin of the owner-approved synthetic Neon service; no credentials.
+      MADAR_PREVIEW_ORIGIN: ${{ github.ref == 'refs/heads/candidate/madar-closure-director-6172091' && 'https://br-nameless-term-bgxlma2c-madarphone.compute.c-9.eu-central-1.aws.neon.tech' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,12 +35,27 @@ jobs:
       - name: Package debug acceptance evidence
         run: |
           mkdir -p android-evidence
-          cp android/build/outputs/apk/debug/*.apk android-evidence/
+          apk=$(find android/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)
+          test -n "$apk"
+          cp "$apk" android-evidence/MADAR.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android-evidence/MADAR.apk > android-evidence/signature.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging android-evidence/MADAR.apk > android-evidence/app-badging.txt
+          grep -F "package: name='com.madar.field' versionCode='12033'" android-evidence/app-badging.txt
+          grep -F "application-label:'MADAR'" android-evidence/app-badging.txt
+          grep -F "application-label-ar:'مدار'" android-evidence/app-badging.txt
+          python3 - <<'PY'
+          import os,zipfile
+          expected=os.environ["MADAR_PREVIEW_ORIGIN"]
+          with zipfile.ZipFile("android-evidence/MADAR.apk") as apk:
+              assert apk.testzip() is None
+              if expected:
+                  assert any(expected.encode() in apk.read(n) for n in apk.namelist() if n.startswith("classes") and n.endswith(".dex")), "Owner preview origin absent from compiled APK"
+          PY
           git rev-parse HEAD > android-evidence/source-sha.txt
           (cd android-evidence && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: MADAR-Unity-Android-debug
+          name: MADAR-Android-owner-preview
           path: android-evidence/
           if-no-files-found: error
           retention-days: 7

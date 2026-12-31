@@ -194,7 +194,7 @@ public final class FieldActivity extends Activity {
             return;
         }
         if (status == null) {
-            draw("مدار الميداني");
+            draw("مدار");
             button("إعادة المحاولة", () -> perform(this::readScreen));
         }
         status.setText(message);
@@ -388,8 +388,10 @@ public final class FieldActivity extends Activity {
 
     private void renderLogin(JSONObject profile) {
         boolean tied = profile.has("session");
+        String previewOrigin = BuildConfig.MADAR_PREVIEW_ORIGIN;
         String origin = LoginExperience.origin(tied, profile.optString("origin"),
-                connectionSettings().getString("origin", ""), BuildConfig.MADAR_PREVIEW_ORIGIN);
+                connectionSettings().getString("origin", ""), previewOrigin);
+        boolean managedPreview = LoginExperience.isManagedPreview(origin, previewOrigin);
         boolean setup = !LoginExperience.ready(origin) || (configuringOrigin && LoginExperience.mayConfigure(tied));
         LinearLayout outer = area;
         if (setup && tied) {
@@ -400,11 +402,16 @@ public final class FieldActivity extends Activity {
         status.setText(!internetValidated ? "أنت غير متصل بالإنترنت." :
                 setup ? "اربط جهة عملك أولًا، ثم سجّل الدخول." :
                 tied ? "سجّل الدخول بنفس الحساب لاستكمال جلسة العمل." :
-                "سجّل الدخول للتحقق من الاتصال بجهة العمل.");
+                "سجّل الدخول باستخدام حسابك.");
         area=loginCard();
         if (setup) {
             TextView title=line("ربط جهة العمل");unity.title(title);
-            line("أدخل الرابط الآمن الذي استلمته من مسؤول مدار. لا تستخدم رابط المعاينة.");
+            if (LoginExperience.ready(previewOrigin)) {
+                line("تقدر ترجع لخادم مدار المجهز تلقائيًا، أو تستخدم رابط جهة عمل مخصصة.");
+                actionButton("استخدام خادم مدار",false,()->saveConnectionOrigin(previewOrigin,origin));
+            } else {
+                line("أدخل الرابط الآمن الذي استلمته من مسؤول مدار.");
+            }
             line("رابط جهة العمل");
             EditText server=field("https://", originDraft==null ? origin : originDraft, InputType.TYPE_TEXT_VARIATION_URI);
             server.setSaveEnabled(false);
@@ -417,12 +424,7 @@ public final class FieldActivity extends Activity {
             actionButton("متابعة", false, () -> {
                 try {
                     String address=new FieldApi(server.getText().toString()).origin.toString();
-                    // A configured endpoint is not an authenticated or verified connection.
-                    if (!connectionSettings().edit().putString("origin",address).commit()) {
-                        showError("تعذر حفظ رابط جهة العمل. حاول مرة أخرى.");return;
-                    }
-                    configuringOrigin=false;originDraft=null;emailDraft=address.equals(origin)?emailDraft:"";
-                    renderLoginPage();
+                    saveConnectionOrigin(address,origin);
                 } catch (IllegalArgumentException error) {
                     server.setError("أدخل رابط HTTPS صالحًا من مسؤول مدار.");
                     server.requestFocus();
@@ -433,16 +435,19 @@ public final class FieldActivity extends Activity {
             });
         } else {
             TextView title=line("تسجيل الدخول");unity.title(title);
-            if (!BuildConfig.MADAR_PREVIEW_ORIGIN.isEmpty() && origin.equals(BuildConfig.MADAR_PREVIEW_ORIGIN))
-                line("بيئة اختبار — بيانات تجريبية فقط");
-            TextView endpoint=line(origin);endpoint.setTextDirection(View.TEXT_DIRECTION_LTR);
-            endpoint.setTextIsSelectable(true);
+            if (managedPreview) {
+                line("معاينة خاصة — بيانات تجريبية");
+            } else {
+                line("جهة العمل المخصصة");
+            }
             line("البريد الإلكتروني");
             EditText email=field("name@example.com", tied || emailDraft==null ? profile.optString("email") : emailDraft,
                     InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
             email.setEnabled(!tied);
             email.setSaveEnabled(false);
             email.setContentDescription("البريد الإلكتروني");
+            email.setAutofillHints(View.AUTOFILL_HINT_EMAIL_ADDRESS);
+            email.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
             email.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence value,int start,int count,int after) {}
                 public void onTextChanged(CharSequence value,int start,int before,int count) { emailDraft=value.toString(); }
@@ -452,6 +457,7 @@ public final class FieldActivity extends Activity {
             EditText password=field("كلمة المرور", "", InputType.TYPE_TEXT_VARIATION_PASSWORD);
             password.setSaveEnabled(false);
             password.setContentDescription("كلمة المرور");
+            password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
             CheckBox reveal=new CheckBox(this);
             reveal.setText("إظهار كلمة المرور");reveal.setTextColor(unity.palette.ink(unity.dark));
             reveal.setMinHeight(unity.dp(48));area.addView(reveal);
@@ -482,12 +488,29 @@ public final class FieldActivity extends Activity {
             password.setOnEditorActionListener((v,id,event)->{
                 if(id==android.view.inputmethod.EditorInfo.IME_ACTION_GO){submit.run();return true;}return false;
             });
-            if(LoginExperience.mayConfigure(tied)) actionButton("تغيير جهة العمل",true,()->{
-                password.setText("");configuringOrigin=true;renderLoginPage();
-            });
+            if(LoginExperience.mayConfigure(tied)) {
+                if (LoginExperience.mayUseManagedPreview(tied,origin,previewOrigin)) {
+                    actionButton("استخدام خادم مدار",true,()->{
+                        password.setText("");saveConnectionOrigin(previewOrigin,origin);
+                    });
+                }
+                actionButton("إعدادات الاتصال",true,()->{
+                    password.setText("");configuringOrigin=true;renderLoginPage();
+                });
+            }
         }
         area=outer;
         actionButton("ألوان ومظهر مدار",true,()->unity.appearance(()->renderLoginPage()));
+    }
+
+    private void saveConnectionOrigin(String address, String previousOrigin) {
+        // An endpoint is configuration, not proof of an authenticated connection.
+        // This action is offered only when no work session is tied to the current origin.
+        if (!connectionSettings().edit().putString("origin",address).commit()) {
+            showError("تعذر حفظ جهة العمل. حاول مرة أخرى.");return;
+        }
+        configuringOrigin=false;originDraft=null;emailDraft=address.equals(previousOrigin)?emailDraft:"";
+        renderLoginPage();
     }
 
     private void renderLoginPage() {

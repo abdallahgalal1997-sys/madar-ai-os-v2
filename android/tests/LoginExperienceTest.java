@@ -26,6 +26,13 @@ public final class LoginExperienceTest {
         eq(LoginExperience.origin(true, "https://old.example", "https://chosen.example", "https://preview.example"), "https://old.example");
         eq(LoginExperience.origin(true, "", "", "https://preview.example"), "");
         eq(LoginExperience.origin(false, "", "", ""), "");
-        System.out.println("Login experience: 21 checks passed");
+        eq(LoginExperience.isManagedPreview("https://preview.example", "https://preview.example"), true);
+        eq(LoginExperience.isManagedPreview("https://other.example", "https://preview.example"), false);
+        eq(LoginExperience.isManagedPreview("", ""), false);
+        eq(LoginExperience.mayUseManagedPreview(false, "https://other.example", "https://preview.example"), true);
+        eq(LoginExperience.mayUseManagedPreview(true, "https://other.example", "https://preview.example"), false);
+        eq(LoginExperience.mayUseManagedPreview(false, "https://preview.example", "https://preview.example"), false);
+        eq(LoginExperience.mayUseManagedPreview(false, "", ""), false);
+        System.out.println("Login experience: 28 checks passed");
     }
 }

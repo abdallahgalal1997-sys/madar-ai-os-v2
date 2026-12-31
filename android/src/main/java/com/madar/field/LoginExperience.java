@@ -16,6 +16,13 @@ final class LoginExperience {
     static String clean(String value) { return value == null ? "" : value.trim(); }
     static boolean ready(String origin) { return !clean(origin).isEmpty(); }
     static boolean mayConfigure(boolean tied) { return !tied; }
+    static boolean isManagedPreview(String selected, String previewDefault) {
+        return ready(previewDefault) && clean(previewDefault).equals(clean(selected));
+    }
+    /** Never migrate an existing work session. Switching another origin requires an explicit tap. */
+    static boolean mayUseManagedPreview(boolean tied, String selected, String previewDefault) {
+        return !tied && ready(previewDefault) && !isManagedPreview(selected, previewDefault);
+    }
     static String missing(String email, String password) {
         if (clean(email).isEmpty()) return "أدخل البريد الإلكتروني.";
         if (password == null || password.isEmpty()) return "أدخل كلمة المرور.";

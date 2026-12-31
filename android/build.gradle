@@ -69,8 +69,8 @@ android {
         applicationId 'com.madar.field'
         minSdk 26
         targetSdk 35
-        versionCode 12032
-        versionName '0.120.0-dev.27-v11.1-push-prep'
+        versionCode 12033
+        versionName '11.1-rc.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
