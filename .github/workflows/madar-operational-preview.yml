@@ -48,18 +48,18 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact parent and bounded native workspace presentation
+      - name: Verify exact accepted parent and bounded native customer journey
         run: |
           set -euo pipefail
-          parent=23cdf345712403837390e0cd49297ce94cd93520
+          parent=01188400830b2b944991bd69e3c91c970487c93a
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='23cdf345712403837390e0cd49297ce94cd93520'
-          allowed={'.github/workflows/android-debug.yml','.github/workflows/madar-operational-preview.yml','android/build.gradle','android/src/main/java/com/madar/field/BusinessActivity.java','android/src/main/java/com/madar/field/FieldActivity.java','android/src/main/java/com/madar/field/GpsActivity.java','android/src/main/java/com/madar/field/MadarSearchSpinner.java','android/src/main/java/com/madar/field/MadarUnityUi.java','android/src/main/java/com/madar/field/NativeWorkspacePresentation.java','android/src/main/java/com/madar/field/OfficeActivity.java','android/test-core.sh','android/tests/NativeWorkspacePresentationTest.java','docs/unity/REFERENCE-BINDING.md'}
+          parent='01188400830b2b944991bd69e3c91c970487c93a'
+          allowed={'.github/workflows/android-debug.yml','.github/workflows/madar-operational-preview.yml','android/build.gradle','android/src/main/AndroidManifest.xml','android/src/main/java/com/madar/field/BusinessActivity.java','android/src/main/java/com/madar/field/CustomerActivity.java','android/src/main/java/com/madar/field/CustomerWorkspace.java','android/src/main/java/com/madar/field/FieldActivity.java','android/src/main/java/com/madar/field/FieldApi.java','android/src/main/java/com/madar/field/OfficeActivity.java','android/test-core.sh','android/tests/CustomerWorkspaceTest.java','docs/unity/REFERENCE-BINDING.md','tests/test_phone_preview_postgres.py'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           PY
@@ -175,5 +175,6 @@ jobs:
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn
+
 
 

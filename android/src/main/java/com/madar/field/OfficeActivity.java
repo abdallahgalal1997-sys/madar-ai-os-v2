@@ -138,6 +138,7 @@ public final class OfficeActivity extends Activity {
         LinearLayout panel=card("متابعة التحصيل");
         unity.row(panel,"متابعات اليوم",Long.toString(f.getLong("today")));
         unity.row(panel,"تاريخ التقرير",data.getString("as_of"));
+        unity.action(area,"العملاء وكشوف الحسابات","بحث وعرض أرصدة وحركات العميل",()->open(CustomerActivity.class));
     }
     private interface Filter {void apply(String query)throws Exception;}
     private void search(String hint,String initial,Filter filter){
@@ -208,6 +209,7 @@ public final class OfficeActivity extends Activity {
     }
     private void operations(boolean owner){
         unity.section(area,"عمليات ومتابعة");
+        unity.action(area,"العملاء","دليل العملاء والملفات وكشف الحساب",()->open(CustomerActivity.class));
         unity.action(area,"مرتجعات البيع","الفواتير المؤهلة والطلبات وحالة الاستلام",()->open(ReturnActivity.class));
         unity.action(area,"العهدة والتسليم","عهدة المخزون وتسليم النقدية",()->open(CustodyActivity.class));
         if(owner)unity.action(area,"متابعة فريق العمل","جلسات ومواقع المناديب المصرح بها",()->open(GpsActivity.class));
@@ -248,3 +250,4 @@ public final class OfficeActivity extends Activity {
         });
     }
 }
+

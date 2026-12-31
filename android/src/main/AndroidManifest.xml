@@ -20,6 +20,7 @@
         <activity android:name="com.madar.field.NativeNoticeActivity" android:exported="false" />
         <activity android:name="com.madar.field.BusinessActivity" android:exported="false" />
         <activity android:name="com.madar.field.OfficeActivity" android:exported="false" />
+        <activity android:name="com.madar.field.CustomerActivity" android:exported="false" />
         <activity android:name="com.madar.field.GpsActivity" android:exported="false" />
         <activity android:name="com.madar.field.ReturnActivity" android:exported="false" />
         <activity android:name="com.madar.field.CustodyActivity" android:exported="false" />
@@ -27,3 +28,4 @@
             android:exported="false" android:foregroundServiceType="location" />
     </application>
 </manifest>
+

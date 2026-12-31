@@ -69,8 +69,8 @@ android {
         applicationId 'com.madar.field'
         minSdk 26
         targetSdk 35
-        versionCode 12034
-        versionName '11.1-rc.2'
+        versionCode 12035
+        versionName '11.1-rc.3'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -82,4 +82,5 @@ dependencies {
     implementation 'androidx.work:work-runtime:2.10.0'
     if (nativeFcm) implementation 'com.google.firebase:firebase-messaging:24.1.2'
 }
+
 

@@ -283,6 +283,16 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                         account,_=req(path+"/account",cookie=cookie)
                         self.assertEqual(detail["id"],customer["id"])
                         self.assertEqual(account["account"],statement)
+                        self.assertEqual(statement["customer"]["id"],customer["id"])
+                        if role=="rep":
+                            self.assertEqual(statement["customer"]["rep"],me["account_id"])
+                        running=0
+                        for entry in statement["entries"]:
+                            self.assertGreaterEqual(entry["debit"],0)
+                            self.assertGreaterEqual(entry["credit"],0)
+                            running+=entry["debit"]-entry["credit"]
+                            self.assertEqual(running,entry["balance"])
+                        self.assertEqual(running,statement["balance"])
                         self.assertEqual(statement["balance"],9500 if role!="other_owner" else 0)
                         self.assertEqual(len(account["orders"]),1 if statement["balance"] else 0)
                         req("/api/v1/companies/"+foreign+"/customers/"+customer["id"]+"/account",cookie=cookie,expected=404)
@@ -638,6 +648,16 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     statement,_=await request(path+"/statement",cookie=cookie)
                     account,_=await request(path+"/account",cookie=cookie)
                     self.assertEqual(account["account"],statement)
+                    self.assertEqual(statement["customer"]["id"],customer["id"])
+                    if role=="rep":
+                        self.assertEqual(statement["customer"]["rep"],me["account_id"])
+                    running=0
+                    for entry in statement["entries"]:
+                        self.assertGreaterEqual(entry["debit"],0)
+                        self.assertGreaterEqual(entry["credit"],0)
+                        running+=entry["debit"]-entry["credit"]
+                        self.assertEqual(running,entry["balance"])
+                    self.assertEqual(running,statement["balance"])
                     self.assertEqual(statement["balance"],9500 if role!="other_owner" else 0)
                     await request("/api/v1/companies/"+foreign+"/customers/"+customer["id"]+"/statement",cookie=cookie,expected=404)
                     await request(path+"/receipts",{},cookie=cookie,expected=404)

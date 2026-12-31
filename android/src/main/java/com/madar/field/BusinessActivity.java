@@ -26,7 +26,22 @@ public final class BusinessActivity extends Activity {
     private JSONObject profile;
     private List<JSONObject> contexts=new ArrayList<>();
     private List<String> history=new ArrayList<>();
-    @Override protected void onCreate(Bundle b){super.onCreate(b);load(false);}
+    private String customerCompany,customerId,customerOperation;
+    private boolean contextualPending;
+    @Override protected void onCreate(Bundle b){
+        super.onCreate(b);
+        String requested=getIntent().getStringExtra("customer_operation");
+        if(requested!=null){
+            try{
+                if(!CustomerWorkspace.contextual(requested))throw new IllegalArgumentException("invalid_operation");
+                customerCompany=BusinessIntent.canonical(getIntent().getStringExtra("customer_company")).toString();
+                customerId=BusinessIntent.canonical(getIntent().getStringExtra("customer_id")).toString();customerOperation=requested;
+                contextualPending=true;
+            }catch(RuntimeException invalid){finish();return;}
+        }
+        // A contextual operation requires fresh scoped context, never a fallback to a different company/customer.
+        load(contextualPending);
+    }
     @Override protected void onDestroy(){io.shutdown();super.onDestroy();}
     private interface Job {void run()throws Exception;}
     private void work(Job j){
@@ -36,7 +51,7 @@ public final class BusinessActivity extends Activity {
             String error=null;
             try{j.run();}catch(Exception e){error="تعذر التنفيذ. البيانات المحفوظة لم تُحذف. راجع الاتصال والصلاحيات.";}
             final String message=error;
-            runOnUiThread(()->{busy=false;if(!isDestroyed()){if(message!=null){if(info==null)draw();info.setText(message);}else draw();}});
+            runOnUiThread(()->{busy=false;if(!isDestroyed()){if(message!=null){if(info==null){if(contextualPending)contexts=new ArrayList<>();draw();}info.setText(message);}else draw();}});
         });
     }
     private JSONObject auth()throws Exception{
@@ -50,6 +65,7 @@ public final class BusinessActivity extends Activity {
     }
     private void load(boolean refresh){
         work(()->{
+            if(contextualPending)contexts=new ArrayList<>();
             profile=auth();
             try(BusinessQueue q=new BusinessQueue(this)){
                 String server=profile.getString("origin"),account=profile.getString("account_id");
@@ -92,6 +108,26 @@ public final class BusinessActivity extends Activity {
         ScrollView scroll=new ScrollView(this);area=new LinearLayout(this);unity=new MadarUnityUi(this);unity.screen(scroll,area);unity.brand(area);
         unity.title(text("يومي | العمليات الميدانية"));
         info=text("البيانات المحفوظة قد تكون قديمة. العملية تنتظر اعتماد الخادم، ولا تعتبر تحصيلاً أو فاتورة معتمدة.");unity.status(info);
+        if(contextualPending){
+            for(JSONObject ctx:contexts){
+                if(!customerCompany.equals(ctx.optString("company")))continue;
+                if(!CustomerWorkspace.contextual(customerOperation))break;
+                JSONArray available=ctx.optJSONArray("operations"),customers=ctx.optJSONArray("customers");
+                boolean allowed=false,found=false;
+                if(available!=null)for(int i=0;i<available.length();i++)if(customerOperation.equals(available.optString(i)))allowed=true;
+                if(customers!=null)for(int i=0;i<customers.length();i++){
+                    JSONObject row=customers.optJSONObject(i);if(row!=null&&customerId.equals(row.optString("id")))found=true;
+                }
+                if(allowed&&found&&(!"order".equals(customerOperation)||(ctx.optJSONArray("products")!=null&&ctx.optJSONArray("products").length()>0))){
+                    contextualPending=false;
+                    form(ctx,customerId,customerOperation);
+                    return;
+                }
+            }
+            info.setText("العميل أو العملية غير متاحين في البيانات المصرح بها حاليًا. لم يتم اختيار عميل بديل.");
+            unity.action(area,"إعادة تحميل الصلاحيات","",()->load(true));
+            unity.action(area,"الرجوع إلى ملف العميل","",this::finish);return;
+        }
         unity.section(area,"العمليات");
         if(!contexts.isEmpty()){
             Spinner companies=spinner(labels(contexts,"label"));
@@ -149,7 +185,9 @@ public final class BusinessActivity extends Activity {
         area=prior;
     }
     private static long money(EditText value){return new BigDecimal(value.getText().toString()).movePointRight(2).longValueExact();}
-    private void form(JSONObject ctx){
+    private void form(JSONObject ctx){form(ctx,null,null);}
+    private void form(JSONObject ctx,String boundCustomer,String boundOperation){
+        final boolean contextual=boundCustomer!=null;
         try{
             if(!same(profile,auth()))throw new IllegalStateException("account_changed");
             area.removeAllViews();unity.brand(area);unity.title(text("عملية جديدة"));
@@ -169,6 +207,14 @@ public final class BusinessActivity extends Activity {
             if(kinds.isEmpty()){text("لا توجد عمليات أو عملاء مصرح بهم في البيانات المحفوظة.");button("رجوع",this::draw);return;}
             TextView custLabel=text("العميل");Spinner customer=spinner(labels(customers,"name"));
             text("نوع العملية");Spinner kind=spinner(kindLabels);
+            if(contextual){
+                int found=-1;
+                for(int i=0;i<customers.size();i++)if(boundCustomer.equals(customers.get(i).getString("id")))found=i;
+                int op=kinds.indexOf(boundOperation);
+                if(found<0||op<0||!customerCompany.equals(ctx.getString("company")))throw new IllegalStateException("context_mismatch");
+                customer.setSelection(found,false);customer.setEnabled(false);
+                kind.setSelection(op,false);kind.setEnabled(false);
+            }
             LinearLayout fields=new LinearLayout(this);fields.setOrientation(LinearLayout.VERTICAL);area.addView(fields);
             // Rebuild only the form fields when the type changes; avoid periodic screen replacement.
             final LinearLayout original=area;
@@ -201,12 +247,20 @@ public final class BusinessActivity extends Activity {
                     area=original;
                 }
             });
+            if(contextual)kind.post(()->{
+                if(fields.getChildCount()==0&&kind.getSelectedItemPosition()>=0&&kind.getOnItemSelectedListener()!=null)
+                    kind.getOnItemSelectedListener().onItemSelected(kind,null,kind.getSelectedItemPosition(),kind.getSelectedItemId());
+            });
             button("حفظ العملية محلياً",()->{
                 try{
                     int ci=customer.getSelectedItemPosition(),ki=kind.getSelectedItemPosition();
                     String selected=kinds.get(ki);
                     boolean plannedVisit=selected.equals("visit")&&planChoice[0]!=null&&planChoice[0].getSelectedItemPosition()>0;
                     JSONObject customerRow=selected.equals("prospect")||plannedVisit?null:customers.get(ci);
+                    if(contextual){
+                        if(customerRow==null)throw new IllegalStateException("context_mismatch");
+                        CustomerWorkspace.requirePreset(customerCompany,ctx.getString("company"),boundCustomer,customerRow.getString("id"),boundOperation,selected);
+                    }
                     JSONObject data=new JSONObject();if(customerRow!=null)data.put("customer",customerRow.getString("id"));
                     String detail;
                     if(selected.equals("order")){
@@ -268,9 +322,16 @@ public final class BusinessActivity extends Activity {
                         })).show();
                 }catch(Exception error){info.setText("راجع القيم المدخلة قبل الحفظ.");}
             });
-            button("رجوع",this::draw);
-        }catch(Exception e){draw();info.setText("تعذر فتح البيانات المحفوظة.");}
+            button("رجوع",contextual?this::finish:this::draw);
+        }catch(Exception e){if(contextual)contextualPending=true;drawContextError(contextual);}
+    }
+    private void drawContextError(boolean contextual){
+        if(!contextual){draw();info.setText("تعذر فتح البيانات المحفوظة.");return;}
+        ScrollView scroll=new ScrollView(this);area=new LinearLayout(this);unity=new MadarUnityUi(this);unity.screen(scroll,area);unity.brand(area);
+        unity.title(text("عملية العميل"));info=text("تعذر فتح العملية للعميل المحدد. لم يتم إنشاء عملية.");unity.status(info);
+        unity.action(area,"إعادة تحميل البيانات","",()->load(true));unity.action(area,"رجوع","",this::finish);
     }
 }
+
 
 

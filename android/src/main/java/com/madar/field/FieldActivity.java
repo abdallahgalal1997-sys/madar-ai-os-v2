@@ -340,6 +340,11 @@ public final class FieldActivity extends Activity {
             String role = company.optString("role");
             if ("rep".equals(role)) {
                 representative = true;
+                unity.action(area,"عملائي",company.optString("name"), () -> {
+                    Intent intent = new Intent(this, CustomerActivity.class);
+                    intent.putExtra("company", company.optString("id"));
+                    startActivity(intent);
+                });
                 unity.action(area,"عهدتي",company.optString("name"), () -> {
                     Intent intent = new Intent(this, CustodyActivity.class);
                     intent.putExtra("company", company.optString("id"));
@@ -713,5 +718,6 @@ public final class FieldActivity extends Activity {
         });
     }
 }
+
 
 

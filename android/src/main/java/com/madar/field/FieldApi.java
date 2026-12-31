@@ -1,6 +1,7 @@
 package com.madar.field;
 
 import org.json.JSONException;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -78,8 +79,17 @@ final class FieldApi {
         return requestInternal(GpsWorkspace.sessionsPath(company,role),null,cookie,null,null,GpsWorkspace.query(date,page));
     }
 
+    // The existing directory contract returns a JSON array, unlike all ordinary FieldApi object replies.
+    JSONArray customerDirectory(String company,String role,String cookie) throws IOException,JSONException {
+        return requestInternal(CustomerWorkspace.directory(company,role),null,cookie,null,null,null,true).body.getJSONArray("items");
+    }
+
     private Reply requestInternal(String path, JSONObject body, String cookie, String deviceKey,
                                   String command, String query) throws IOException, JSONException {
+        return requestInternal(path,body,cookie,deviceKey,command,query,false);
+    }
+    private Reply requestInternal(String path, JSONObject body, String cookie, String deviceKey,
+                                  String command, String query, boolean arrayReply) throws IOException, JSONException {
         if (command != null && !UUID.fromString(command).toString().equals(command))
             throw new IllegalArgumentException("invalid_command");
         if (!path.matches("/[a-z0-9/-]+") || (cookie != null && !isToken(cookie))
@@ -126,7 +136,8 @@ final class FieldApi {
                 throw new Failure(status, code);
             }
             try (InputStream stream = connection.getInputStream()) {
-                return new Reply(readObject(stream), receivedCookie(connection.getHeaderFields()));
+                JSONObject reply=arrayReply?new JSONObject().put("items",new JSONArray(readText(stream))):readObject(stream);
+                return new Reply(reply, receivedCookie(connection.getHeaderFields()));
             }
         } finally {
             connection.disconnect();
@@ -152,6 +163,9 @@ final class FieldApi {
     }
 
     private static JSONObject readObject(InputStream stream) throws IOException, JSONException {
+        return new JSONObject(readText(stream));
+    }
+    private static String readText(InputStream stream) throws IOException {
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         byte[] buffer = new byte[4096];
         for (int size = stream.read(buffer); size != -1; size = stream.read(buffer)) {
@@ -160,6 +174,7 @@ final class FieldApi {
             }
             body.write(buffer, 0, size);
         }
-        return new JSONObject(new String(body.toByteArray(), StandardCharsets.UTF_8));
+        return new String(body.toByteArray(), StandardCharsets.UTF_8);
     }
 }
+
