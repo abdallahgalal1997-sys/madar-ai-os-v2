@@ -260,20 +260,9 @@ def write_staged(dsn,schema,company,actor,key,route,data,**scope):
 
 
 def staff_transfers(db,company,rep):
+    from madar import operational_queries
     from madar import postgres_storage as pg
-    return pg.rows(db,"""SELECT t.id,t.rep,t.product,p.name AS product_name,t.direction,t.qty,
-               COALESCE(d.received,CASE WHEN t.status='posted' AND t.direction='issue' THEN t.qty ELSE 0 END)::bigint AS received,
-               COALESCE(d.recovered,0)::bigint AS recovered,COALESCE(d.lost,0)::bigint AS lost,
-               COALESCE(d.remaining,0)::bigint AS remaining,t.expected_on::text,t.schedule_revision,
-               EXISTS(SELECT 1 FROM stock_dispatch_incidents i WHERE i.company=t.company AND i.transfer=t.id) AS has_incidents,
-               EXISTS(SELECT 1 FROM stock_dispatch_incidents i WHERE i.company=t.company AND i.transfer=t.id AND i.status='pending') AS pending_incident,
-               CASE WHEN d.remaining>0 AND d.remaining=d.qty THEN 'in_transit'
-                    WHEN d.remaining>0 THEN 'partial' WHEN d.recovered>0 OR d.lost>0 THEN 'closed'
-                    ELSE t.status END AS status
-        FROM stock_transfers t JOIN products p ON p.company=t.company AND p.id=t.product
-        LEFT JOIN sales_dispatch_progress d ON d.company=t.company AND d.id=t.id
-        WHERE t.company=%s AND (%s::text IS NULL OR t.rep=%s)
-        ORDER BY t.source_sequence DESC LIMIT 100""",company,rep,rep)
+    return pg.rows(db,operational_queries.TRANSFERS,company,rep,rep)
 
 
 def staff_history(db, company, actor, role, query):

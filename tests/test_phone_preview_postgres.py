@@ -17,7 +17,7 @@ from psycopg import connect, sql
 from psycopg.conninfo import make_conninfo, conninfo_to_dict
 
 from madar import core, postgres_live_http, postgres_storage as pg, postgres_auth, postgres_account_reader, postgres_receipt_writer, postgres_sales_writer, postgres_tenant
-from preview.phone_roles import bind_roles, bind_return_readers, bind_finance_readers
+from preview.phone_roles import bind_roles, bind_return_readers, bind_finance_readers, bind_operational_readers
 from preview.phone_https import Runtime, make_local_tls_server
 from preview.phone_asgi import PhoneASGI
 from preview.phone_postgres import DATABASE, SCHEMA, MARKER, checked_dsn, provision
@@ -93,7 +93,14 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 self.assertEqual(len(set(created_runtime_roles)),13)
                 with self.assertRaisesRegex(ValueError,"already bound"):
                     bind_finance_readers()
-
+            with self.assertRaisesRegex(ValueError,"authorization"):
+                bind_operational_readers()
+            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_OPERATIONAL_READ_BIND":"synthetic-operational-read-only"}):
+                bindings["operational"]=bind_operational_readers()
+                created_runtime_roles.extend(info["user"] for info in bindings["operational"].values())
+                self.assertEqual(len(set(created_runtime_roles)),15)
+                with self.assertRaisesRegex(ValueError,"already bound"):
+                    bind_operational_readers()
 
             with tempfile.TemporaryDirectory() as tmp:
                 configs={}
@@ -114,6 +121,10 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 self.assertEqual(len(returns.dsns),2)
                 finance=postgres_account_reader.FinanceReader(dsn,SCHEMA,configs["finance"])
                 self.assertEqual(len(finance.dsns),2)
+                operational=postgres_account_reader.OperationalReader(dsn,SCHEMA,configs["operational"])
+                self.assertEqual(len(operational.dsns),2)
+                with self.assertRaises(ValueError):
+                    postgres_account_reader.OperationalReader(dsn,SCHEMA,configs["workspace"])
                 with self.assertRaises(ValueError):
                     postgres_account_reader.FinanceReader(dsn,SCHEMA,configs["returns"])
                 with self.assertRaises(ValueError):
@@ -122,6 +133,19 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     directory={r["company"]:(r["user_id"],r["email"]) for r in pg.rows(fixture,
                         "SELECT m.company,m.user_id,u.email FROM members m JOIN users u ON u.id=m.user_id WHERE m.role='owner'")}
                 for own,foreign in ((a,b) for a in directory for b in directory if a!=b):
+                    from psycopg.errors import InsufficientPrivilege
+                    from madar import postgres_operational_reader as operational_module
+                    with operational.transaction(own) as db:
+                        self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('users','SELECT') AS readable")["readable"])
+                        self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('cash_handovers','SELECT,INSERT,UPDATE') AS granted")["granted"])
+                        self.assertIsInstance(operational_module.projection(db,'main_inventory',own,directory[own][0],'owner'),list)
+                    with self.assertRaises(InsufficientPrivilege):
+                        with operational.transaction(own) as db:
+                            db.execute("SELECT pg_catalog.set_config('madar.company',%s,true)",(foreign,))
+                            operational_module.projection(db,'main_inventory',foreign,directory[foreign][0],'owner')
+                    with self.assertRaises(InsufficientPrivilege):
+                        with operational.transaction(own) as db:
+                            operational_module.projection(db,'main_inventory',own,directory[own][0],'rep')
                     with finance.transaction(own) as db:
                         self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('users','SELECT') AS readable")["readable"])
                         self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('customer_followups','INSERT,UPDATE') AS writable")["writable"])
@@ -209,7 +233,7 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 baseline.read(token,"/api/v1/companies/"+baseline.companies(baseline.user(token))[0]["id"]+"/mobile/returns-context")
             self.assertEqual(denied.exception.status,404)
             baseline.logout(token)
-            runtime=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"],configs["returns"],configs["finance"])
+            runtime=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"],configs["returns"],configs["finance"],configs["operational"])
             server=make_local_tls_server(runtime,context)
             worker=Thread(target=server.serve_forever,daemon=True)
             worker.start()
@@ -268,6 +292,12 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                             hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
                         req("/api/v1/companies/"+own+"/customers/"+hidden+"/account",cookie=cookie,expected=404)
 
+                    for action in ("live-summary","mobile/custody-context"):
+                        path="/api/v1/companies/"+own+"/"+action
+                        actual,_=req(path,cookie=cookie)
+                        self.assertEqual(actual,self.expected_operational(dsn,own,me["account_id"],role,action))
+                        req("/api/v1/companies/"+foreign+"/"+action,cookie=cookie,expected=404)
+                        req(path,{},cookie=cookie,expected=404)
                     finance_path="/api/v1/companies/"+own+"/finance-receivables"
                     if role=="rep":
                         req(finance_path,cookie=cookie,expected=403)
@@ -309,6 +339,22 @@ class PhonePreviewPostgresTests(unittest.TestCase):
             accountant_id=runtime.user(office_token)["id"]
             with closing(pg.connect(dsn,SCHEMA)) as db,pg.write(db):
                 owner_id=pg.one(db,"SELECT user_id FROM members WHERE company=%s AND role='owner'",primary)["user_id"]
+                from madar import postgres_write, postgres_transactions
+                customer=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep=%s",primary,rep_id)["id"]
+                postgres_transactions.receipt_operation(db,primary,rep_id,"rep",customer,{"amount":3000})
+                handover=postgres_write._request_handover(db,primary,rep_id,1200)
+                postgres_write._review_handover(db,primary,accountant_id,handover["id"],"approved")
+            rep_custody=runtime.read(token,"/api/v1/companies/"+primary+"/mobile/custody-context")
+            self.assertEqual(rep_custody,self.expected_operational(dsn,primary,rep_id,"rep","mobile/custody-context"))
+            self.assertEqual(rep_custody["balances"][0]["custody"],1800)
+            self.assertEqual(rep_custody["handovers"][0]["status"],"approved")
+            self.assertIsNone(rep_custody["cash"])
+            self.assertTrue(rep_custody["positions"])
+            self.assertTrue(rep_custody["transfers"])
+            office_custody=runtime.read(office_token,"/api/v1/companies/"+primary+"/mobile/custody-context")
+            self.assertEqual(office_custody,self.expected_operational(dsn,primary,accountant_id,"accountant","mobile/custody-context"))
+            self.assertEqual(office_custody["cash"],1200)
+            with closing(pg.connect(dsn,SCHEMA)) as db,pg.write(db):
                 version=pg.one(db,"SELECT COALESCE(MAX(version),0)+1 AS n FROM access_releases WHERE company=%s",primary)["n"]
                 config=master_access.defaults()
                 config["profiles"]["returns-restricted"]={"name":"Customers only","base":"rep","write":[],"read":["customers"]}
@@ -324,10 +370,33 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 with self.assertRaises(core.Problem) as denied:
                     runtime.read(office_token,"/api/v1/companies/"+primary+"/finance-receivables")
                 self.assertEqual(denied.exception.status,403)
+                for restricted_token in (token,office_token):
+                    for action in ("live-summary","mobile/custody-context"):
+                        with self.assertRaises(core.Problem) as denied:
+                            runtime.read(restricted_token,"/api/v1/companies/"+primary+"/"+action)
+                        self.assertEqual(denied.exception.status,403)
             finally:
                 runtime.logout(token)
                 runtime.logout(office_token)
 
+
+    def expected_operational(self,dsn,company,actor,role,action):
+        from madar import operational_queries as q, treasury, notifications, postgres_stock_custody
+        from madar.postgres_http import StagingRuntime
+        role='owner' if role=='other_owner' else role
+        rep=actor if role=='rep' else None
+        with closing(pg.connect(dsn,SCHEMA)) as db,pg.read(db):
+            actual_role,access=postgres_live_http.access(db,company,{'id':actor})
+            self.assertEqual(role,actual_role)
+            if action=='live-summary':
+                records=StagingRuntime.order_documents(db,company,rep,role,access)[:10]
+                return {'orders':[{k:o[k] for k in ('id','number','customer_name','total','state','channel','acquisition_source')} for o in records],
+                    'inventory':pg.rows(db,q.REP_INVENTORY,company,rep) if rep else pg.rows(db,q.MAIN_INVENTORY,company),
+                    'notifications_unread':notifications.unread_count(db,company,{'id':actor},role,postgres=True)}
+            cash=treasury.workspace(db,company,{'id':actor},role,postgres=True)
+            return {'company':company,'account_id':actor,'role':role,'limit':100,'stock_available':True,
+                    'positions':pg.rows(db,q.POSITIONS,company,rep,rep),'transfers':postgres_stock_custody.staff_transfers(db,company,rep),
+                    'balances':cash['balances'][:100],'handovers':cash['handovers'][:100],'cash':cash.get('cash')}
 
     def check_finance_read(self,result,role):
         primary=role!="other_owner"
@@ -409,6 +478,14 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     with runtime.workspace.transaction(own) as db:
                         hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
                     await request("/api/v1/companies/"+own+"/customers/"+hidden+"/statement",cookie=cookie,expected=404)
+
+                for action in ("live-summary","mobile/custody-context"):
+                    actual,_=await request("/api/v1/companies/"+own+"/"+action,cookie=cookie)
+                    self.assertIsInstance(actual["orders" if action=="live-summary" else "balances"],list)
+                    if role=="rep" and action=="mobile/custody-context":
+                        self.assertIsNone(actual["cash"])
+                    await request("/api/v1/companies/"+foreign+"/"+action,cookie=cookie,expected=404)
+                    await request("/api/v1/companies/"+own+"/"+action,{},cookie=cookie,expected=404)
 
                 finance_path="/api/v1/companies/"+own+"/finance-receivables"
                 if role=="rep":

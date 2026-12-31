@@ -1,37 +1,10 @@
-from madar import core, procurement_storage as st
+from madar import core, procurement_storage as st, operational_queries
 
 
 def balances(db, company, rep=None, *, postgres=False):
     scope = ' AND m.user_id=?' if rep is not None else ''
     params = (company, rep) if rep is not None else (company,)
-    return st.rows(db, """WITH collected AS (
-        SELECT r.company,r.actor,SUM(j.amount) AS total FROM receipts r JOIN journal j
-            ON j.company=r.company AND j.kind='receipt' AND j.ref=r.id AND j.debit='REP_CUSTODY'
-        WHERE r.company=? GROUP BY r.company,r.actor
-    ), debit_custody AS (
-        SELECT h.company,h.rep,j.amount FROM cash_handovers h JOIN journal j
-            ON j.company=h.company AND j.kind='handover' AND j.ref=h.id
-        WHERE h.company=?
-        UNION ALL
-        SELECT e.company,e.actor,j.amount FROM expenses e JOIN journal j
-            ON j.company=e.company AND j.kind='expense' AND j.ref=e.id AND j.credit='REP_CUSTODY'
-        WHERE e.company=?
-    ), transferred AS (
-        SELECT company,rep,SUM(amount) AS total FROM debit_custody GROUP BY company,rep
-    ), pending_items AS (
-        SELECT company,rep,amount FROM cash_handovers WHERE company=? AND status='pending'
-        UNION ALL
-        SELECT company,actor,amount FROM expenses WHERE company=? AND source='custody' AND status='pending'
-    ), pending AS (
-        SELECT company,rep,SUM(amount) AS total FROM pending_items GROUP BY company,rep
-    )
-    SELECT m.user_id AS rep,u.email,COALESCE(c.total,0)-COALESCE(t.total,0) AS custody,
-           COALESCE(p.total,0) AS pending
-      FROM members m JOIN users u ON u.id=m.user_id
-      LEFT JOIN collected c ON c.company=m.company AND c.actor=m.user_id
-      LEFT JOIN transferred t ON t.company=m.company AND t.rep=m.user_id
-      LEFT JOIN pending p ON p.company=m.company AND p.rep=m.user_id
-     WHERE m.company=? AND m.role='rep'""" + scope + ' ORDER BY u.email',
+    return st.rows(db, operational_queries.BALANCES + scope + ' ORDER BY u.email',
                      (company, company, company, company, company, *params),postgres=postgres)
 
 
@@ -41,11 +14,7 @@ def workspace(db, company, user, role, *, postgres=False):
     scope = ' AND h.rep=?' if rep is not None else ''
     result = {
         'balances': balances(db, company, rep,postgres=postgres),
-        'handovers': st.rows(db, """SELECT h.id,h.amount,h.status,h.created,h.reviewed_at,
-                                            u.email,reviewer.email AS reviewer
-                                       FROM cash_handovers h JOIN users u ON u.id=h.rep
-                                       LEFT JOIN users reviewer ON reviewer.id=h.reviewed_by
-                                      WHERE h.company=?""" + scope + ' ORDER BY h.rowid DESC', params,postgres=postgres),
+        'handovers': st.rows(db, operational_queries.HANDOVERS + scope + ' ORDER BY h.rowid DESC', params,postgres=postgres),
     }
     if rep is None:
         result['cash'] = cash_balance(db, company,postgres=postgres)
@@ -53,9 +22,7 @@ def workspace(db, company, user, role, *, postgres=False):
 
 
 def cash_position(db, company, *, postgres=False):
-    statement = """SELECT COALESCE(SUM(CASE WHEN debit='CASH' THEN amount ELSE -amount END),0) AS expected,
-                                      COALESCE(MAX(rowid),0) AS journal_revision
-                               FROM journal WHERE company=? AND (debit='CASH' OR credit='CASH')"""
+    statement = operational_queries.CASH
     if postgres: statement=statement.replace('MAX(rowid)','MAX(source_sequence)')
     return st.one(db,statement,(company,),postgres=postgres)
 

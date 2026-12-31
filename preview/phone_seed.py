@@ -106,6 +106,10 @@ def seed_snapshot(credentials):
                                    command=True,data={"qty":1})
                 if returned["status"]!="pending" or returned["amount"]!=4750:
                     raise RuntimeError("Synthetic pending return missing.")
+            transfer,_=request(server,primary+"/stock-transfers",cookie=accountant,command=True,
+                               data={"rep":rep_id,"product":product["id"],"qty":3,"direction":"issue"})
+            request(server,primary+"/stock-transfers/"+transfer["id"]+"/approve",cookie=accountant,command=True,data={})
+            request(server,primary+"/stock-transfers/"+transfer["id"]+"/receive",cookie=rep,command=True,data={"qty":3})
             from datetime import datetime,timedelta
             from madar import reports
             next_day=(datetime.now(reports.CAIRO).date()+timedelta(days=1)).isoformat()

@@ -77,16 +77,22 @@ def bind_finance_readers():
     return _bind_reader_extension('finance')
 
 
+def bind_operational_readers():
+    return _bind_reader_extension('operational')
+
+
 def _bind_reader_extension(kind):
-    if kind not in ('returns','finance'):
+    if kind not in ('returns','finance','operational'):
         raise ValueError("Unknown preview reader extension.")
     finance=kind=='finance'
-    env="MADAR_PHONE_PREVIEW_FINANCE_READ_BIND" if finance else "MADAR_PHONE_PREVIEW_RETURN_READ_BIND"
-    required="synthetic-finance-read-only" if finance else "synthetic-return-read-only"
+    operational=kind=='operational'
+    slug='return' if kind=='returns' else kind
+    env="MADAR_PHONE_PREVIEW_"+slug.upper()+"_READ_BIND"
+    required="synthetic-"+slug+"-read-only"
     if os.environ.get(env)!=required:
         raise ValueError("Explicit preview reader binding authorization required.")
-    marker="phone_preview_finance_read_marker" if finance else "phone_preview_return_read_marker"
-    marker_value="synthetic-phone-finance-read-v1" if finance else "synthetic-phone-return-read-v1"
+    marker="phone_preview_"+slug+"_read_marker"
+    marker_value="synthetic-phone-"+slug+"-read-v1"
     dsn = checked_dsn()
     with closing(pg.connect(dsn, SCHEMA)) as db, pg.write(db):
         if not pg.one(db, "SELECT pg_try_advisory_xact_lock(%s) AS locked", LOCK)["locked"]:
@@ -106,6 +112,8 @@ def _bind_reader_extension(kind):
             raise ValueError("Existing synthetic role binding required.")
         if pg.one(db,"SELECT to_regclass(%s) IS NOT NULL AS ok",marker)["ok"]:
             raise ValueError("Preview reader roles already bound.")
+        if operational and pg.rows(db,"SELECT scope FROM phone_preview_finance_read_marker") != [{"scope":"synthetic-phone-finance-read-v1"}]:
+            raise ValueError("Existing finance reader binding required.")
         if finance and pg.rows(db,"SELECT scope FROM phone_preview_return_read_marker") != [{"scope":"synthetic-phone-return-read-v1"}]:
             raise ValueError("Existing return reader binding required.")
         if {r["email"] for r in pg.rows(db,"SELECT email FROM users")} != set(ACCOUNTS.values()) | {MASTER,"system:dispatch-overdue"}:
@@ -113,15 +121,15 @@ def _bind_reader_extension(kind):
         labels = {r["id"]:r["name"] for r in pg.rows(db,"SELECT id,name FROM companies")}
         if len(labels)!=2 or set(labels.values())!={"شركة مدار التجريبية","شركة اختبار العزل"}:
             raise ValueError("Exact synthetic company scope required.")
-        if pg.one(db,"SELECT count(*) AS n FROM tenant_bindings")["n"]!=(10 if finance else 8):
+        if pg.one(db,"SELECT count(*) AS n FROM tenant_bindings")["n"]!=(12 if operational else 10 if finance else 8):
             raise ValueError("Unexpected existing tenant bindings.")
         bindings={}
         for company in labels:
-            name=("madar_phone_finance_" if finance else "madar_phone_return_")+secrets.token_hex(12)
+            name=("madar_phone_"+slug+"_")+secrets.token_hex(12)
             password=secrets.token_urlsafe(32)
             db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS").format(
                 sql.Identifier(name),sql.Literal(password)))
-            postgres_account_reader._bind_in_transaction(db,SCHEMA,name,company,workspace=True,returns_read=not finance,finance_read=finance)
+            postgres_account_reader._bind_in_transaction(db,SCHEMA,name,company,workspace=True,returns_read=kind=="returns",finance_read=finance,operational_read=operational)
             bindings[company]={"user":name,"password":password}
         ident=sql.Identifier(SCHEMA,marker)
         db.execute(sql.SQL("CREATE TABLE {} (scope text PRIMARY KEY CHECK(scope={}))").format(ident,sql.Literal(marker_value)))

@@ -25,6 +25,7 @@ from preview.phone_seed import ACCOUNTS
 
 ALLOWED_EMAILS = frozenset(ACCOUNTS.values())
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+OPERATIONAL = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/(live-summary|mobile/custody-context)")
 OFFICE_FINANCE = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/finance-receivables")
 RETURNS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/mobile/returns-context")
 CUSTOMERS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/customers(?:/([a-f0-9-]{36})(?:/(account|statement))?)?")
@@ -80,7 +81,7 @@ def require_neon_function_acceptance(base_dsn):
 class Runtime:
     database_error = pg.DatabaseError
 
-    def __init__(self, base_dsn, auth_config, workspace_config, labels, returns_config=None, finance_config=None):
+    def __init__(self, base_dsn, auth_config, workspace_config, labels, returns_config=None, finance_config=None, operational_config=None):
         mode=os.environ.get("MADAR_PHONE_PREVIEW_HTTP")
         if mode=="render-synthetic-approved":
             self.authority,self.port=require_render_acceptance(base_dsn)
@@ -105,6 +106,10 @@ class Runtime:
                         if finance_config is not None else None)
         if self.finance is not None and set(self.finance.dsns)!=set(labels):
             raise ValueError("Exact finance reader company directory required.")
+        self.operational = (postgres_account_reader.OperationalReader(base_dsn,SCHEMA,operational_config)
+                            if operational_config is not None else None)
+        if self.operational is not None and set(self.operational.dsns)!=set(labels):
+            raise ValueError("Exact operational reader company directory required.")
         self.labels = dict(labels)
         self.attempts = deque()
         self.lock = Lock()
@@ -152,6 +157,19 @@ class Runtime:
                     "account":user["email"],"companies":companies,"preview_scope":"login_customer_and_return_read" if self.returns else "login_and_customer_account_read"}
         if path == "/api/v1/connectivity":
             return {**postgres_live_http.connection(),"database_runtime":"postgresql_synthetic_preview"}
+        match=OPERATIONAL.fullmatch(path)
+        if match and self.operational is not None:
+            company,action=match.groups()
+            if company not in self.labels:
+                raise core.Problem(404,"company_not_found")
+            with self.operational.transaction(company) as db:
+                role,access=postgres_live_http.access(db,company,user)
+                if access["read"] is not None:
+                    raise core.Problem(403,"restricted_read_unavailable")
+                from madar import postgres_operational_reader as operational
+                if action=="live-summary":
+                    return operational.summary(db,company,user["id"],role,access)
+                return operational.custody(db,company,user["id"],role,access)
         match=OFFICE_FINANCE.fullmatch(path)
         if match and self.finance is not None:
             company=match.group(1)

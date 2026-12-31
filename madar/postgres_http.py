@@ -1,5 +1,6 @@
 """Loopback PostgreSQL-only rehearsal for migrated MADAR API routes."""
 import json
+from madar import operational_queries
 import os
 import re
 from contextlib import closing, contextmanager
@@ -152,11 +153,7 @@ class StagingRuntime:
                 stock_allowed=access['write'] is None or bool({'sales','inventory','procurement'}.intersection(access['write']))
                 positions=[]
                 if stock_allowed:
-                    positions=pg.rows(db, """SELECT s.rep,s.product,p.name AS product_name,u.email,
-                        s.stock::bigint AS stock,s.reserved::bigint AS reserved
-                        FROM stock_custody s JOIN products p ON p.company=s.company AND p.id=s.product
-                        JOIN users u ON u.id=s.rep WHERE s.company=%s AND (%s::text IS NULL OR s.rep=%s)
-                        ORDER BY p.name,p.id,s.rep LIMIT 100""",company,rep,rep)
+                    positions=pg.rows(db, operational_queries.POSITIONS,company,rep,rep)
                 cash=treasury.workspace(db,company,{'id':actor},role,postgres=True)
                 return {'company':company,'account_id':actor,'role':role,'limit':100,
                         'stock_available':stock_allowed,'positions':positions,
@@ -181,12 +178,9 @@ class StagingRuntime:
                 inventory=[]
                 if access['write'] is None or {'sales','inventory','procurement'}.intersection(access['write']):
                     if rep is None:
-                        inventory=pg.rows(db,'''SELECT p.name,COALESCE(s.stock,0)::bigint AS stock,COALESCE(s.reserved,0)::bigint AS reserved
-                        FROM sales_main_stock_check s JOIN products p ON p.company=s.company AND p.id=s.id
-                        WHERE s.company=%s ORDER BY p.name,p.id LIMIT 10''',company)
+                        inventory=pg.rows(db,operational_queries.MAIN_INVENTORY,company)
                     else:
-                        inventory=pg.rows(db,'''SELECT p.name,s.stock,s.reserved FROM stock_custody s JOIN products p ON p.company=s.company AND p.id=s.product
-                        WHERE s.company=%s AND s.rep=%s ORDER BY p.name,p.id LIMIT 10''',company,rep)
+                        inventory=pg.rows(db,operational_queries.REP_INVENTORY,company,rep)
                 from madar import notifications
                 return {'orders':[{k:o[k] for k in ('id','number','customer_name','total','state','channel','acquisition_source')} for o in records],
                         'inventory':inventory,'notifications_unread':notifications.unread_count(db,company,user,role,postgres=True)}

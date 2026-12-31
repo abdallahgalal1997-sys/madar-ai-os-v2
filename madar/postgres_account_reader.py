@@ -66,9 +66,9 @@ def bind(dsn, schema, principal, company, *, workspace=False):
         _bind_in_transaction(db, schema, principal, company, workspace=workspace)
 
 
-def _bind_in_transaction(db, schema, principal, company, *, workspace=False, returns_read=False, finance_read=False):
+def _bind_in_transaction(db, schema, principal, company, *, workspace=False, returns_read=False, finance_read=False, operational_read=False):
     """Grant the existing contract inside an explicitly authorized owner transaction."""
-    if (returns_read or finance_read) and not workspace or (returns_read and finance_read):
+    if (returns_read or finance_read or operational_read) and not workspace or sum((returns_read,finance_read,operational_read))>1:
         raise ValueError("Use one dedicated company workspace read binding.")
     from psycopg.pq import TransactionStatus
     if db.info.transaction_status != TransactionStatus.INTRANS:
@@ -115,6 +115,10 @@ def _bind_in_transaction(db, schema, principal, company, *, workspace=False, ret
                 name = sql.Identifier(f"staff_workspace_{mode.lower()}_{role['oid']}")
                 db.execute(sql.SQL('CREATE POLICY {} ON {} AS {} FOR SELECT TO {} USING ({})').format(
                     name,sql.Identifier(schema,relation),sql.SQL(mode),login,scope))
+
+    if operational_read:
+        from madar import postgres_operational_reader
+        postgres_operational_reader.bind(db,schema,principal)
 
     if finance_read:
         # The global users table is deliberately not granted to the company role.
@@ -169,6 +173,7 @@ class AccountReader:
     workspace = False
     returns_read = False
     finance_read = False
+    operational_read = False
 
     def __init__(self, dsn, schema, filename):
         self.schema = schema
@@ -190,11 +195,12 @@ class AccountReader:
             with postgres_tenant.tenant_transaction(db,self.schema,company):
                 if self.workspace:
                     from madar.postgres_public_execution import require_role
+                    from madar import postgres_operational_reader
                     require_role(db,self.schema,db.info.user,
                                  reads=PROJECTIONS | opening_projection(db) | WORKSPACE_PROJECTIONS |
                                        (RETURN_READ_PROJECTIONS if self.returns_read else {}) |
                                        (FINANCE_READ_PROJECTIONS if self.finance_read else {}),
-                                 inserts={}, helpers=FINANCE_EMAIL_HELPER if self.finance_read else {}, functions={}, invoker_views={'sales_account_entries'})
+                                 inserts={}, helpers=FINANCE_EMAIL_HELPER if self.finance_read else postgres_operational_reader.HELPERS if self.operational_read else {}, functions={}, invoker_views={'sales_account_entries'})
                     policy_tables=(*WORKSPACE_POLICY_TABLES,*FINANCE_READ_PROJECTIONS) if self.finance_read else WORKSPACE_POLICY_TABLES
                     registered = pg.one(db, """
                         SELECT COUNT(*) AS count FROM pg_policies
@@ -240,6 +246,11 @@ class ReturnReader(WorkspaceReader):
 class FinanceReader(WorkspaceReader):
     """Company-bound receivables reader, no direct users or write grant."""
     finance_read = True
+
+
+class OperationalReader(WorkspaceReader):
+    """Dedicated read-only role for native operational projections."""
+    operational_read = True
 
 
 def main():
