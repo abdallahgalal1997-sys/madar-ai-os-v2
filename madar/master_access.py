@@ -6,7 +6,8 @@ from madar import core, procurement_storage as st
 MODULES=('procurement','analytics')
 GROUPS=('sales','collections','field','inventory','finance','procurement','customers','notifications')
 BASES=('rep','accountant')
-READ_VIEWS=('customers','catalog','orders','receivables','warehouse')
+READ_VIEWS=('customers','catalog','orders','receivables')
+WAREHOUSE_VIEW='warehouse'
 
 def defaults():
     return {'modules':{k:True for k in MODULES},'profiles':{},'assignments':{}}
@@ -37,7 +38,7 @@ def validate(db,company,c,*,postgres=False):
         # It is not a general inventory group grant and never allows other reads.
         read=v.get('read')
         if read is not None:
-            if not isinstance(read,list) or not all(isinstance(x,str) and x in READ_VIEWS for x in read) or len(set(read))!=len(read): invalid()
+            if not isinstance(read,list) or not all(isinstance(x,str) and (x in READ_VIEWS or x==WAREHOUSE_VIEW) for x in read) or len(set(read))!=len(read): invalid()
             if 'warehouse' in read:
                 if v['base']!='accountant' or read!=['warehouse'] or w not in ([],['inventory']): invalid()
             elif w: invalid()

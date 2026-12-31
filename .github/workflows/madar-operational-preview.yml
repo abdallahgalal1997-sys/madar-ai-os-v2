@@ -46,15 +46,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 3
+          fetch-depth: 4
           persist-credentials: false
       - name: Verify exact accepted RC4 ancestor and bounded warehouse journey
         run: |
           set -euo pipefail
           parent=98cff939feee66c837dab540554a38d52054d3fb
           warehouse=888d3da5fb87c4ca9d5a202a1a555945fa7a288f
-          test "$(git rev-parse HEAD^)" = "$warehouse"
-          test "$(git rev-parse HEAD^^)" = "$parent"
+          test "$(git rev-parse HEAD^)" = "fe06caaedea7bb5fbae0a07ca672505d6856e99c"
+          test "$(git rev-parse HEAD^^)" = "$warehouse"
+          test "$(git rev-parse HEAD^^^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
@@ -65,7 +66,7 @@ jobs:
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           correction=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
-          assert correction=={'.github/workflows/madar-operational-preview.yml'},correction
+          assert correction=={'.github/workflows/madar-operational-preview.yml','madar/master_access.py','madar/restricted_views.py'},correction
           PY
       - uses: actions/setup-python@v5
         with:

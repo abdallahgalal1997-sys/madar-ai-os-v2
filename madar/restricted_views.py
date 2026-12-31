@@ -16,7 +16,7 @@ def workspace(db, company, role, access, *, postgres=False):
 
 
 def read(db, company, user, role, scope, query, access, *, postgres=False):
-    if scope not in master_access.READ_VIEWS or access['read'] is None or scope not in access['read']:
+    if (scope not in master_access.READ_VIEWS and scope!=master_access.WAREHOUSE_VIEW) or access['read'] is None or scope not in access['read']:
         raise core.Problem(403, 'profile_read_denied')
     q = parse_qs(query, keep_blank_values=True)
     if scope=='warehouse':
