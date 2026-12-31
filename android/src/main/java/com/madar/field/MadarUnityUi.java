@@ -187,6 +187,7 @@ final class MadarUnityUi {
         @Override public void draw(Canvas c){Rect b=getBounds();c.save();c.translate(b.left,b.top);c.scale(b.width()/24f,b.height()/24f);
             switch(kind){
                 case "home":{Path p=new Path();p.moveTo(3,10);p.lineTo(12,3);p.lineTo(21,10);p.lineTo(21,21);p.lineTo(15,21);p.lineTo(15,14);p.lineTo(9,14);p.lineTo(9,21);p.lineTo(3,21);p.close();c.drawPath(p,paint);break;}
+                case "customers":c.drawCircle(12,8,4,paint);c.drawRoundRect(4,14,20,21,3,3,paint);break;
                 case "sales":c.drawRoundRect(5,3,19,21,2,2,paint);c.drawLine(8,8,16,8,paint);c.drawLine(8,12,16,12,paint);c.drawLine(8,16,13,16,paint);break;
                 case "finance":c.drawRoundRect(3,5,21,20,3,3,paint);c.drawLine(4,10,20,10,paint);c.drawLine(7,15,11,15,paint);break;
                 case "stock":{Path q=new Path();q.moveTo(12,3);q.lineTo(21,8);q.lineTo(21,17);q.lineTo(12,22);q.lineTo(3,17);q.lineTo(3,8);q.close();c.drawPath(q,paint);c.drawLine(3,8,12,13,paint);c.drawLine(21,8,12,13,paint);c.drawLine(12,13,12,22,paint);break;}

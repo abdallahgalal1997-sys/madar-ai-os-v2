@@ -16,6 +16,21 @@ final class NativeWorkspacePresentation {
         if("accountant".equals(role))return new String[]{"home","finance","sales","more"};
         throw new IllegalArgumentException("office_scope_denied");
     }
+    // Only use the compact field home for one positively authorized company.
+    // Mixed-role/multi-company accounts retain the existing explicit company selector.
+    static boolean singleFieldHome(boolean online,int count,String role,String account,String company,String tiedCompany){
+        if(!online||count!=1||!"rep".equals(role)||account==null||account.isEmpty())return false;
+        try{java.util.UUID id=BusinessIntent.canonical(company);
+            return tiedCompany==null||tiedCompany.isEmpty()||id.toString().equals(tiedCompany);
+        }catch(RuntimeException invalid){return false;}
+    }
+    static String[] fieldLabels(){return new String[]{"يومي","عملائي","عمليات","عهدتي","المزيد"};}
+    static String[] fieldSections(){return new String[]{"home","customers","sales","stock","more"};}
+    static String fieldDestination(int index){
+        String[] sections=fieldSections();
+        if(index<0||index>=sections.length)throw new IllegalArgumentException("invalid_field_destination");
+        return sections[index];
+    }
     private static String normalized(String value){
         return Normalizer.normalize(value,Normalizer.Form.NFKD)
             .replaceAll("\\p{M}","")

@@ -48,18 +48,18 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded native customer journey
+      - name: Verify exact accepted parent and bounded native field navigation journey
         run: |
           set -euo pipefail
-          parent=01188400830b2b944991bd69e3c91c970487c93a
+          parent=42363812a0a64c5b3ff478cc72cdda6e09fd2c0d
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='01188400830b2b944991bd69e3c91c970487c93a'
-          allowed={'.github/workflows/android-debug.yml','.github/workflows/madar-operational-preview.yml','android/build.gradle','android/src/main/AndroidManifest.xml','android/src/main/java/com/madar/field/BusinessActivity.java','android/src/main/java/com/madar/field/CustomerActivity.java','android/src/main/java/com/madar/field/CustomerWorkspace.java','android/src/main/java/com/madar/field/FieldActivity.java','android/src/main/java/com/madar/field/FieldApi.java','android/src/main/java/com/madar/field/OfficeActivity.java','android/test-core.sh','android/tests/CustomerWorkspaceTest.java','docs/unity/REFERENCE-BINDING.md','tests/test_phone_preview_postgres.py'}
+          parent='42363812a0a64c5b3ff478cc72cdda6e09fd2c0d'
+          allowed={'android/tests/NativeWorkspacePresentationTest.java', 'android/src/main/java/com/madar/field/FieldActivity.java', 'android/build.gradle', 'docs/unity/REFERENCE-BINDING.md', 'android/src/main/java/com/madar/field/MadarUnityUi.java', '.github/workflows/madar-operational-preview.yml', 'android/src/main/java/com/madar/field/NativeWorkspacePresentation.java', '.github/workflows/android-debug.yml'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           PY

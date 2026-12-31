@@ -57,6 +57,8 @@ public final class FieldActivity extends Activity {
     };
     private boolean refreshSession;
     private String openedOfficeAccount="";
+    private String fieldHomeScope="";
+    private boolean fieldMore, fieldScrollReset;
     private boolean internetValidated;
     private ConnectionState.Link link = ConnectionState.Link.UNKNOWN;
     private boolean configuringOrigin;
@@ -292,6 +294,13 @@ public final class FieldActivity extends Activity {
         });
     }
 
+    private void openCompany(Class<?> destination,JSONObject company){
+        if(!visible||busy)return;
+        Intent next=new Intent(this,destination);
+        next.putExtra("company",company.optString("id"));
+        startActivity(next);
+    }
+
     private void render(JSONObject profile, JSONArray companies, long pending, boolean hasFieldHistory) {
         if (!visible || isDestroyed()) {
             return;
@@ -299,7 +308,14 @@ public final class FieldActivity extends Activity {
         int previousScroll = refreshSession && FieldApi.isToken(profile.optString("cookie")) && scrollView != null
                 ? scrollView.getScrollY() : 0;
         refreshSession = FieldApi.isToken(profile.optString("cookie"));
-        draw(refreshSession ? "مساحة العمل" : "مرحبًا بك في مدار");
+        JSONObject single=companies.length()==1?companies.optJSONObject(0):null;
+        boolean fieldHome=refreshSession&&single!=null&&NativeWorkspacePresentation.singleFieldHome(
+                link==ConnectionState.Link.ONLINE,companies.length(),single.optString("role"),
+                profile.optString("account_id"),single.optString("id"),profile.optString("company"));
+        // Reset the selected page on account/company/role/connection change; never persist a stale scope.
+        String scope=fieldHome?profile.optString("origin")+"|"+profile.optString("account_id")+"|"+single.optString("id"):"";
+        if(!scope.equals(fieldHomeScope)){fieldHomeScope=scope;fieldMore=false;fieldScrollReset=true;}
+        draw(refreshSession ? (fieldHome?(fieldMore?"المزيد":"يومي"):"مساحة العمل") : "مرحبًا بك في مدار");
         if (!refreshSession) {
             openedOfficeAccount="";
             if (profile.has("started")) renderSession(profile, pending);
@@ -308,6 +324,14 @@ public final class FieldActivity extends Activity {
         }
         emailDraft=null;originDraft=null;configuringOrigin=false;
         status.setText(LoginExperience.connection(link,internetValidated));
+        if(fieldHome){
+            renderFieldHome(profile,single,pending,hasFieldHistory);
+            final ScrollView current=scrollView;
+            final int savedScroll=fieldScrollReset?0:previousScroll;
+            fieldScrollReset=false;
+            current.post(()->current.scrollTo(0,savedScroll));
+            return;
+        }
         unity.section(area,"جهات العمل");
         if (profile.has("last_sync_at")) {
             line("آخر إقرار مزامنة على الجهاز: " + java.text.DateFormat.getDateTimeInstance().format(
@@ -389,6 +413,64 @@ public final class FieldActivity extends Activity {
             }
             actionButton("تحديث الشركات", true, () -> perform(this::readScreen));
         }
+        renderAccountSettings(profile);
+    }
+
+    private void renderFieldHome(JSONObject profile,JSONObject company,long pending,boolean hasFieldHistory){
+        String name=company.optString("name");
+        unity.label(area,name,true);
+        if(fieldMore){
+            if(profile.has("started"))unity.action(area,"جلسة العمل والمزامنة","عرض الحالة والإجراءات المتاحة",()->{
+                fieldMore=false;fieldScrollReset=true;perform(this::readScreen);
+            });
+            unity.section(area,"عمليات أخرى");
+            unity.action(area,"مرتجعات البيع","الفواتير المؤهلة وحالة المرتجع",()->openCompany(ReturnActivity.class,company));
+            if(hasFieldHistory)unity.action(area,"العمليات المحفوظة","متابعة المسودات وحالة الإرسال",()->startActivity(new Intent(this,BusinessActivity.class)));
+            renderAccountSettings(profile);
+        }else{
+            String today=java.time.LocalDate.now(java.time.ZoneId.of("Africa/Cairo")).format(
+                    java.time.format.DateTimeFormatter.ofPattern("EEEE، d MMMM",new java.util.Locale("ar","EG")));
+            unity.hero(area,today,"العمل الميداني",profile.has("started")?"جلسة عمل مسجلة":"لا توجد جلسة عمل مفتوحة");
+            if(!company.isNull("notifications_unread")&&company.has("notifications_unread"))
+                unity.label(area,"إشعارات غير مقروءة: "+company.optLong("notifications_unread"),true);
+            unity.section(area,"إجراء سريع");
+            actionButton("عملية جديدة | بيع أو تحصيل أو متابعة",false,()->startActivity(new Intent(this,BusinessActivity.class)));
+            unity.action(area,"مرتجعات البيع","الفواتير المؤهلة وحالة المرتجع",()->openCompany(ReturnActivity.class,company));
+            if(hasFieldHistory)unity.action(area,"العمليات المحفوظة","متابعة المسودات وحالة الإرسال",()->startActivity(new Intent(this,BusinessActivity.class)));
+            unity.section(area,"العمل والمزامنة");
+            if(profile.has("last_sync_at"))line("آخر إقرار مزامنة على الجهاز: "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(profile.optLong("last_sync_at"))));
+            if(profile.has("started"))renderSession(profile,pending);
+            else {
+                if(company.optBoolean("field_allowed")){
+                    unity.label(area,"يبدأ التتبع بإذنك أثناء جلسة العمل.",true);
+                    actionButton("بدء العمل",false,()->begin(company));
+                }
+                actionButton("تحديث الحالة",true,()->perform(this::readScreen));
+            }
+        }
+        String activeScope=fieldHomeScope;
+        unity.navigation(NativeWorkspacePresentation.fieldLabels(),NativeWorkspacePresentation.fieldSections(),fieldMore?4:0,index->{
+            if(!visible||busy||!activeScope.equals(fieldHomeScope))return;
+            switch(NativeWorkspacePresentation.fieldDestination(index)){
+                case "customers":openCompany(CustomerActivity.class,company);break;
+                case "sales":startActivity(new Intent(this,BusinessActivity.class));break;
+                case "stock":openCompany(CustodyActivity.class,company);break;
+                default:
+                    boolean nextMore=index==4;
+                    if(nextMore!=fieldMore){fieldMore=nextMore;fieldScrollReset=true;perform(this::readScreen);}
+            }
+        });
+    }
+
+    @Override public void onBackPressed(){
+        if(fieldMore&&!fieldHomeScope.isEmpty()){
+            if(!busy){fieldMore=false;fieldScrollReset=true;perform(this::readScreen);}
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void renderAccountSettings(JSONObject profile){
         unity.section(area,"الحساب والإعدادات");
         if(NativePushBridge.available()){
             button(NativePushWorker.optedIn(this)?"إيقاف إشعارات الهاتف":"تفعيل إشعارات الهاتف",()->{
