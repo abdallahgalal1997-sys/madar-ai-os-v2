@@ -45,13 +45,15 @@ def start_runtime():
         kinds=("auth","workspace")
         if "MADAR_PHONE_PREVIEW_RETURNS_JSON" in os.environ:
             kinds+=("returns",)
+        if "MADAR_PHONE_PREVIEW_FINANCE_JSON" in os.environ:
+            kinds+=("finance",)
         for kind in kinds:
             path=Path(folder)/(kind+".json")
             fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,"w",encoding="utf-8") as stream:
                 stream.write(os.environ["MADAR_PHONE_PREVIEW_"+kind.upper()+"_JSON"])
             config[kind]=path
-        return Runtime(address,config["auth"],config["workspace"],labels,config.get("returns"))
+        return Runtime(address,config["auth"],config["workspace"],labels,config.get("returns"),config.get("finance"))
 
 class PhoneASGI:
     def __init__(self, runtime=None, authority=None):

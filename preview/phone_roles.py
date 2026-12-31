@@ -68,11 +68,25 @@ def bind_roles():
 
 
 def bind_return_readers():
-    """Add fresh, read-only role bindings to the existing synthetic database.
-    The caller must keep returned credentials private and close the operator.
-    """
-    if os.environ.get("MADAR_PHONE_PREVIEW_RETURN_READ_BIND") != "synthetic-return-read-only":
-        raise ValueError("Explicit return reader binding authorization required.")
+    """Fresh return-read bindings for the existing synthetic database."""
+    return _bind_reader_extension('returns')
+
+
+def bind_finance_readers():
+    """Fresh receivable-read bindings after the verified return roles."""
+    return _bind_reader_extension('finance')
+
+
+def _bind_reader_extension(kind):
+    if kind not in ('returns','finance'):
+        raise ValueError("Unknown preview reader extension.")
+    finance=kind=='finance'
+    env="MADAR_PHONE_PREVIEW_FINANCE_READ_BIND" if finance else "MADAR_PHONE_PREVIEW_RETURN_READ_BIND"
+    required="synthetic-finance-read-only" if finance else "synthetic-return-read-only"
+    if os.environ.get(env)!=required:
+        raise ValueError("Explicit preview reader binding authorization required.")
+    marker="phone_preview_finance_read_marker" if finance else "phone_preview_return_read_marker"
+    marker_value="synthetic-phone-finance-read-v1" if finance else "synthetic-phone-return-read-v1"
     dsn = checked_dsn()
     with closing(pg.connect(dsn, SCHEMA)) as db, pg.write(db):
         if not pg.one(db, "SELECT pg_try_advisory_xact_lock(%s) AS locked", LOCK)["locked"]:
@@ -90,24 +104,27 @@ def bind_return_readers():
             raise ValueError("Verified synthetic marker required.")
         if pg.rows(db,"SELECT scope FROM phone_preview_role_marker") != [{"scope":"synthetic-phone-role-bindings-v1"}]:
             raise ValueError("Existing synthetic role binding required.")
-        if pg.one(db,"SELECT to_regclass('phone_preview_return_read_marker') IS NOT NULL AS ok")["ok"]:
-            raise ValueError("Return reader roles already bound.")
+        if pg.one(db,"SELECT to_regclass(%s) IS NOT NULL AS ok",marker)["ok"]:
+            raise ValueError("Preview reader roles already bound.")
+        if finance and pg.rows(db,"SELECT scope FROM phone_preview_return_read_marker") != [{"scope":"synthetic-phone-return-read-v1"}]:
+            raise ValueError("Existing return reader binding required.")
         if {r["email"] for r in pg.rows(db,"SELECT email FROM users")} != set(ACCOUNTS.values()) | {MASTER,"system:dispatch-overdue"}:
             raise ValueError("Unexpected synthetic identities.")
         labels = {r["id"]:r["name"] for r in pg.rows(db,"SELECT id,name FROM companies")}
         if len(labels)!=2 or set(labels.values())!={"شركة مدار التجريبية","شركة اختبار العزل"}:
             raise ValueError("Exact synthetic company scope required.")
-        if pg.one(db,"SELECT count(*) AS n FROM tenant_bindings")["n"]!=8:
+        if pg.one(db,"SELECT count(*) AS n FROM tenant_bindings")["n"]!=(10 if finance else 8):
             raise ValueError("Unexpected existing tenant bindings.")
         bindings={}
         for company in labels:
-            name="madar_phone_return_"+secrets.token_hex(12)
+            name=("madar_phone_finance_" if finance else "madar_phone_return_")+secrets.token_hex(12)
             password=secrets.token_urlsafe(32)
             db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS").format(
                 sql.Identifier(name),sql.Literal(password)))
-            postgres_account_reader._bind_in_transaction(db,SCHEMA,name,company,workspace=True,returns_read=True)
+            postgres_account_reader._bind_in_transaction(db,SCHEMA,name,company,workspace=True,returns_read=not finance,finance_read=finance)
             bindings[company]={"user":name,"password":password}
-        db.execute("CREATE TABLE phone_preview_return_read_marker (scope text PRIMARY KEY CHECK(scope='synthetic-phone-return-read-v1'))")
-        db.execute("INSERT INTO phone_preview_return_read_marker VALUES ('synthetic-phone-return-read-v1')")
-        db.execute("REVOKE ALL ON phone_preview_return_read_marker FROM PUBLIC")
+        ident=sql.Identifier(SCHEMA,marker)
+        db.execute(sql.SQL("CREATE TABLE {} (scope text PRIMARY KEY CHECK(scope={}))").format(ident,sql.Literal(marker_value)))
+        db.execute(sql.SQL("INSERT INTO {} VALUES (%s)").format(ident),(marker_value,))
+        db.execute(sql.SQL("REVOKE ALL ON {} FROM PUBLIC").format(ident))
         return bindings

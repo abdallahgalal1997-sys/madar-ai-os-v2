@@ -36,7 +36,9 @@ def age_balance(entries, today):
     return result
 
 
-def workspace(db, company, user, role, *, postgres=False):
+def workspace(db, company, user, role, *, postgres=False, scoped_staff=False):
+    if scoped_staff and not postgres:
+        raise ValueError("Scoped staff projection requires PostgreSQL.")
     today = datetime.now(reports.CAIRO).date()
     scope = ' AND c.rep=?' if role == 'rep' else ''
     params = (company,user['id']) if role == 'rep' else (company,)
@@ -47,6 +49,10 @@ def workspace(db, company, user, role, *, postgres=False):
       ON a.company=c.company AND a.customer=c.id WHERE c.company=?''' + scope + \
       ' GROUP BY c.company,c.id,c.rep,u.email'
     if postgres: sql=sql.replace('account_entries a','sales_account_entries a')
+    if scoped_staff:
+        sql=sql.replace('LEFT JOIN users u ON u.id=c.rep ','').replace(
+            'u.email,','phone_preview_member_email(c.company,c.rep) AS email,').replace(
+            'c.rep,u.email','c.rep,phone_preview_member_email(c.company,c.rep)')
     customers=st.rows(db,sql,params,postgres=postgres)
     debtors = {c['id']:c for c in customers if c['balance']>0}
     entries = {key:[] for key in debtors}

@@ -17,7 +17,7 @@ from psycopg import connect, sql
 from psycopg.conninfo import make_conninfo, conninfo_to_dict
 
 from madar import core, postgres_live_http, postgres_storage as pg, postgres_auth, postgres_account_reader, postgres_receipt_writer, postgres_sales_writer, postgres_tenant
-from preview.phone_roles import bind_roles, bind_return_readers
+from preview.phone_roles import bind_roles, bind_return_readers, bind_finance_readers
 from preview.phone_https import Runtime, make_local_tls_server
 from preview.phone_asgi import PhoneASGI
 from preview.phone_postgres import DATABASE, SCHEMA, MARKER, checked_dsn, provision
@@ -84,6 +84,16 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 self.assertEqual(len(set(created_runtime_roles)),11)
                 with self.assertRaisesRegex(ValueError,"already bound"):
                     bind_return_readers()
+            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_FINANCE_READ_BIND":""}):
+                with self.assertRaisesRegex(ValueError,"authorization"):
+                    bind_finance_readers()
+            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_FINANCE_READ_BIND":"synthetic-finance-read-only"}):
+                bindings["finance"]=bind_finance_readers()
+                created_runtime_roles.extend(info["user"] for info in bindings["finance"].values())
+                self.assertEqual(len(set(created_runtime_roles)),13)
+                with self.assertRaisesRegex(ValueError,"already bound"):
+                    bind_finance_readers()
+
 
             with tempfile.TemporaryDirectory() as tmp:
                 configs={}
@@ -102,6 +112,25 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 self.assertEqual(len(workspace.dsns),2)
                 returns=postgres_account_reader.ReturnReader(dsn,SCHEMA,configs["returns"])
                 self.assertEqual(len(returns.dsns),2)
+                finance=postgres_account_reader.FinanceReader(dsn,SCHEMA,configs["finance"])
+                self.assertEqual(len(finance.dsns),2)
+                with self.assertRaises(ValueError):
+                    postgres_account_reader.FinanceReader(dsn,SCHEMA,configs["returns"])
+                with self.assertRaises(ValueError):
+                    postgres_account_reader.WorkspaceReader(dsn,SCHEMA,configs["finance"])
+                with closing(pg.connect(dsn,SCHEMA)) as fixture:
+                    directory={r["company"]:(r["user_id"],r["email"]) for r in pg.rows(fixture,
+                        "SELECT m.company,m.user_id,u.email FROM members m JOIN users u ON u.id=m.user_id WHERE m.role='owner'")}
+                for own,foreign in ((a,b) for a in directory for b in directory if a!=b):
+                    with finance.transaction(own) as db:
+                        self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('users','SELECT') AS readable")["readable"])
+                        self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('customer_followups','INSERT,UPDATE') AS writable")["writable"])
+                        self.assertEqual(pg.one(db,"SELECT phone_preview_member_email(%s,%s) AS email",own,directory[own][0])["email"],directory[own][1])
+                        self.assertIsNone(pg.one(db,"SELECT phone_preview_member_email(%s,%s) AS email",foreign,directory[foreign][0])["email"])
+                        db.execute("SELECT pg_catalog.set_config('madar.company',%s,true)",(foreign,))
+                        self.assertIsNone(pg.one(db,"SELECT phone_preview_member_email(%s,%s) AS email",foreign,directory[foreign][0])["email"])
+                        self.assertEqual(pg.rows(db,"SELECT customer FROM customer_followups WHERE company=%s",foreign),[])
+
                 with self.assertRaises(ValueError):
                     postgres_account_reader.ReturnReader(dsn,SCHEMA,configs["workspace"])
                 with self.assertRaises(ValueError):
@@ -180,7 +209,7 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 baseline.read(token,"/api/v1/companies/"+baseline.companies(baseline.user(token))[0]["id"]+"/mobile/returns-context")
             self.assertEqual(denied.exception.status,404)
             baseline.logout(token)
-            runtime=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"],configs["returns"])
+            runtime=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"],configs["returns"],configs["finance"])
             server=make_local_tls_server(runtime,context)
             worker=Thread(target=server.serve_forever,daemon=True)
             worker.start()
@@ -239,6 +268,23 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                             hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
                         req("/api/v1/companies/"+own+"/customers/"+hidden+"/account",cookie=cookie,expected=404)
 
+                    finance_path="/api/v1/companies/"+own+"/finance-receivables"
+                    if role=="rep":
+                        req(finance_path,cookie=cookie,expected=403)
+                    else:
+                        finance,_=req(finance_path,cookie=cookie)
+                        self.check_finance_read(finance,role)
+                        from madar import finance_workspace
+                        with closing(pg.connect(dsn,SCHEMA)) as fixture,pg.read(fixture):
+                            expected=finance_workspace.workspace(fixture,own,{"id":me["account_id"]},
+                                "owner" if role=="other_owner" else role,postgres=True)
+                        # Equal totals and complete representative rows; equal-due row ordering is not a contract.
+                        self.assertEqual({k:v for k,v in finance.items() if k!="reps"},
+                                         {k:v for k,v in expected.items() if k!="reps"})
+                        self.assertEqual(sorted(finance["reps"],key=lambda r:r["rep"] or ""),
+                                         sorted(expected["reps"],key=lambda r:r["rep"] or ""))
+                    req("/api/v1/companies/"+foreign+"/finance-receivables",cookie=cookie,expected=404)
+                    req(finance_path,{},cookie=cookie,expected=404)
                     returns,_=req("/api/v1/companies/"+own+"/mobile/returns-context",cookie=cookie)
                     self.check_return_read(returns,me,role,own,customers)
                     req("/api/v1/companies/"+foreign+"/mobile/returns-context",cookie=cookie,expected=404)
@@ -259,21 +305,39 @@ class PhonePreviewPostgresTests(unittest.TestCase):
             from madar import master_access
             token=runtime.login({"email":ACCOUNTS["rep"],"password":credentials["rep"]})
             rep_id=runtime.user(token)["id"]
+            office_token=runtime.login({"email":ACCOUNTS["accountant"],"password":credentials["accountant"]})
+            accountant_id=runtime.user(office_token)["id"]
             with closing(pg.connect(dsn,SCHEMA)) as db,pg.write(db):
                 owner_id=pg.one(db,"SELECT user_id FROM members WHERE company=%s AND role='owner'",primary)["user_id"]
                 version=pg.one(db,"SELECT COALESCE(MAX(version),0)+1 AS n FROM access_releases WHERE company=%s",primary)["n"]
                 config=master_access.defaults()
                 config["profiles"]["returns-restricted"]={"name":"Customers only","base":"rep","write":[],"read":["customers"]}
                 config["assignments"][rep_id]="returns-restricted"
+                config["profiles"]["finance-restricted"]={"name":"Customers only","base":"accountant","write":[],"read":["customers"]}
+                config["assignments"][accountant_id]="finance-restricted"
                 db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",
                            (primary,version,json.dumps(config),owner_id))
             try:
                 with self.assertRaises(core.Problem) as denied:
                     runtime.read(token,"/api/v1/companies/"+primary+"/mobile/returns-context")
                 self.assertEqual(denied.exception.status,403)
+                with self.assertRaises(core.Problem) as denied:
+                    runtime.read(office_token,"/api/v1/companies/"+primary+"/finance-receivables")
+                self.assertEqual(denied.exception.status,403)
             finally:
                 runtime.logout(token)
+                runtime.logout(office_token)
 
+
+    def check_finance_read(self,result,role):
+        primary=role!="other_owner"
+        self.assertEqual((result["due"],result["credit"],result["due_count"]),(19000,0,2) if primary else (0,0,0))
+        self.assertEqual(sum(result["ageing"].values()),result["due"])
+        self.assertEqual(sum(result["followups"].values()),result["due_count"])
+        self.assertEqual(result["followups"]["future"],1 if primary else 0)
+        self.assertEqual(result["followups"]["unscheduled"],1 if primary else 0)
+        self.assertEqual(sum(r["due"] for r in result["reps"]),result["due"])
+        self.assertEqual({r["email"] for r in result["reps"]},{None,ACCOUNTS["rep"]} if primary else set())
 
     def check_return_read(self,result,me,role,company,customers):
         actual_role="owner" if role=="other_owner" else role
@@ -346,6 +410,14 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                         hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
                     await request("/api/v1/companies/"+own+"/customers/"+hidden+"/statement",cookie=cookie,expected=404)
 
+                finance_path="/api/v1/companies/"+own+"/finance-receivables"
+                if role=="rep":
+                    await request(finance_path,cookie=cookie,expected=403)
+                else:
+                    finance,_=await request(finance_path,cookie=cookie)
+                    self.check_finance_read(finance,role)
+                await request("/api/v1/companies/"+foreign+"/finance-receivables",cookie=cookie,expected=404)
+                await request(finance_path,{},cookie=cookie,expected=404)
                 returns,_=await request("/api/v1/companies/"+own+"/mobile/returns-context",cookie=cookie)
                 self.check_return_read(returns,me,role,own,customers)
                 await request("/api/v1/companies/"+foreign+"/mobile/returns-context",cookie=cookie,expected=404)
