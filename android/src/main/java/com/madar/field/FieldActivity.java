@@ -56,6 +56,7 @@ public final class FieldActivity extends Activity {
         }
     };
     private boolean refreshSession;
+    private String openedOfficeAccount="";
     private boolean internetValidated;
     private ConnectionState.Link link = ConnectionState.Link.UNKNOWN;
     private boolean configuringOrigin;
@@ -300,12 +301,14 @@ public final class FieldActivity extends Activity {
         refreshSession = FieldApi.isToken(profile.optString("cookie"));
         draw(refreshSession ? "مساحة العمل" : "مرحبًا بك في مدار");
         if (!refreshSession) {
+            openedOfficeAccount="";
             if (profile.has("started")) renderSession(profile, pending);
             renderLogin(profile);
             return;
         }
         emailDraft=null;originDraft=null;configuringOrigin=false;
         status.setText(LoginExperience.connection(link,internetValidated));
+        unity.section(area,"جهات العمل");
         if (profile.has("last_sync_at")) {
             line("آخر إقرار مزامنة على الجهاز: " + java.text.DateFormat.getDateTimeInstance().format(
                     new java.util.Date(profile.optLong("last_sync_at"))));
@@ -324,18 +327,25 @@ public final class FieldActivity extends Activity {
         ScrollView currentScroll = scrollView;
         currentScroll.post(() -> currentScroll.scrollTo(0, previousScroll));
         boolean representative = false;
+        for(int index=0;index<companies.length();index++){
+            JSONObject item=companies.optJSONObject(index);if(item!=null&&"rep".equals(item.optString("role")))representative=true;
+        }
+        if(representative){
+            unity.hero(area,"يومي","العمل الميداني",pending>=0?"قراءات بانتظار المزامنة: "+pending:"متابعة العمل والمزامنة");
+            actionButton("عملية جديدة | بيع أو تحصيل أو متابعة",false,()->startActivity(new Intent(this,BusinessActivity.class)));
+        }
         for (int index = 0; index < companies.length(); index++) {
             JSONObject company = companies.optJSONObject(index);
             if (company == null) continue;
             String role = company.optString("role");
             if ("rep".equals(role)) {
                 representative = true;
-                button("عهدتي · " + company.optString("name"), () -> {
+                unity.action(area,"عهدتي",company.optString("name"), () -> {
                     Intent intent = new Intent(this, CustodyActivity.class);
                     intent.putExtra("company", company.optString("id"));
                     startActivity(intent);
                 });
-                button("مرتجعات البيع · " + company.optString("name"), () -> {
+                unity.action(area,"مرتجعات البيع",company.optString("name"), () -> {
                     Intent intent = new Intent(this, ReturnActivity.class);
                     intent.putExtra("company", company.optString("id"));
                     startActivity(intent);
@@ -343,16 +353,26 @@ public final class FieldActivity extends Activity {
             }
             if (OfficeWorkspace.supports(role)) {
                 String label = "owner".equals(role) ? "إدارة الشركة" : "مساحة المحاسب";
-                button(label + " · " + company.optString("name"), () -> {
+                unity.action(area,label,company.optString("name"), () -> {
                     Intent intent = new Intent(this, OfficeActivity.class);
                     intent.putExtra("company", company.optString("id"));
                     startActivity(intent);
                 });
             }
         }
+        if(companies.length()==0)unity.label(area,"لا توجد شركة مصرح بها حاليًا.",true);
+        // Enter the normal office workspace once per authenticated account, not on every refresh/back.
+        if(companies.length()==1&&link==ConnectionState.Link.ONLINE&&!profile.has("started")&&!profile.has("session")){
+            JSONObject only=companies.optJSONObject(0);String account=profile.optString("account_id");
+            if(only!=null&&!account.isEmpty()&&!account.equals(openedOfficeAccount)&&OfficeWorkspace.supports(only.optString("role"))){
+                openedOfficeAccount=account;Intent next=new Intent(this,OfficeActivity.class);
+                next.putExtra("company",only.optString("id"));startActivity(next);return;
+            }
+        }
+        if(representative || hasFieldHistory)unity.section(area,"يومي وعمليات الفريق");
         // Offline field drafts remain recoverable; authorization of every write is unchanged.
-        if (profile.has("account_id") && (representative || hasFieldHistory || link != ConnectionState.Link.ONLINE))
-            button(representative ? "الطلبات والتحصيل والمتابعات · دون اتصال" : "استعادة ومراجعة العمليات الميدانية المحفوظة",
+        if (profile.has("account_id") && !representative && (hasFieldHistory || link != ConnectionState.Link.ONLINE))
+            button("استعادة ومراجعة العمليات الميدانية المحفوظة",
                     () -> startActivity(new Intent(this,BusinessActivity.class)));
         if (!profile.has("started")) {
             if (representative) line("التتبع يبدأ بإذنك أثناء جلسة العمل. يظهر إشعار طوال جمع الموقع.");
@@ -364,6 +384,7 @@ public final class FieldActivity extends Activity {
             }
             actionButton("تحديث الشركات", true, () -> perform(this::readScreen));
         }
+        unity.section(area,"الحساب والإعدادات");
         if(NativePushBridge.available()){
             button(NativePushWorker.optedIn(this)?"إيقاف إشعارات الهاتف":"تفعيل إشعارات الهاتف",()->{
                 if(NativePushWorker.optedIn(this)){NativePushWorker.setEnabled(this,false);perform(this::readScreen);}
@@ -371,9 +392,9 @@ public final class FieldActivity extends Activity {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},81);
                 }else{NativePushWorker.setEnabled(this,true);perform(this::readScreen);}
             });
-        }else line("إشعارات الهاتف غير مفعّلة في نسخة الاختبار.");
-        actionButton("فتح مساحة العمل على الويب", true, () -> openWorkspace(profile));
-        actionButton("ألوان ومظهر مدار", true, () -> unity.appearance(()->perform(this::readScreen)));
+        }else unity.label(area,"إشعارات الهاتف غير متاحة في إصدار المعاينة.",true);
+        unity.action(area,"مساحة العمل على الويب","الوظائف المكتبية المتاحة للحساب",() -> openWorkspace(profile));
+        unity.action(area,"المظهر","الهوية والألوان والوضع الفاتح أو الداكن",() -> unity.appearance(()->perform(this::readScreen)));
         if (!profile.has("started") && !profile.has("session")) {
             actionButton("تسجيل الخروج", true, () -> perform(() -> signOut(profile)));
         }
@@ -692,4 +713,5 @@ public final class FieldActivity extends Activity {
         });
     }
 }
+
 

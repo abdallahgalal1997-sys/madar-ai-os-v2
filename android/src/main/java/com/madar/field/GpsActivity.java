@@ -58,7 +58,7 @@ public final class GpsActivity extends Activity {
     private LinearLayout card(String title){
         LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(unity.dp(14),unity.dp(9),unity.dp(14),unity.dp(9));
-        c.setBackground(unity.surface(unity.palette.surface(unity.dark),unity.palette.focus(unity.dark),16));
+        c.setBackground(unity.surface(unity.palette.surface(unity.dark),unity.divider(),16));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=unity.dp(12);area.addView(c,lp);
         TextView head=line(c,title);head.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);return c;
     }
@@ -262,3 +262,4 @@ public final class GpsActivity extends Activity {
         }
     }
 }
+

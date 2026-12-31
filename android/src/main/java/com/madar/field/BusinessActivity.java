@@ -82,7 +82,7 @@ public final class BusinessActivity extends Activity {
     private TextView text(String value){TextView t=new TextView(this);t.setText(value);unity.text(t);area.addView(t);return t;}
     private Button button(String label,Runnable action){Button b=new Button(this);b.setText(label);unity.button(b);b.setOnClickListener(v->{if(!busy){unity.feedback(v);action.run();}});area.addView(b);return b;}
     private EditText input(String label,String value,int type){text(label);EditText e=new EditText(this);e.setInputType(type);e.setText(value);unity.input(e);area.addView(e);return e;}
-    private Spinner spinner(List<String> labels){Spinner s=new Spinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,labels){
+    private Spinner spinner(List<String> labels){Spinner s=new MadarSearchSpinner(this);ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,labels){
         @Override public View getView(int position,View convert,android.view.ViewGroup parent){View v=super.getView(position,convert,parent);if(v instanceof TextView)unity.text((TextView)v);return v;}
         @Override public View getDropDownView(int position,View convert,android.view.ViewGroup parent){View v=super.getDropDownView(position,convert,parent);if(v instanceof TextView){unity.text((TextView)v);v.setBackgroundColor(unity.palette.surface(unity.dark));}return v;}
     };s.setAdapter(adapter);unity.spinner(s);area.addView(s);return s;}
@@ -90,11 +90,9 @@ public final class BusinessActivity extends Activity {
     private static List<String> labels(List<JSONObject> values,String key){List<String> result=new ArrayList<>();for(JSONObject v:values)result.add(v.optString(key));return result;}
     private void draw(){
         ScrollView scroll=new ScrollView(this);area=new LinearLayout(this);unity=new MadarUnityUi(this);unity.screen(scroll,area);unity.brand(area);
-        unity.title(text("مدار | العمليات الميدانية"));
-        button("ألوان ومظهر مدار",()->unity.appearance(this::draw));
+        unity.title(text("يومي | العمليات الميدانية"));
         info=text("البيانات المحفوظة قد تكون قديمة. العملية تنتظر اعتماد الخادم، ولا تعتبر تحصيلاً أو فاتورة معتمدة.");unity.status(info);
-        button("تحديث بيانات العملاء والأسعار من الخادم",()->load(true));
-        button("تحديث حالة العمليات وإرسال المعلق",()->load(false));
+        unity.section(area,"العمليات");
         if(!contexts.isEmpty()){
             Spinner companies=spinner(labels(contexts,"label"));
             button("إنشاء عملية للشركة المحددة",()->{
@@ -102,6 +100,9 @@ public final class BusinessActivity extends Activity {
                 if(index>=0)form(contexts.get(index));
             });
         }else text("لا توجد بيانات شركة محفوظة. اتصل بالخادم أولاً.");
+        unity.action(area,"تحديث العملاء والأسعار","تحميل البيانات المصرح بها من الخادم",()->load(true));
+        unity.section(area,"المزامنة والمراجعة");
+        unity.action(area,"تحديث العمليات","إرسال المعلق ومراجعة الحالة",()->load(false));
         button("إعادة محاولة أول عملية قيد المراجعة (نفس الرقم)",()->new AlertDialog.Builder(this)
                 .setMessage("ستعيد إرسال نفس العملية دون تعديل السعر أو المبلغ. إذا استمر الرفض راجع الإدارة.")
                 .setNegativeButton("إلغاء",null).setPositiveButton("إعادة المحاولة",(d,w)->work(()->{
@@ -124,16 +125,19 @@ public final class BusinessActivity extends Activity {
                     }
                     BusinessSyncWorker.enqueue(this);
                 })).show());
-        text("آخر العمليات (100 كحد أقصى)");
-        for(String entry:history)text(entry);
-        button("رجوع",this::finish);
+        unity.section(area,"آخر العمليات");
+        if(history.isEmpty())unity.label(unity.panel(area),"لا توجد عمليات محفوظة لهذا الحساب.",true);
+        else for(String entry:history)unity.label(unity.panel(area),entry,false);
+        unity.section(area,"الإعدادات");
+        unity.action(area,"المظهر","الألوان والوضع الفاتح أو الداكن",()->unity.appearance(this::draw));
+        unity.action(area,"مساحة العمل","الرجوع إلى يومي",this::finish);
     }
     private static final class OrderLine {
         Spinner product,unit;EditText qty,discount,bonus;
     }
     private void addOrderLine(LinearLayout host,List<OrderLine> lines,List<JSONObject> products){
         if(lines.size()>=30)return;
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(unity.dp(12),unity.dp(8),unity.dp(12),unity.dp(8));row.setBackground(unity.surface(unity.palette.surface(unity.dark),unity.palette.focus(unity.dark),16));host.addView(row);
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(unity.dp(12),unity.dp(8),unity.dp(12),unity.dp(8));row.setBackground(unity.surface(unity.palette.surface(unity.dark),unity.divider(),16));host.addView(row);
         LinearLayout prior=area;area=row;
         OrderLine line=new OrderLine();lines.add(line);
         text("الصنف");line.product=spinner(labels(products,"name"));
@@ -148,7 +152,7 @@ public final class BusinessActivity extends Activity {
     private void form(JSONObject ctx){
         try{
             if(!same(profile,auth()))throw new IllegalStateException("account_changed");
-            area.removeAllViews();
+            area.removeAllViews();unity.brand(area);unity.title(text("عملية جديدة"));
             info=text("عملية جديدة · "+ctx.optString("label")+" · البيانات المحفوظة ليست تأكيداً للسعر أو المخزون");
             if(ctx.optBoolean("truncated"))text("القائمة المحفوظة محدودة بأول 200 سجل.");
             List<JSONObject> customers=rows(ctx.getJSONArray("customers"));
@@ -268,4 +272,5 @@ public final class BusinessActivity extends Activity {
         }catch(Exception e){draw();info.setText("تعذر فتح البيانات المحفوظة.");}
     }
 }
+
 

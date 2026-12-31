@@ -2,6 +2,10 @@ package com.madar.field;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.Intent;
+import android.widget.EditText;
+import android.text.TextWatcher;
+import android.text.Editable;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -19,6 +23,8 @@ public final class OfficeActivity extends Activity {
     private String company;
     private int generation;
     private boolean visible;
+    private int page=0;
+    private String salesQuery="", stockQuery="";
 
     @Override protected void onCreate(Bundle bundle) {
         super.onCreate(bundle);
@@ -33,6 +39,7 @@ public final class OfficeActivity extends Activity {
         visible=false;generation++;
         // No prior company's figures survive a pause, failed refresh or role transition.
         if(area!=null)area.removeAllViews();
+        if(unity!=null)unity.clearNavigation();
         super.onPause();
     }
     @Override protected void onDestroy() { io.shutdownNow();super.onDestroy(); }
@@ -51,11 +58,9 @@ public final class OfficeActivity extends Activity {
         unity.title(line(area,title));
     }
     private LinearLayout card(String title) {
-        LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(unity.dp(14),unity.dp(9),unity.dp(14),unity.dp(9));
-        card.setBackground(unity.surface(unity.palette.surface(unity.dark),unity.palette.focus(unity.dark),16));
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=unity.dp(12);area.addView(card,lp);
-        TextView heading=line(card,title);heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);return card;
+        LinearLayout card=unity.panel(area);
+        TextView heading=unity.label(card,title,false);heading.setTypeface(android.graphics.Typeface.create("sans-serif-medium",1));heading.setTextSize(16);
+        return card;
     }
     private void message(String text,boolean retry) {
         shell("مدار | مساحة العمل");
@@ -122,24 +127,47 @@ public final class OfficeActivity extends Activity {
             }
         });
     }
-    private void finance(JSONObject data)throws Exception {
-        LinearLayout card=card("الأرصدة والتحصيل");
-        line(card,"إجمالي المستحق على العملاء: "+OfficeWorkspace.money(OfficeWorkspace.minor(data.get("due")))+" ج.م");
-        line(card,"أرصدة دائنة للعملاء: "+OfficeWorkspace.money(OfficeWorkspace.minor(data.get("credit")))+" ج.م");
-        line(card,"عملاء عليهم مستحقات: "+data.getLong("due_count"));
-        JSONObject followups=data.getJSONObject("followups");
-        line(card,"متابعات التحصيل المتأخرة: "+followups.getLong("overdue")+" · اليوم: "+followups.getLong("today"));
-        line(card,"تاريخ التقرير: "+data.getString("as_of"));
+    private String amount(JSONObject data,String key)throws Exception {
+        return OfficeWorkspace.money(OfficeWorkspace.minor(data.get(key)))+" ج.م";
     }
+    private void finance(JSONObject data)throws Exception {
+        unity.section(area,"أرصدة العملاء");
+        unity.metrics(area,"إجمالي المستحق",amount(data,"due"),"أرصدة دائنة",amount(data,"credit"));
+        JSONObject f=data.getJSONObject("followups");
+        unity.metrics(area,"عملاء عليهم مستحقات",Long.toString(data.getLong("due_count")),"متابعات متأخرة",Long.toString(f.getLong("overdue")));
+        LinearLayout panel=card("متابعة التحصيل");
+        unity.row(panel,"متابعات اليوم",Long.toString(f.getLong("today")));
+        unity.row(panel,"تاريخ التقرير",data.getString("as_of"));
+    }
+    private interface Filter {void apply(String query)throws Exception;}
+    private void search(String hint,String initial,Filter filter){
+        EditText field=new EditText(this);field.setSingleLine(true);field.setHint(hint);field.setContentDescription(hint);unity.input(field);field.setText(initial);
+        area.addView(field);field.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){try{filter.apply(s.toString());}catch(Exception invalid){message("تعذر عرض البيانات. أعد المحاولة.",true);}}
+            public void afterTextChanged(Editable s){}
+        });
+    }
+    private boolean match(String text,String query){return NativeWorkspacePresentation.matches(text,query);}
     private void sales(JSONObject data)throws Exception {
-        LinearLayout card=card("آخر مستندات المبيعات · حتى 10");
+        unity.section(area,"آخر مستندات المبيعات");
+        unity.label(area,"آخر 10 مستندات متاحة لحسابك",true);
+        LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);
         JSONArray orders=data.getJSONArray("orders");
-        if(orders.length()==0)line(card,"لا توجد مستندات في البيانات المتاحة.");
-        for(int i=0;i<orders.length();i++){
-            JSONObject item=orders.getJSONObject(i);
-            line(card,item.getString("number")+" · "+item.getString("customer_name"));
-            line(card,OfficeWorkspace.money(OfficeWorkspace.minor(item.get("total")))+" ج.م · "+state(item.getString("state")));
-        }
+        Filter redraw=query->{
+            salesQuery=query;results.removeAllViews();int count=0;
+            for(int i=0;i<orders.length();i++){
+                JSONObject item=orders.getJSONObject(i);
+                String number=item.getString("number"),name=item.getString("customer_name"),state=state(item.getString("state"));
+                if(!match(number+" "+name+" "+state,query))continue;
+                LinearLayout card=unity.panel(results);
+                TextView customer=unity.label(card,name,false);customer.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                unity.row(card,"المستند",number);unity.row(card,"القيمة",amount(item,"total"));unity.row(card,"الحالة",state);count++;
+            }
+            if(count==0){LinearLayout empty=unity.panel(results);unity.label(empty,orders.length()==0?"لا توجد مستندات مبيعات متاحة.":"لا توجد نتائج مطابقة.",true);}
+        };
+        if(orders.length()>0)search("بحث برقم المستند أو العميل",salesQuery,redraw);
+        area.addView(results);redraw.apply(salesQuery);
     }
     private static String state(String state){
         switch(state){
@@ -157,37 +185,66 @@ public final class OfficeActivity extends Activity {
         }
     }
     private void inventory(JSONObject data)throws Exception {
-        LinearLayout card=card("المخزون الرئيسي · حتى 10 أصناف");
+        unity.section(area,"المخزون الرئيسي");
+        unity.label(area,"حتى 10 أصناف متاحة لحسابك",true);
         JSONArray rows=data.getJSONArray("inventory");
-        if(rows.length()==0)line(card,"لا توجد بيانات مخزون متاحة لهذا الحساب.");
-        for(int i=0;i<rows.length();i++){
-            JSONObject item=rows.getJSONObject(i);
-            line(card,item.getString("name")+" · إجمالي "+item.getLong("stock")+" · محجوز "+item.getLong("reserved"));
-        }
+        LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);
+        Filter redraw=query->{
+            stockQuery=query;results.removeAllViews();int count=0;
+            for(int i=0;i<rows.length();i++){
+                JSONObject item=rows.getJSONObject(i);
+                if(!match(item.getString("name"),query))continue;
+                LinearLayout card=unity.panel(results);TextView name=unity.label(card,item.getString("name"),false);name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+                unity.row(card,"إجمالي الكمية",Long.toString(item.getLong("stock")));unity.row(card,"المحجوز",Long.toString(item.getLong("reserved")));count++;
+            }
+            if(count==0)unity.label(unity.panel(results),rows.length()==0?"لا توجد بيانات مخزون متاحة.":"لا توجد نتائج مطابقة.",true);
+        };
+        if(rows.length()>0)search("بحث باسم الصنف",stockQuery,redraw);
+        area.addView(results);redraw.apply(stockQuery);
+    }
+    private void open(Class<?> target){
+        if(!visible)return;
+        Intent intent=new Intent(this,target);intent.putExtra("company",company);startActivity(intent);
+    }
+    private void operations(boolean owner){
+        unity.section(area,"عمليات ومتابعة");
+        unity.action(area,"مرتجعات البيع","الفواتير المؤهلة والطلبات وحالة الاستلام",()->open(ReturnActivity.class));
+        unity.action(area,"العهدة والتسليم","عهدة المخزون وتسليم النقدية",()->open(CustodyActivity.class));
+        if(owner)unity.action(area,"متابعة فريق العمل","جلسات ومواقع المناديب المصرح بها",()->open(GpsActivity.class));
     }
     private void render(JSONObject member,JSONObject data,JSONObject finance)throws Exception {
         boolean owner="owner".equals(member.getString("role"));
-        shell(owner?"مدار | إدارة الشركة":"مدار | مساحة المحاسب");
-        unity.title(line(area,member.getString("name")));
-        unity.status(line(area,"قراءة مباشرة عند التحديث • لا اعتماد أو تعديل مالي من هذه الشاشة"));
-        if(owner){
-            line(area,"إشعارات غير مقروءة: "+data.getLong("notifications_unread"));
-            button("متابعة المناديب ومسارات العمل",()->{
-                android.content.Intent intent=new android.content.Intent(this,GpsActivity.class);
-                intent.putExtra("company",company);startActivity(intent);
-            });
-            sales(data);finance(finance);inventory(data);
-        }else{finance(finance);sales(data);}
-        button("مرتجعات البيع والفواتير المتاحة للرد",()->{
-            android.content.Intent intent=new android.content.Intent(this,ReturnActivity.class);
-            intent.putExtra("company",company);startActivity(intent);
+        String role=member.getString("role");
+        String[] labels=NativeWorkspacePresentation.labels(role);
+        String[] icons=NativeWorkspacePresentation.sections(role);
+        if(page<0||page>=labels.length)page=0;
+        shell(page==0?(owner?"إدارة الشركة":"مساحة المحاسب"):labels[page]);
+        TextView companyName=unity.label(area,member.getString("name"),true);companyName.setPadding(0,0,0,unity.dp(10));
+        if(page==0){
+            unity.hero(area,"المستحق على العملاء",amount(finance,"due"),"حتى "+finance.getString("as_of"));
+            unity.metrics(area,"متابعات اليوم",Long.toString(finance.getJSONObject("followups").getLong("today")),"متابعات متأخرة",Long.toString(finance.getJSONObject("followups").getLong("overdue")));
+            if(owner)unity.metrics(area,"إشعارات غير مقروءة",Long.toString(data.getLong("notifications_unread")),"مستندات معروضة",Integer.toString(data.getJSONArray("orders").length()));
+            else unity.metrics(area,"أرصدة دائنة",amount(finance,"credit"),"عملاء عليهم مستحقات",Long.toString(finance.getLong("due_count")));
+            operations(owner);
+            unity.action(area,"تحديث البيانات","آخر قراءة من الخادم",this::refresh);
+            unity.label(area,"المؤشرات للقراءة؛ الإجراءات تخضع لصلاحية الحساب.",true);
+        }else if("sales".equals(icons[page]))sales(data);
+        else if("finance".equals(icons[page]))finance(finance);
+        else if("stock".equals(icons[page]))inventory(data);
+        else{
+            operations(owner);
+            unity.section(area,"الحساب والإعدادات");
+            unity.action(area,"تحديث البيانات","قراءة الحديث من الخادم",this::refresh);
+            unity.action(area,"ألوان ومظهر مدار","الألوان والوضع الفاتح أو الداكن",()->unity.appearance(this::refresh));
+            unity.action(area,"تبديل مساحة العمل","العودة إلى الحساب والشركات",this::finish);
+        }
+        final int selectedGeneration=generation;
+        unity.navigation(labels,icons,page,index->{
+            if(!visible||selectedGeneration!=generation||index==page)return;
+            page=index;
+            // The visible snapshot has already been reauthorized. Refresh/onResume rechecks membership;
+            // changing tabs never posts a command or exposes another company's data.
+            try{render(member,data,finance);}catch(Exception invalid){message("تعذر عرض البيانات. أعد المحاولة.",true);}
         });
-        button("العهدة المخزنية وتسليم النقدية",()->{
-            android.content.Intent intent=new android.content.Intent(this,CustodyActivity.class);
-            intent.putExtra("company",company);startActivity(intent);
-        });
-        button("تحديث البيانات",this::refresh);
-        button("ألوان ومظهر مدار",()->unity.appearance(this::refresh));
-        button("رجوع",this::finish);
     }
 }
