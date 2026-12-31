@@ -46,22 +46,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 3
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded native field navigation journey
+      - name: Verify exact accepted RC4 ancestor and bounded warehouse journey
         run: |
           set -euo pipefail
-          parent=42363812a0a64c5b3ff478cc72cdda6e09fd2c0d
-          test "$(git rev-parse HEAD^)" = "$parent"
+          parent=98cff939feee66c837dab540554a38d52054d3fb
+          warehouse=888d3da5fb87c4ca9d5a202a1a555945fa7a288f
+          test "$(git rev-parse HEAD^)" = "$warehouse"
+          test "$(git rev-parse HEAD^^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='42363812a0a64c5b3ff478cc72cdda6e09fd2c0d'
-          allowed={'android/tests/NativeWorkspacePresentationTest.java', 'android/src/main/java/com/madar/field/FieldActivity.java', 'android/build.gradle', 'docs/unity/REFERENCE-BINDING.md', 'android/src/main/java/com/madar/field/MadarUnityUi.java', '.github/workflows/madar-operational-preview.yml', 'android/src/main/java/com/madar/field/NativeWorkspacePresentation.java', '.github/workflows/android-debug.yml'}
+          parent='98cff939feee66c837dab540554a38d52054d3fb'
+          allowed={'madar/master_access.py','madar/restricted_views.py','tests/test_distribution_day.py','web/app.js','docs/unity/REFERENCE-BINDING.md','.github/workflows/madar-operational-preview.yml'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
+          correction=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
+          assert correction=={'.github/workflows/madar-operational-preview.yml'},correction
           PY
       - uses: actions/setup-python@v5
         with:
