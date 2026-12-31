@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["madar/core.py", "tests/test_distribution_day.py", "android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "preview/phone_commands.py", "madar/postgres_mobile_business.py", "preview/phone_asgi.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/operational_queries.py", "madar/postgres_operational_reader.py", "madar/treasury.py", "madar/postgres_stock_custody.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["madar/master_access.py", "madar/restricted_views.py", "madar/core.py", "tests/test_distribution_day.py", "android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "preview/phone_commands.py", "madar/postgres_mobile_business.py", "preview/phone_asgi.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/operational_queries.py", "madar/postgres_operational_reader.py", "madar/treasury.py", "madar/postgres_stock_custody.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -135,7 +135,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest -v test_distribution_day 2>&1 | tee ux-evidence/distribution-day.log
-          grep -q '^Ran 3 tests ' ux-evidence/distribution-day.log
+          grep -q '^Ran 5 tests ' ux-evidence/distribution-day.log
           grep -q '^OK$' ux-evidence/distribution-day.log
       - name: Verify Cairo-day printed invoice and scoped read
         run: |
@@ -175,6 +175,7 @@ jobs:
           path: ux-evidence/
           retention-days: 7
           if-no-files-found: warn
+
 
 
 

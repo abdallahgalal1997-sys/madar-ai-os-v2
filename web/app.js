@@ -797,7 +797,7 @@ async function editWorkspaceConfig(item){
     ...(user.mode==='postgres_staging'?[]:[el('div',{className:'master-editor-grid control-studio-grid'},panel('تخصيص التنقل',label('الدور',rolePicker),stage,form([],'حفظ مسودة',()=>save({config}))),panel('معاينة القائمة',preview,el('p',{className:'empty'},'معاينة ترتيب التنقل فقط، لا تعرض بيانات الشركة أو تحاكي صلاحياتها.')))]),fieldSettings,docs,form([],'حفظ مسودة جميع الإعدادات',()=>save({config})),release,panel('سجل إصدارات مساحة العمل',table(['الإصدار','تاريخ النشر','الإجراء'],[...info.history,{version:0,created:'الإعداد الأصلي'}].map(r=>[String(r.version),r.created,r.version===info.active.version?'منشور':form([],'استرجاع كمسودة',()=>save({from_version:r.version}))]))));if(user.mode!=='postgres_staging')render();
 }
 const accessGroupTitles={sales:'البيع والطلبات والمرتجعات',collections:'التحصيل والرد النقدي',field:'الزيارات والمتابعات والمواقع',inventory:'المخزون والأصناف',finance:'الخزينة والمصروفات',procurement:'المشتريات والموردون',customers:'بيانات العملاء',notifications:'الإشعارات'};
-const restrictedViewTitles={customers:'دليل العملاء (بيانات التواصل)',catalog:'دليل الأصناف وأسعارها',orders:'بنود الطلبات وحالتها',receivables:'أرصدة العملاء فقط'};
+const restrictedViewTitles={customers:'دليل العملاء (بيانات التواصل)',catalog:'دليل الأصناف وأسعارها',orders:'بنود الطلبات وحالتها',receivables:'أرصدة العملاء فقط',warehouse:'أرصدة المخزن وتحويلات العهدة'};
 // Control Studio: visual preview only. The server remains the authority for every action.
 function controlWorkspacePreview(item,role,entry,mobile){
   const groups=luxeWorkspaces.map(([key,title,icon,ids])=>[key,title,icon,entry.order.filter(k=>ids.includes(k))]).filter(x=>x[3].length);
@@ -810,8 +810,8 @@ const controlActionGroups={sales:['bag','بيع / طلب / مرتجع'],collecti
 function controlAccessPreview(member,config,published){
   function state(c){const key=c.assignments[member.id],p=c.profiles[key];if(key&&(!p||p.base!==member.role))return {p:{name:'تعيين غير صالح',read:[]},mode:'restricted'};return {p,mode:p?.read!=null?'restricted':p?'overlay':'base'};}
   const now=state(config),before=state(published);
-  function action(c,st,k){if(st.mode==='restricted'||(k==='procurement'&&!c.modules.procurement))return 'blocked';if(st.mode==='overlay'&&!st.p.write.includes(k))return 'blocked';return 'base';}
-  const text={blocked:'محجوب',base:'حسب الدور الأساسي'};
+  function action(c,st,k){if(st.p?.read?.includes('warehouse')&&st.p.write?.includes('inventory')&&k==='inventory')return 'warehouse';if(st.mode==='restricted'||(k==='procurement'&&!c.modules.procurement))return 'blocked';if(st.mode==='overlay'&&!st.p.write.includes(k))return 'blocked';return 'base';}
+  const text={blocked:'محجوب',base:'حسب الدور الأساسي',warehouse:'تحويلات العهدة فقط'};
   return el('div',{className:'control-access-preview'},el('div',{className:'control-person'},uiIcon('users'),el('div',{},el('strong',{},member.email),el('small',{},masterRoleTitles[member.role]+' · '+(now.p?.name||'الدور الأساسي')))),el('p',{className:'control-preview-note'},'محاكاة القيود فقط؛ السماح داخل المجموعة لا يمنح صلاحية جديدة ولا يتجاوز حالة العملية.'),now.mode==='restricted'?el('div',{className:'control-read-list'},el('strong',{},'واجهات القراءة المسموحة'),...Object.entries(restrictedViewTitles).map(([k,v])=>el('div',{},el('span',{},v),el('small',{},now.p.read.includes(k)?'مسموح ضمن النطاق':'محجوب')))):el('p',{className:'empty'},'القراءة حسب الدور الأساسي.'),el('div',{className:'control-action-list'},...Object.entries(controlActionGroups).map(([k,[icon,title]])=>{const n=action(config,now,k),b=action(published,before,k);return el('div',{className:'control-action-row'},uiIcon(icon),el('div',{},el('strong',{},title),el('small',{},n===b?'دون تغيير':'المنشور: '+text[b])),el('span',{className:'control-state '+n},text[n]));})),el('p',{className:'empty'},'المشتريات: '+(config.modules.procurement?'مفعلة':'متوقفة')+' · ذكاء الأعمال: '+(config.modules.analytics?'مفعل':'متوقف')));
 }
 async function editAccessConfig(item){
@@ -826,13 +826,14 @@ async function editAccessConfig(item){
   function render(){
     const profiles=Object.entries(config.profiles).map(([key,p])=>{
       const name=input('profile_name','text',{value:p.name,maxLength:80});name.oninput=()=>{p.name=name.value;renderPreview();};
+      if(p.read?.includes('warehouse'))return el('div',{className:'access-profile'},label('اسم الدور',name),el('p',{},'أمين مخزن · أرصدة الكميات وتحويلات العهدة دون أسعار أو حسابات أو بيانات العملاء.'),label('إنشاء تحويل للصرف واعتماد أو رفض التحويلات المعلقة',check(p.write.includes('inventory'),on=>{p.write=on?['inventory']:[];})),el('button',{type:'button',className:'secondary',onclick:()=>{delete config.profiles[key];for(const id of Object.keys(config.assignments))if(config.assignments[id]===key)delete config.assignments[id];render();}},'حذف الدور من المسودة'));
       const restricted=p.read!=null;
       const mode=check(restricted,on=>{p.write=[];p.read=on?[]:null;render();});
-      return el('div',{className:'access-profile'},label('اسم الدور',name),el('p',{},'الدور الأساسي: '+masterRoleTitles[p.base]),label('مساحة قراءة مقيدة (بدون تنفيذ عمليات)',mode),el('p',{className:'empty'},restricted?'تُمنع كل العمليات والتقارير والطباعة غير المصرح بها. اختر البيانات المسموح بعرضها أدناه.':'القراءة تظل حسب الدور الأساسي. يمكنك تقييد تنفيذ العمليات أدناه.'),el('div',{className:'access-checks'},restricted?Object.entries(restrictedViewTitles).map(([g,t])=>label(t,check(p.read.includes(g),on=>{p.read=on?[...p.read,g]:p.read.filter(x=>x!==g);}))):Object.entries(accessGroupTitles).map(([g,t])=>label(t,check(p.write.includes(g),on=>{p.write=on?[...p.write,g]:p.write.filter(x=>x!==g);})))),el('button',{type:'button',className:'secondary',onclick:()=>{delete config.profiles[key];for(const id of Object.keys(config.assignments))if(config.assignments[id]===key)delete config.assignments[id];render();}},'حذف الدور من المسودة'));
+      return el('div',{className:'access-profile'},label('اسم الدور',name),el('p',{},'الدور الأساسي: '+masterRoleTitles[p.base]),label('مساحة قراءة مقيدة (بدون تنفيذ عمليات)',mode),el('p',{className:'empty'},restricted?'تُمنع كل العمليات والتقارير والطباعة غير المصرح بها. اختر البيانات المسموح بعرضها أدناه.':'القراءة تظل حسب الدور الأساسي. يمكنك تقييد تنفيذ العمليات أدناه.'),el('div',{className:'access-checks'},restricted?Object.entries(restrictedViewTitles).filter(([g])=>g!=='warehouse').map(([g,t])=>label(t,check(p.read.includes(g),on=>{p.read=on?[...p.read,g]:p.read.filter(x=>x!==g);}))):Object.entries(accessGroupTitles).map(([g,t])=>label(t,check(p.write.includes(g),on=>{p.write=on?[...p.write,g]:p.write.filter(x=>x!==g);})))),el('button',{type:'button',className:'secondary',onclick:()=>{delete config.profiles[key];for(const id of Object.keys(config.assignments))if(config.assignments[id]===key)delete config.assignments[id];render();}},'حذف الدور من المسودة'));
     });
     const base=select('base',[['rep','مندوب'],['accountant','محاسب']]);
     const assignments=info.members.map(m=>{const picker=select('profile',[['','الدور الأساسي'],...Object.entries(config.profiles).filter(([,p])=>p.base===m.role).map(([k,p])=>[k,p.name])],config.assignments[m.id]||'');picker.onchange=()=>{if(picker.value)config.assignments[m.id]=picker.value;else delete config.assignments[m.id];renderPreview();};return label(m.email+' · '+masterRoleTitles[m.role],picker);});
-    stage.replaceChildren(panel('الوحدات الاختيارية',...Object.entries(moduleTitles).map(([k,t])=>label(t,check(config.modules[k],v=>config.modules[k]=v))),el('p',{className:'empty'},'التعطيل يمنع واجهات API المتخصصة؛ تبقى البيانات المشتركة والتقارير الأساسية متاحة وفق الصلاحيات الأصلية.')),panel('أدوار مخصصة مقيدة',...profiles,label('الدور الأساسي للقالب الجديد',base),el('button',{type:'button',onclick:()=>{let n=1;while(config.profiles['role_'+n])n++;config.profiles['role_'+n]={name:'دور جديد',base:base.value,write:[]};render();}},'إضافة قالب دور')),panel('تعيين الأدوار للمستخدمين',...assignments));renderPreview();
+    stage.replaceChildren(panel('الوحدات الاختيارية',...Object.entries(moduleTitles).map(([k,t])=>label(t,check(config.modules[k],v=>config.modules[k]=v))),el('p',{className:'empty'},'التعطيل يمنع واجهات API المتخصصة؛ تبقى البيانات المشتركة والتقارير الأساسية متاحة وفق الصلاحيات الأصلية.')),panel('أدوار مخصصة مقيدة',...profiles,label('الدور الأساسي للقالب الجديد',base),el('button',{type:'button',onclick:()=>{let n=1;while(config.profiles['role_'+n])n++;config.profiles['role_'+n]={name:'دور جديد',base:base.value,write:[]};render();}},'إضافة قالب دور'),el('button',{type:'button',className:'secondary',onclick:()=>{let n=1;while(config.profiles['warehouse_'+n])n++;config.profiles['warehouse_'+n]={name:'أمين مخزن',base:'accountant',read:['warehouse'],write:['inventory']};render();}},'إضافة قالب أمين مخزن')),panel('تعيين الأدوار للمستخدمين',...assignments));renderPreview();
   }
   const save=form([],'حفظ مسودة الصلاحيات',async()=>{await api(path+'/draft',{expected_version:info.active.version,expected_draft:info.draft?.id??null,config});await editAccessConfig(item);status('تم حفظ المسودة دون تفعيل.');});
   const release=info.draft?form(luxePreview?[label('أؤكد نشر الصلاحيات للشركة',input('confirm_access','checkbox'))]:[],'نشر المسودة المحفوظة',async fields=>{if(luxePreview&&(!fields.confirm_access||JSON.stringify(config)!==initialConfig)){status('احفظ التعديلات الحالية وأكد النشر أولًا.',true);return;}await api(path+'/publish',{draft_id:info.draft.id});await editAccessConfig(item);status('تم نشر إعدادات الوصول.');}):el('p',{},'لا توجد مسودة للنشر.');
@@ -6127,7 +6128,56 @@ function orderSearchPanel(path, orders, row) {
   return section;
 }
 
+function warehouseCompany(path,data){
+  const allowed=data.access_config.write?.includes('inventory');
+  const version=viewVersion;
+  let product=null,rep=null;
+  const chosen=el('p',{className:'stock-hint',role:'status'},'اختر صنفًا ومندوبًا من القوائم.');
+  const qty=input('qty','number',{min:1,max:1000000000,step:1});
+  const issue=allowed?form([chosen,label('الكمية',qty)],'طلب صرف للمندوب',async fields=>{
+      if(!product||!rep)throw new Error('invalid_stock_transfer');
+      const result=await api(path+'/stock-transfers',{product:product.id,rep:rep.id,direction:'issue',qty:Number(fields.qty)},true);
+      if(version!==viewVersion)return;
+      status('تم تسجيل التحويل · '+(states[result.status]||result.status));product=null;rep=null;qty.value='';updateSelection();await Promise.all([stock.load(1),transfers.load(1)]);
+  }):null;
+  function updateSelection(){
+    chosen.textContent=(product?product.name:'لم يتم اختيار صنف')+' · '+(rep?rep.email:'لم يتم اختيار مندوب');
+    if(issue)issue.querySelector('button[type=submit]').disabled=!product||!rep;
+  }
+  function listing(section,title,headers,makeRow){
+    const search=input('warehouse_search','search',{required:false,maxLength:120,placeholder:'بحث'}),body=el('div',{},el('p',{className:'empty'},'جارٍ التحميل…')),pager=el('div',{className:'toolbar'});let ticket=0;
+    async function load(page=1){
+      const stamp=++ticket;body.replaceChildren(el('p',{className:'empty'},'جارٍ التحميل…'));pager.replaceChildren();
+      try{
+        const result=await api(path+'/restricted-view/warehouse?'+new URLSearchParams({section,page:String(page),search:search.value}));
+        if(stamp!==ticket||version!==viewVersion||!body.isConnected)return;
+        body.replaceChildren(result.items.length?stockResponsiveTable(headers,result.items.map(makeRow),title):el('p',{className:'empty'},'لا توجد نتائج.'));
+        pager.replaceChildren(el('button',{type:'button',className:'secondary',disabled:page===1,onclick:()=>load(page-1)},'السابق'),el('span',{},'صفحة '+page),el('button',{type:'button',className:'secondary',disabled:!result.has_more,onclick:()=>load(page+1)},'التالي'));
+      }catch(e){if(stamp===ticket&&version===viewVersion&&body.isConnected)body.replaceChildren(el('p',{className:'empty',role:'alert'},errorMessage(e)));}
+    }
+    return {node:panel(title,form([label('بحث',search)],'بحث',()=>load(1)),body,pager),load};
+  }
+  const stock=listing('stock','رصيد المخزن',['الصنف','الرصيد','المحجوز','المتاح',...(allowed?['اختيار']:[])],r=>[r.name,String(r.stock),String(r.reserved),String(r.available),...(allowed?[el('button',{type:'button',className:'secondary',disabled:r.available<=0,onclick:()=>{product=r;updateSelection();}},'اختيار الصنف')]:[])]);
+  const reps=allowed?listing('reps','المندوبون',['المندوب','اختيار'],r=>[el('bdi',{},r.email),el('button',{type:'button',className:'secondary',onclick:()=>{rep=r;updateSelection();}},'اختيار المندوب')]):null;
+  const transfers=listing('transfers','تحويلات العهدة',['الصنف','المندوب','النوع','الكمية','المستلم','المتبقي','الحالة',...(allowed?['الإجراءات']:[])],r=>{
+    const actions=allowed&&r.status==='pending'?el('div',{className:'toolbar'},...['approve','reject'].map(action=>form([],action==='approve'?'اعتماد':'رفض',async()=>{
+      await api(path+'/stock-transfers/'+r.id+'/'+action,{},true);
+      if(version!==viewVersion)return;
+      status(action==='approve'?'تم اعتماد التحويل':'تم رفض التحويل');await Promise.all([stock.load(1),transfers.load(1)]);
+    }))):'—';
+    return [r.product_name,el('bdi',{},r.rep_email),r.direction==='issue'?'صرف':'استرجاع',String(r.qty),String(r.received),String(r.remaining),states[r.status]||r.status,...(allowed?[actions]:[])];
+  });
+  const parts=[['inventory',stock.node],...(allowed?[['inventory',reps.node],['inventory',panel('صرف عهدة',issue)]]:[]),['inventory',transfers.node]];
+  const main=panel('أمين المخزن',el('p',{},allowed?'إدارة أرصدة الكميات وتحويلات عهدة المندوبين.':'متابعة أرصدة الكميات والتحويلات دون تنفيذ عمليات.'));
+  const groups=[['today','مساحة أمين المخزن',[main]],['inventory','المخزون',parts.map(x=>x[1])]];
+  // Existing Unity shell, only two permitted pages. No legacy account/finance panels.
+  const nav=operatingPreview?operatingWorkspace(path,data,[['today',main],...parts],[]):companyNavigation(path,groups,data.branding,data.role,{home:'inventory',order:['inventory','today'],mobile:['inventory','today'],readOnly:!allowed});
+  document.body.dataset.workspace='company';workspace.replaceChildren(nav.layout);
+  updateSelection();void stock.load(1);if(reps)void reps.load(1);void transfers.load(1);
+}
+
 function restrictedCompany(path,data){
+  if(data.access_config.read?.includes('warehouse'))return warehouseCompany(path,data);
   const configs={
     customers:{nav:'customers',title:'دليل العملاء',headers:['العميل','الهاتف','العنوان'],row:r=>[r.name,r.phone||'—',r.address||'—']},
     catalog:{nav:'inventory',title:'دليل الأصناف',headers:['الصنف','التصنيف','السعر'],row:r=>[r.name,r.category||'—',money.format(r.price/100)]},
@@ -6422,7 +6472,7 @@ function operatingWorkspace(path, data, parts, quick) {
     ['today','sales','customers','inventory','procurement','finance','reports','field','commerce','notifications','settings'];
   for(const [id,node] of parts){if(!groups.has(id))groups.set(id,[]);groups.get(id).push(node);}
   const keys=plan.filter(id=>groups.has(id));
-  const header=el('div',{className:'operating-page-heading'},el('span',{className:'operating-role'},data.restricted?'قراءة مقيدة':roles[role]||role,el('span',{className:'operating-mobile-company'},' · '+data.branding.public_name)));
+  const header=el('div',{className:'operating-page-heading'},el('span',{className:'operating-role'},data.restricted?(data.access_config?.read?.includes('warehouse')?'أمين مخزن':'قراءة مقيدة'):roles[role]||role,el('span',{className:'operating-mobile-company'},' · '+data.branding.public_name)));
   const title=el('h1',{tabIndex:-1});header.append(title);
   const dateLabel=el('p',{className:'operating-date'},new Intl.DateTimeFormat('ar-EG',{dateStyle:'full',timeZone:'Africa/Cairo'}).format(new Date()));header.append(dateLabel);
   const toolbar=el('div',{className:'operating-actions'});
@@ -6430,7 +6480,7 @@ function operatingWorkspace(path, data, parts, quick) {
   const sidebar=el('nav',{className:'operating-sidebar'});sidebar.setAttribute('aria-label','أقسام العمل');
   const sidebarList=el('div',{className:'operating-sidebar-list'});
   const sidebarTasks=new Map();
-  const sidebarRole=data.restricted?'قراءة مقيدة':roles[role]||role;
+  const sidebarRole=data.restricted?(data.access_config?.read?.includes('warehouse')?'أمين مخزن':'قراءة مقيدة'):roles[role]||role;
   const menu=el('dialog',{className:'operating-menu'});menu.setAttribute('aria-label','كل أقسام العمل');
   const menuList=el('nav');menuList.setAttribute('aria-label','كل الأقسام');
   const menuSearch=el('input',{type:'search',placeholder:'ابحث عن قسم أو وظيفة',className:'operating-menu-search'});

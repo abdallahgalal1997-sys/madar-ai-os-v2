@@ -106,12 +106,81 @@ def distribution_day(t, request, company, foreign, owner, accountant, rep, outsi
             'customer_due_minor':5000,'rep_cash_delta_minor':0,'cash_delta_minor':15000}
 
 
+def warehouse_day(t, request, company, foreign, owner, warehouse, rep, rep_id, publish):
+    """Real stock transfers, state/idempotency and strict finance/tenant denial."""
+    from madar import master_access
+    def get(path, actor=warehouse, status=200):
+        return request(company+path,actor,expected=status)[0]
+    def post(path, actor, data, key=None, status=200):
+        return request(company+path,actor,data,key or uuid4(),expected=status)[0]
+    product=post('/products',owner,{'name':'Warehouse gate SKU','price':10000,'stock':0})['id']
+    supplier=post('/suppliers',owner,{'name':'Warehouse gate supplier'})['id']
+    purchase=post('/purchase-orders',owner,{'supplier':supplier,'product':product,'qty':10})['id']
+    post('/purchase-orders/'+purchase+'/receive',owner,{'qty':10,'unit_cost':6000})
+    customer=post('/customers',owner,{'name':'Warehouse forbidden customer','rep':rep_id})['id']
+    publish(True)
+    access=get('')['access_config']
+    t.assertEqual((['warehouse'],['inventory']),(access['read'],access['write']))
+    scoped='/restricted-view/warehouse'
+    stock=get(scoped+'?section=stock&search=Warehouse+gate+SKU')['items']
+    t.assertEqual([{'id':product,'name':'Warehouse gate SKU','stock':10,'reserved':0,'available':10}],stock)
+    reps=get(scoped+'?section=reps')['items']
+    t.assertTrue(any(x['id']==rep_id and set(x)=={'id','email'} for x in reps))
+    get(scoped+'?section=finance',status=400)
+    get('/restricted-view/customers',status=403)
+    for path in ('/customers','/products','/reports','/procurement','/stock-transfers','/customers/'+customer+'/statement'):
+        get(path,status=403)
+    request(foreign+scoped,warehouse,expected=404)
+    for path,body in (('/customers/'+customer+'/receipts',{'amount':1}),
+                      ('/products',{'name':'Blocked','price':1,'stock':1}),
+                      ('/stock-transfer-settings',{'approval':False}),
+                      ('/purchase-orders',{}),
+                      ('/stock-transfers',{'rep':rep_id,'product':product,'direction':'return','qty':1})):
+        post(path,warehouse,body,status=403)
+    key=uuid4(); details={'rep':rep_id,'product':product,'direction':'issue','qty':4}
+    created=post('/stock-transfers',warehouse,details,key)
+    t.assertEqual(created,post('/stock-transfers',warehouse,details,key))
+    t.assertEqual('pending',created['status'])
+    route='/stock-transfers/'+created['id']
+    post(route+'/approve',warehouse,{})
+    post(route+'/receive',warehouse,{'qty':4},status=403)
+    post(route+'/receive',rep,{'qty':4})
+    result=get(scoped+'?section=transfers&search=Warehouse+gate+SKU')['items']
+    t.assertEqual(1,len(result)); t.assertEqual(('posted',4,0),(result[0]['status'],result[0]['received'],result[0]['remaining']))
+    stock=get(scoped+'?section=stock&search=Warehouse+gate+SKU')['items']
+    t.assertEqual((6,0,6),(stock[0]['stock'],stock[0]['reserved'],stock[0]['available']))
+    # Revocation must be checked before returning an idempotent replay.
+    publish(False)
+    post('/stock-transfers',warehouse,details,key,status=403)
+    get(scoped+'?section=stock')
+
+
 class DistributionDaySQLite(unittest.TestCase):
     def test_purchase_through_custody_settlement(self):
         f=test_workflows.FlowTests()
         self.addCleanup(f.doCleanups); f.setUp()
         distribution_day(self,f.request,f.approval,f.direct,f.owner_b,f.accountant,
                          f.rep,f.owner_a,f.rep_id,fulfill=False)
+
+    def test_restricted_warehouse_stock_and_revocation(self):
+        from madar import master_access
+        f=test_workflows.FlowTests()
+        self.addCleanup(f.doCleanups); f.setUp()
+        path='/master'+f.approval+'/access'
+        def publish(write):
+            state=f.request(path,f.master)[0]
+            account=next(m['id'] for m in state['members'] if m['role']=='accountant')
+            config=master_access.defaults()
+            config['profiles']['warehouse']={'name':'أمين مخزن','base':'accountant','write':['inventory'] if write else [],'read':['warehouse']}
+            config['assignments'][account]='warehouse'
+            draft=f.request(path+'/draft',f.master,{'expected_version':state['active']['version'],'expected_draft':None,'config':config})[0]['draft']
+            f.request(path+'/publish',f.master,{'draft_id':draft['id']})
+        for read,write in ((['warehouse','receivables'],['inventory']),(['warehouse'],['finance']),(['customers'],['inventory'])):
+            state=f.request(path,f.master)[0]
+            config=master_access.defaults()
+            config['profiles']['bad']={'name':'invalid','base':'accountant','write':write,'read':read}
+            f.request(path+'/draft',f.master,{'expected_version':state['active']['version'],'expected_draft':None,'config':config},expected=400)
+        warehouse_day(self,f.request,f.approval,f.direct,f.owner_b,f.accountant,f.rep,f.rep_id,publish)
 
     def test_purchase_through_fulfillment_and_custody_settlement(self):
         f=test_workflows.FlowTests()
@@ -137,3 +206,26 @@ class DistributionDayPostgres(unittest.TestCase):
         distribution_day(self,request,f.company_b,f.company_a,f.login('approval'),
                          f.login('procurement-accountant'),f.login('rep'),f.login('direct'),
                          f.rep_id,fulfill=True)
+
+
+    def test_restricted_warehouse_stock_and_revocation(self):
+        import json
+        from contextlib import closing
+        from madar import master_access
+        from test_postgres_http_staging import PostgresHTTPTests
+        f=PostgresHTTPTests('test_company_bound_partial_return_and_cash_refund')
+        self.addCleanup(f.doCleanups); f.setUp(); f.configure_sales_writers()
+        def request(path, session, data=None, key=None, expected=200):
+            return f.request(path,session,data=data,key=key,status=expected)
+        company=f.company_b.rsplit('/',1)[-1]
+        warehouse=f.login('accountant')
+        account=request('/me',warehouse)[0]['account_id']
+        def publish(write):
+            config=master_access.defaults()
+            config['profiles']['warehouse']={'name':'أمين مخزن','base':'accountant','write':['inventory'] if write else [],'read':['warehouse']}
+            config['assignments'][account]='warehouse'
+            with closing(f.pg.connect(f.dsn,f.schema)) as db,f.pg.write(db):
+                version=db.execute('SELECT COALESCE(MAX(version),0)+1 AS version FROM access_releases WHERE company=%s',(company,)).fetchone()['version']
+                db.execute("""INSERT INTO access_releases(company,version,config,actor)
+                    SELECT company,%s,%s,user_id FROM members WHERE company=%s AND role='owner'""",(version,json.dumps(config),company))
+        warehouse_day(self,request,f.company_b,f.company_a,f.login('approval'),warehouse,f.login('rep'),f.rep_id,publish)

@@ -6,7 +6,7 @@ from madar import core, procurement_storage as st
 MODULES=('procurement','analytics')
 GROUPS=('sales','collections','field','inventory','finance','procurement','customers','notifications')
 BASES=('rep','accountant')
-READ_VIEWS=('customers','catalog','orders','receivables')
+READ_VIEWS=('customers','catalog','orders','receivables','warehouse')
 
 def defaults():
     return {'modules':{k:True for k in MODULES},'profiles':{},'assignments':{}}
@@ -33,9 +33,14 @@ def validate(db,company,c,*,postgres=False):
         if not isinstance(v['name'],str) or not 1<=len(v['name'].strip())<=80 or v['base'] not in BASES: invalid()
         w=v['write']
         if not isinstance(w,list) or not all(isinstance(x,str) and x in GROUPS for x in w) or len(set(w))!=len(w): invalid()
-        # Opt-in restricted workspace is strictly read-only; old profiles retain legacy reads.
+        # The warehouse contract is the only mixed read/command profile.
+        # It is not a general inventory group grant and never allows other reads.
         read=v.get('read')
-        if read is not None and (not isinstance(read,list) or not all(isinstance(x,str) and x in READ_VIEWS for x in read) or len(set(read))!=len(read) or w): invalid()
+        if read is not None:
+            if not isinstance(read,list) or not all(isinstance(x,str) and x in READ_VIEWS for x in read) or len(set(read))!=len(read): invalid()
+            if 'warehouse' in read:
+                if v['base']!='accountant' or read!=['warehouse'] or w not in ([],['inventory']): invalid()
+            elif w: invalid()
     known={r['id']:r['role'] for r in members(db,company,postgres=postgres)}
     for uid,k in a.items():
         if not isinstance(k,str) or k not in p or known.get(uid)!=p[k]['base']: invalid()
@@ -71,7 +76,9 @@ def effective(db,company,user,role):
 def effective_release(s, actor, role):
     c=s['config']; key=c['assignments'].get(actor); p=c['profiles'].get(key) if key and role!='owner' else None
     # An unexpected stale assignment never expands permissions.
-    if key and role!='owner' and (not p or p['base']!=role):
+    if key and role!='owner' and (not p or p['base']!=role or
+            ('warehouse' in (p.get('read') or []) and
+             (role!='accountant' or p.get('read')!=['warehouse'] or p.get('write') not in ([],['inventory'])))):
         return {'version':s['version'],'modules':c['modules'],'profile':'Inactive profile','write':[],'read':[]}
     return {'version':s['version'],'modules':c['modules'],'profile':p['name'] if p else None,'write':p['write'] if p else None,'read':p.get('read') if p else None}
 
@@ -98,8 +105,7 @@ def write_group(action):
 def guard(db,company,user,role,action,write=False):
     e=effective(db,company,user,role); m=module_for(action)
     if m and not e['modules'][m]: raise core.Problem(403,'module_disabled')
-    if write and e['read'] is not None: raise core.Problem(403,'profile_write_denied')
-    if write and e['write'] is not None and write_group(action) not in e['write']: raise core.Problem(403,'profile_write_denied')
+    if write: require_command(e,action,{})
 
 
 def required_write_groups(action, data):
@@ -121,6 +127,11 @@ def require_command(e, action, data):
     m = module_for(action)
     if m and not e['modules'][m]:
         raise core.Problem(403, 'module_disabled')
-    if e['read'] is not None or (e['write'] is not None and
-            not required_write_groups(action, data).issubset(e['write'])):
+    if e['read'] is not None:
+        if (e['read']==['warehouse'] and e['write']==['inventory'] and
+                ((action=='/stock-transfers' and data.get('direction')=='issue') or re.fullmatch(r'/stock-transfers/[a-f0-9-]+/(approve|reject)',action))):
+            return
+        raise core.Problem(403,'profile_write_denied')
+    if e['write'] is not None and not required_write_groups(action, data).issubset(e['write']):
         raise core.Problem(403, 'profile_write_denied')
+

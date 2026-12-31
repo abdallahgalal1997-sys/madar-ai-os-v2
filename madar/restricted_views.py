@@ -1,4 +1,4 @@
-"""Explicit read-only projections. No legacy workspace data or mixed read endpoints."""
+"""Explicit restricted projections. No legacy workspace data or financial fields."""
 from urllib.parse import parse_qs
 from madar import core, branding, master_access, procurement_storage as st
 
@@ -19,6 +19,8 @@ def read(db, company, user, role, scope, query, access, *, postgres=False):
     if scope not in master_access.READ_VIEWS or access['read'] is None or scope not in access['read']:
         raise core.Problem(403, 'profile_read_denied')
     q = parse_qs(query, keep_blank_values=True)
+    if scope=='warehouse':
+        return warehouse(db,company,q,postgres=postgres)
     if set(q) - {'page','search'} or any(len(v)!=1 for v in q.values()):
         raise core.Problem(400, 'invalid_restricted_filter')
     try:
@@ -57,3 +59,46 @@ def read(db, company, user, role, scope, query, access, *, postgres=False):
         sql=sql.replace(':rep IS NULL','CAST(:rep AS text) IS NULL').replace('instr(','strpos(').replace('account_entries a','sales_account_entries a')
     rows=st.rows(db,sql+' LIMIT :limit OFFSET :offset',params,postgres=postgres)
     return {'items':rows[:PAGE_SIZE],'page':page,'has_more':len(rows)>PAGE_SIZE}
+
+
+
+def warehouse(db,company,q,*,postgres=False):
+    # Bounded, independently paged projections avoid sending the full catalog,
+    # staff directory or transfer journal to a restricted account.
+    if set(q)-{'page','search','section'} or any(len(v)!=1 for v in q.values()):
+        raise core.Problem(400,'invalid_restricted_filter')
+    try:
+        page=int(q.get('page',['1'])[0]); search=q.get('search',[''])[0].strip()
+        section=q.get('section',['stock'])[0]
+        if not 1<=page<=10000 or len(search)>120 or section not in ('stock','transfers','reps'):
+            raise ValueError()
+    except ValueError:
+        raise core.Problem(400,'invalid_restricted_filter') from None
+    params=dict(company=company,search=search,limit=PAGE_SIZE+1,offset=(page-1)*PAGE_SIZE)
+    if section=='stock':
+        table,idcol=('sales_main_stock_check','id') if postgres else ('main_stock','product')
+        sql=f'''SELECT p.id,p.name,s.stock,s.reserved,s.stock-s.reserved AS available
+            FROM {table} s JOIN products p ON p.company=s.company AND p.id=s.{idcol}
+            WHERE s.company=:company AND instr(lower(p.name),lower(:search))>0
+            ORDER BY p.name,p.id'''
+    elif section=='reps':
+        sql='''SELECT u.id,u.email FROM members m JOIN users u ON u.id=m.user_id
+            WHERE m.company=:company AND m.role='rep' AND instr(lower(u.email),lower(:search))>0
+            ORDER BY u.email,u.id'''
+    else:
+        progress='sales_dispatch_progress' if postgres else 'stock_dispatch_progress'
+        sequence='source_sequence' if postgres else 'rowid'
+        sql=f'''SELECT t.id,t.rep,t.product,p.name AS product_name,u.email AS rep_email,
+            t.direction,t.qty,COALESCE(d.received,CASE WHEN t.status='posted' AND t.direction='issue' THEN t.qty ELSE 0 END) AS received,
+            COALESCE(d.remaining,0) AS remaining,
+            CASE WHEN d.remaining>0 AND d.remaining=d.qty THEN 'in_transit'
+                 WHEN d.remaining>0 THEN 'partial' WHEN d.recovered>0 OR d.lost>0 THEN 'closed'
+                 ELSE t.status END AS status
+            FROM stock_transfers t JOIN products p ON p.company=t.company AND p.id=t.product
+            JOIN users u ON u.id=t.rep
+            LEFT JOIN {progress} d ON d.company=t.company AND d.id=t.id
+            WHERE t.company=:company AND (instr(lower(p.name),lower(:search))>0 OR instr(lower(u.email),lower(:search))>0)
+            ORDER BY t.{sequence} DESC,t.id'''
+    if postgres: sql=sql.replace('instr(','strpos(')
+    rows=st.rows(db,sql+' LIMIT :limit OFFSET :offset',params,postgres=postgres)
+    return {'items':rows[:PAGE_SIZE],'page':page,'has_more':len(rows)>PAGE_SIZE,'section':section}
