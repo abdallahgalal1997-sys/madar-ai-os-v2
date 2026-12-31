@@ -17,7 +17,7 @@ from psycopg import connect, sql
 from psycopg.conninfo import make_conninfo, conninfo_to_dict
 
 from madar import core, postgres_live_http, postgres_storage as pg, postgres_auth, postgres_account_reader, postgres_receipt_writer, postgres_sales_writer, postgres_tenant
-from preview.phone_roles import bind_roles, bind_return_readers, bind_finance_readers, bind_operational_readers
+from preview.phone_roles import bind_roles, bind_return_readers, bind_finance_readers, bind_operational_readers, bind_command_writers, bind_operational_bundle
 from preview.phone_https import Runtime, make_local_tls_server
 from preview.phone_asgi import PhoneASGI
 from preview.phone_postgres import DATABASE, SCHEMA, MARKER, checked_dsn, provision
@@ -75,32 +75,32 @@ class PhonePreviewPostgresTests(unittest.TestCase):
             self.assertEqual(len(set(created_runtime_roles)),9)
             with self.assertRaisesRegex(ValueError,"already bound"):
                 bind_roles()
-            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_RETURN_READ_BIND":""}):
+            extensions=(
+                ("returns","MADAR_PHONE_PREVIEW_RETURN_READ_BIND","synthetic-return-read-only",bind_return_readers),
+                ("finance","MADAR_PHONE_PREVIEW_FINANCE_READ_BIND","synthetic-finance-read-only",bind_finance_readers),
+                ("operational","MADAR_PHONE_PREVIEW_OPERATIONAL_READ_BIND","synthetic-operational-read-only",bind_operational_readers),
+                ("command","MADAR_PHONE_PREVIEW_COMMAND_WRITE_BIND","synthetic-operational-write-only",bind_command_writers),
+            )
+            for kind,env,value,binder in extensions:
+                with patch.dict(os.environ,{env:""}):
+                    with self.assertRaisesRegex(ValueError,"authorization"):
+                        binder()
+            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_OPERATIONAL_BUNDLE_BIND":""}):
                 with self.assertRaisesRegex(ValueError,"authorization"):
-                    bind_return_readers()
-            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_RETURN_READ_BIND":"synthetic-return-read-only"}):
-                bindings["returns"]=bind_return_readers()
-                created_runtime_roles.extend(info["user"] for info in bindings["returns"].values())
-                self.assertEqual(len(set(created_runtime_roles)),11)
+                    bind_operational_bundle()
+            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_OPERATIONAL_BUNDLE_BIND":"synthetic-operational-write-only"}):
+                new_bindings=bind_operational_bundle()
+                self.assertEqual(set(new_bindings),{"returns","finance","operational","command"})
+                for kind,config in new_bindings.items():
+                    created_runtime_roles.extend(info["user"] for info in config.values())
+                    bindings["commands" if kind=="command" else kind]=config
+                self.assertEqual(len(set(created_runtime_roles)),17)
                 with self.assertRaisesRegex(ValueError,"already bound"):
-                    bind_return_readers()
-            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_FINANCE_READ_BIND":""}):
-                with self.assertRaisesRegex(ValueError,"authorization"):
-                    bind_finance_readers()
-            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_FINANCE_READ_BIND":"synthetic-finance-read-only"}):
-                bindings["finance"]=bind_finance_readers()
-                created_runtime_roles.extend(info["user"] for info in bindings["finance"].values())
-                self.assertEqual(len(set(created_runtime_roles)),13)
-                with self.assertRaisesRegex(ValueError,"already bound"):
-                    bind_finance_readers()
-            with self.assertRaisesRegex(ValueError,"authorization"):
-                bind_operational_readers()
-            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_OPERATIONAL_READ_BIND":"synthetic-operational-read-only"}):
-                bindings["operational"]=bind_operational_readers()
-                created_runtime_roles.extend(info["user"] for info in bindings["operational"].values())
-                self.assertEqual(len(set(created_runtime_roles)),15)
-                with self.assertRaisesRegex(ValueError,"already bound"):
-                    bind_operational_readers()
+                    bind_operational_bundle()
+            for kind,env,value,binder in extensions:
+                with patch.dict(os.environ,{env:value}):
+                    with self.assertRaisesRegex(ValueError,"already bound"):
+                        binder()
 
             with tempfile.TemporaryDirectory() as tmp:
                 configs={}
@@ -354,6 +354,8 @@ class PhonePreviewPostgresTests(unittest.TestCase):
             office_custody=runtime.read(office_token,"/api/v1/companies/"+primary+"/mobile/custody-context")
             self.assertEqual(office_custody,self.expected_operational(dsn,primary,accountant_id,"accountant","mobile/custody-context"))
             self.assertEqual(office_custody["cash"],1200)
+            self.verify_operational_commands(base,configs,bindings["company_labels"],credentials,
+                                             context,client_context,primary,other,dsn)
             with closing(pg.connect(dsn,SCHEMA)) as db,pg.write(db):
                 version=pg.one(db,"SELECT COALESCE(MAX(version),0)+1 AS n FROM access_releases WHERE company=%s",primary)["n"]
                 config=master_access.defaults()
@@ -379,6 +381,171 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 runtime.logout(token)
                 runtime.logout(office_token)
 
+
+    def verify_operational_commands(self,base,configs,labels,credentials,context,client_context,primary,other,operator_dsn):
+        """A real scoped writer behind TLS, disabled by default; never owner credentials."""
+        from uuid import uuid4
+        from madar import master_access
+        args=(base,configs["auth"],configs["workspace"],labels,configs["returns"],configs["finance"],configs["operational"])
+        with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_COMMANDS":""}):
+            with self.assertRaises(ValueError):
+                Runtime(*args,command_config=configs["commands"])
+        with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_COMMANDS":"synthetic-operational-write-only"}):
+            with self.assertRaises(ValueError):
+                Runtime(*args)
+            with self.assertRaises(ValueError):
+                Runtime(*args,command_config=configs["sales"])
+            runtime=Runtime(*args,command_config=configs["commands"])
+        server=make_local_tls_server(runtime,context)
+        worker=Thread(target=server.serve_forever,daemon=True)
+        worker.start()
+        cookies={}
+        try:
+            def request(path,role=None,data=None,key=None,expected=200):
+                headers={}
+                if role: headers["Cookie"]=cookies[role]
+                if data is not None: headers["Content-Type"]="application/json"
+                if key is not None: headers["Idempotency-Key"]=key
+                with closing(HTTPSConnection("localhost",server.server_port,context=client_context,timeout=10)) as conn:
+                    conn.request("GET" if data is None else "POST",path,
+                                 None if data is None else json.dumps(data),headers)
+                    response=conn.getresponse()
+                    body=json.loads(response.read())
+                    self.assertEqual(response.status,expected,body.get("error") if isinstance(body,dict) else "")
+                    return body,response.getheader("Set-Cookie","")
+            for role in ("rep","accountant","other_owner"):
+                _,header=request("/api/v1/login",data={"email":ACCOUNTS[role],"password":credentials[role]})
+                cookies[role]=header.split(";",1)[0]
+            prefix="/api/v1/companies/"+primary
+            def get(action,role="rep",expected=200):
+                return request(prefix+action,role,expected=expected)[0]
+            def post(action,role,data,key=None,expected=200):
+                return request(prefix+action,role,data,key or str(uuid4()),expected)[0]
+            def replay(action,role,data,key=None):
+                key=key or str(uuid4())
+                first=post(action,role,data,key)
+                self.assertEqual(first,post(action,role,data,key))
+                return first
+            ctx=get("/mobile/business-context")
+            self.assertEqual(set(ctx["operations"]),{"order","collection"})
+            self.assertEqual(ctx["planned_visits"],[])
+            get("/mobile/business-context","other_owner",404)
+            request("/api/v1/companies/"+other+"/mobile/business-context","rep",expected=404)
+            customer=ctx["customers"][0]["id"]
+            product=ctx["products"][0]
+            rep=ctx["account_id"]
+            statement="/customers/"+customer+"/statement"
+            initial_due=get(statement)["balance"]
+            initial_rep=get("/mobile/custody-context")
+            initial_office=get("/mobile/custody-context","accountant")
+            self.assertEqual(set(initial_rep["actions"]),{"stock_return","stock_receive","cash_request"})
+            self.assertEqual(initial_rep["issue_products"],[])
+            self.assertEqual(set(initial_office["actions"]),{"stock_return","stock_issue","stock_approve","stock_reject","stock_recover","cash_approve","cash_reject"})
+            self.assertIn(product["id"],{item["id"] for item in initial_office["issue_products"]})
+            def position(data):
+                return next(x["stock"] for x in data["positions"] if x["product"]==product["id"] and x["rep"]==rep)
+            def balance(data):
+                return next(x["custody"] for x in data["balances"] if x["rep"]==rep)
+            transfer=replay("/stock-transfers","accountant",{"rep":rep,"product":product["id"],"qty":1,"direction":"issue"})["id"]
+            route="/stock-transfers/"+transfer
+            post(route+"/approve","rep",{},expected=403)
+            replay(route+"/approve","accountant",{})
+            replay(route+"/receive","rep",{"qty":1})
+            self.assertEqual(position(get("/mobile/custody-context")),position(initial_rep)+1)
+            command="/mobile/business-command"
+            sale_key=str(uuid4())
+            sale={"operation_id":sale_key,"account_id":rep,"kind":"order","data":{"customer":customer,
+                  "stock_source":rep,"lines":[{"product":product["id"],"qty":1,"expected_unit_price":product["price"]}]}}
+            request(prefix+command,"rep",sale,expected=400)
+            post(command,"rep",{**sale,"account_id":str(uuid4())},sale_key,expected=403)
+            post(command,"rep",{**sale,"kind":"visit"},sale_key,expected=403)
+            self.assertEqual(replay(command,"rep",sale,sale_key)["status"],"accepted")
+            ack=replay(command,"rep",sale,sale_key)
+            self.assertEqual(ack["operation_id"],sale_key)
+            self.assertEqual(get(statement)["balance"],initial_due+product["price"])
+            self.assertEqual(position(get("/mobile/custody-context")),position(initial_rep))
+            receipt_key=str(uuid4())
+            receipt={"operation_id":receipt_key,"account_id":rep,"kind":"collection","data":{"customer":customer,"amount":500}}
+            self.assertEqual(replay(command,"rep",receipt,receipt_key)["status"],"accepted")
+            post(command,"rep",{**receipt,"data":{"customer":customer,"amount":501}},receipt_key,expected=409)
+            self.assertEqual(get(statement)["balance"],initial_due+product["price"]-500)
+            returns=get("/mobile/returns-context")
+            self.assertTrue(returns["can_request"])
+            self.assertFalse(returns["can_review"])
+            self.assertEqual(returns["locations"],[])
+            invoice=next(x for x in returns["invoices"] if x["id"]==ack["result_id"])
+            line=invoice["returnable"][0]["id"]
+            returned=replay("/orders/"+line+"/returns","rep",{"qty":1})
+            self.assertEqual(returned["amount"],product["price"])
+            route="/returns/"+returned["id"]
+            post(route+"/approve","rep",{},expected=403)
+            review=get("/mobile/returns-context","accountant")
+            self.assertTrue(review["can_review"])
+            self.assertIn(rep,[x["id"] for x in review["locations"]])
+            replay(route+"/approve","accountant",{})
+            replay(route+"/receive","accountant",{"sellable_qty":1,"stock_destination":rep})
+            self.assertEqual(get(statement)["balance"],initial_due-500)
+            self.assertEqual(position(get("/mobile/custody-context")),position(initial_rep)+1)
+            handover=replay("/handovers","rep",{"amount":500})["id"]
+            route="/handovers/"+handover
+            post(route+"/approve","rep",{},expected=403)
+            replay(route+"/approve","accountant",{})
+            self.assertEqual(balance(get("/mobile/custody-context")),balance(initial_rep))
+            self.assertEqual(get("/mobile/custody-context","accountant")["cash"],initial_office["cash"]+500)
+            post("/handovers","other_owner",{"amount":1},expected=404)
+            post("/expenses","rep",{},expected=404)
+            # Real ASGI command transport must preserve the same UUID and deny ambiguous headers.
+            async def asgi_command(cookie,body,headers,expected,path=prefix+command):
+                authority="localhost:65432"
+                app=PhoneASGI(runtime,authority)
+                raw=json.dumps(body).encode()
+                messages=[{"type":"http.request","body":raw,"more_body":False}]
+                replies=[]
+                async def receive(): return messages.pop(0)
+                async def send(message): replies.append(message)
+                await app({"type":"http","scheme":"https","method":"POST","path":path,"raw_path":path.encode(),"query_string":b"",
+                           "headers":[(b"host",authority.encode()),(b"cookie",cookie.encode()),
+                                      (b"content-type",b"application/json"),(b"content-length",str(len(raw)).encode())]+headers},receive,send)
+                self.assertEqual(replies[0]["status"],expected,replies[1]["body"])
+                return json.loads(replies[1]["body"])
+            key_header=[(b"idempotency-key",receipt_key.encode())]
+            self.assertEqual(asyncio.run(asgi_command(cookies["rep"],receipt,key_header,200))["operation_id"],receipt_key)
+            asyncio.run(asgi_command(cookies["rep"],receipt,key_header+key_header,400))
+            asyncio.run(asgi_command(cookies["rep"],receipt,[],400))
+            asyncio.run(asgi_command(cookies["rep"],receipt,key_header,404,path="/api/v1/companies/"+other+command))
+            self.assertEqual(get(statement)["balance"],initial_due-500)
+            # Change the actual company profile while the token remains valid.
+            with closing(pg.connect(operator_dsn,SCHEMA)) as db,pg.write(db):
+                old=pg.one(db,"SELECT config FROM access_releases WHERE company=%s ORDER BY version DESC LIMIT 1",primary)
+                previous=master_access.defaults() if old is None else (json.loads(old["config"]) if isinstance(old["config"],str) else old["config"])
+                owner=pg.one(db,"SELECT user_id FROM members WHERE company=%s AND role='owner'",primary)["user_id"]
+                version=pg.one(db,"SELECT COALESCE(MAX(version),0)+1 AS n FROM access_releases WHERE company=%s",primary)["n"]
+                limited=master_access.defaults()
+                limited["profiles"]["rep-no-command"]={"name":"Read only","base":"rep","write":[],"read":["customers"]}
+                limited["assignments"][rep]="rep-no-command"
+                db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",(primary,version,json.dumps(limited),owner))
+            try:
+                post(command,"rep",receipt,receipt_key,expected=403)
+                denied_key=str(uuid4())
+                denied_receipt={**receipt,"operation_id":denied_key}
+                post(command,"rep",denied_receipt,denied_key,expected=403)
+                asyncio.run(asgi_command(cookies["rep"],receipt,key_header,403))
+                get("/mobile/custody-context","rep",403)
+            finally:
+                with closing(pg.connect(operator_dsn,SCHEMA)) as db,pg.write(db):
+                    db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",(primary,version+1,json.dumps(previous),owner))
+            self.assertEqual(get(statement)["balance"],initial_due-500)
+            self.assertEqual(balance(get("/mobile/custody-context")),balance(initial_rep))
+            request("/api/v1/logout","rep",{})
+            post(command,"rep",receipt,receipt_key,expected=401)
+            asyncio.run(asgi_command(cookies["rep"],receipt,key_header,401))
+            cookies.pop("rep")
+        finally:
+            for role in cookies:
+                request("/api/v1/logout",role,{})
+            server.shutdown()
+            worker.join()
+            server.server_close()
 
     def expected_operational(self,dsn,company,actor,role,action):
         from madar import operational_queries as q, treasury, notifications, postgres_stock_custody

@@ -28,11 +28,12 @@ def _allowed(access,route):
         return False
 
 
-def context(db,company,user,role,access):
+def context(db,company,user,role,access,*,operation_kinds=None):
     core.require_role(role,'rep')
     if access['read'] is not None:
         raise core.Problem(403,'profile_read_denied')
-    allowed=[kind for kind,route in ROUTES.items() if _allowed(access,route)]
+    allowed=[kind for kind,route in ROUTES.items()
+             if (operation_kinds is None or kind in operation_kinds) and _allowed(access,route)]
     if 'visit' in allowed and not location.policy(db,company,postgres=True)['enabled']:
         allowed.remove('visit')
     customers=pg.rows(db,'''SELECT c.id,c.name,COALESCE(cc.price_tier,'standard') AS price_tier

@@ -1,8 +1,8 @@
 """TLS-only loopback acceptance for the actual synthetic phone bootstrap API.
 
-No database owner credential, production entrypoint, external bind, write
-route, GPS or notification activation. A later hosting gate must explicitly
-authorize the external transport and additional business routes.
+No database owner credential, production entrypoint, GPS or notification
+activation. Financial/stock commands remain disabled by default and require
+an explicitly authorized synthetic-only scoped writer configuration.
 """
 from collections import deque
 from http.cookies import SimpleCookie
@@ -22,6 +22,7 @@ from madar import postgres_live_http, postgres_storage as pg
 from madar.postgres_http import StagingRuntime
 from preview.phone_postgres import DATABASE, SCHEMA, require_neon_address
 from preview.phone_seed import ACCOUNTS
+from preview import phone_commands
 
 ALLOWED_EMAILS = frozenset(ACCOUNTS.values())
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -81,7 +82,7 @@ def require_neon_function_acceptance(base_dsn):
 class Runtime:
     database_error = pg.DatabaseError
 
-    def __init__(self, base_dsn, auth_config, workspace_config, labels, returns_config=None, finance_config=None, operational_config=None):
+    def __init__(self, base_dsn, auth_config, workspace_config, labels, returns_config=None, finance_config=None, operational_config=None, command_config=None):
         mode=os.environ.get("MADAR_PHONE_PREVIEW_HTTP")
         if mode=="render-synthetic-approved":
             self.authority,self.port=require_render_acceptance(base_dsn)
@@ -110,6 +111,13 @@ class Runtime:
                             if operational_config is not None else None)
         if self.operational is not None and set(self.operational.dsns)!=set(labels):
             raise ValueError("Exact operational reader company directory required.")
+        command_enabled=os.environ.get("MADAR_PHONE_PREVIEW_COMMANDS")=="synthetic-operational-write-only"
+        if command_enabled != (command_config is not None):
+            raise ValueError("Explicit synthetic command authorization and private writer configuration required together.")
+        if command_enabled and (self.returns is None or self.finance is None or self.operational is None):
+            raise ValueError("All scoped operational readers required before command activation.")
+        self.commands=(phone_commands.PhoneCommands(base_dsn,SCHEMA,command_config,labels)
+                       if command_enabled else None)
         self.labels = dict(labels)
         self.attempts = deque()
         self.lock = Lock()
@@ -154,9 +162,15 @@ class Runtime:
             # GPS, live notifications and the full business runtime are NOT enabled in this milestone.
             companies=[{**c,"field_allowed":False,"notifications_unread":None} for c in self.companies(user)]
             return {**postgres_live_http.connection(),"database_runtime":"postgresql_synthetic_preview",
-                    "account":user["email"],"companies":companies,"preview_scope":"login_customer_and_return_read" if self.returns else "login_and_customer_account_read"}
+                    "account":user["email"],"companies":companies,"preview_scope":"synthetic_operational_commands" if self.commands else ("login_customer_and_return_read" if self.returns else "login_and_customer_account_read")}
         if path == "/api/v1/connectivity":
             return {**postgres_live_http.connection(),"database_runtime":"postgresql_synthetic_preview"}
+        company_route=phone_commands.COMPANY.fullmatch(path)
+        if self.commands is not None and company_route and company_route[2]=="/mobile/business-context":
+            company=company_route[1]
+            if company not in self.labels:
+                raise core.Problem(404,"company_not_found")
+            return self.commands.business_context(company,user)
         match=OPERATIONAL.fullmatch(path)
         if match and self.operational is not None:
             company,action=match.groups()
@@ -169,7 +183,10 @@ class Runtime:
                 from madar import postgres_operational_reader as operational
                 if action=="live-summary":
                     return operational.summary(db,company,user["id"],role,access)
-                return operational.custody(db,company,user["id"],role,access)
+                result=operational.custody(db,company,user["id"],role,access)
+            if self.commands is not None:
+                result.update(self.commands.custody_options(company,user,role))
+            return result
         match=OFFICE_FINANCE.fullmatch(path)
         if match and self.finance is not None:
             company=match.group(1)
@@ -192,7 +209,18 @@ class Runtime:
                 if access["read"] is not None:
                     raise core.Problem(403,"restricted_read_unavailable")
                 rep=user["id"] if role=="rep" else None
-                return StagingRuntime.return_context(db,company,user["id"],rep,role,access,read_only=True)
+                result=StagingRuntime.return_context(db,company,user["id"],rep,role,access,read_only=True)
+            if self.commands is not None:
+                with self.finance.transaction(company) as db:
+                    current_role,current_access=postgres_live_http.access(db,company,user)
+                    if current_role!=role or current_access["read"] is not None:
+                        raise core.Problem(403,"restricted_read_unavailable")
+                    result["can_request"]=(current_access["write"] is None or "sales" in current_access["write"])
+                    result["can_review"]=result["can_request"] and role in ("owner","accountant")
+                    if result["can_review"]:
+                        result["locations"]=pg.rows(db, """SELECT m.user_id AS id,phone_preview_member_email(m.company,m.user_id) AS email
+                            FROM members m WHERE m.company=%s AND m.role='rep' ORDER BY email,m.user_id LIMIT 100""",company)
+            return result
         match=CUSTOMERS.fullmatch(path)
         if match:
             company,customer_id,projection=match.groups()
@@ -213,9 +241,31 @@ class Runtime:
                 return customer
         raise core.Problem(404,"preview_route_unavailable")
 
+    def write(self,token,path,key,data):
+        match=phone_commands.COMPANY.fullmatch(path)
+        if self.commands is None or match is None or not phone_commands.route_allowed(match[2]):
+            raise core.Problem(404,"preview_route_unavailable")
+        company,action=match.groups()
+        if company not in self.labels:
+            raise core.Problem(404,"company_not_found")
+        user=self.user(token)
+        # Retain the existing shared session lock through writer transaction commit.
+        with self.auth.command_actor(token) as actor:
+            if actor!=user["id"]:
+                raise core.Problem(403,"mobile_account_mismatch")
+            return self.commands.execute(company,actor,action,key,data)
+
     def logout(self, token):
         self.user(token)
         self.auth.logout(token)
+
+def unique_json_object(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON field")
+        result[key]=value
+    return result
 
 class BootstrapDispatch:
     def token(self):
@@ -240,21 +290,28 @@ class BootstrapDispatch:
             if self.command!="POST":
                 raise core.Problem(405,"method_not_allowed")
             if self.path not in ("/api/v1/login","/api/v1/logout"):
-                raise core.Problem(404,"preview_route_unavailable")
+                route=phone_commands.COMPANY.fullmatch(self.path)
+                if rt.commands is None or route is None or not phone_commands.route_allowed(route[2]):
+                    raise core.Problem(404,"preview_route_unavailable")
             if self.headers.get("Transfer-Encoding") or self.headers.get_content_type()!="application/json":
                 raise core.Problem(400,"invalid_body")
             length=int(self.headers.get("Content-Length","0"))
             if not 0 < length <= 8192:
                 raise core.Problem(400,"invalid_body")
-            data=json.loads(self.rfile.read(length))
+            data=json.loads(self.rfile.read(length),object_pairs_hook=unique_json_object)
             if self.path=="/api/v1/login":
                 token=rt.login(data)
                 self.reply(200,{"ok":True},"madar="+token+"; Path=/; Secure; HttpOnly; SameSite=Strict")
-            elif data=={}:
+            elif self.path=="/api/v1/logout":
+                if data!={}:
+                    raise core.Problem(400,"invalid_body")
                 rt.logout(self.token())
                 self.reply(200,{"ok":True},"madar=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Strict")
             else:
-                raise core.Problem(400,"invalid_body")
+                keys=self.headers.get_all("Idempotency-Key",[])
+                if len(keys)!=1:
+                    raise core.Problem(400,"idempotency_key_required")
+                self.reply(200,rt.write(self.token(),self.path,keys[0],data))
         except core.Problem as exc:
             self.reply(exc.status,{"error":exc.code})
         except (ValueError,TypeError,UnicodeError):

@@ -2,7 +2,7 @@ name: MADAR operational preview
 on:
   push:
     branches: ["candidate/madar-closure-director-6172091"]
-    paths: ["madar/core.py", "tests/test_distribution_day.py", "android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "preview/phone_asgi.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/operational_queries.py", "madar/postgres_operational_reader.py", "madar/treasury.py", "madar/postgres_stock_custody.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
+    paths: ["madar/core.py", "tests/test_distribution_day.py", "android/**", "madar/postgres_http.py", "madar/postgres_sales_documents.py", "tests/test_postgres_http_staging.py", "web/app.js", "web/index.html", "web/experiences.css", "web/madar-identity.webp", "madar/server.py", "preview/operating_workspace.py", "preview/phone_seed.py", "tests/test_phone_preview_seed.py", "preview/phone_postgres.py", "tests/test_phone_preview_postgres.py", "preview/phone_roles.py", "preview/phone_https.py", "preview/phone_commands.py", "madar/postgres_mobile_business.py", "preview/phone_asgi.py", "tests/test_phone_preview_hosted_config.py", "madar/postgres_auth.py", "madar/postgres_account_reader.py", "madar/operational_queries.py", "madar/postgres_operational_reader.py", "madar/treasury.py", "madar/postgres_stock_custody.py", "madar/postgres_receipt_writer.py", ".github/workflows/madar-operational-preview.yml"]
 permissions:
   contents: read
   actions: read
@@ -48,18 +48,18 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded hosted operational reads
+      - name: Verify exact accepted parent and bounded hosted operational commands
         run: |
           set -euo pipefail
-          parent=46565b7a30d588673e15215d8ccbeb83972057a1
+          parent=29dc3b1141f9ba1b931631ce490ae581630625b2
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='46565b7a30d588673e15215d8ccbeb83972057a1'
-          allowed={'madar/postgres_http.py', 'tests/test_phone_preview_postgres.py', '.github/workflows/madar-operational-preview.yml', 'preview/phone_roles.py', 'madar/postgres_stock_custody.py', 'madar/treasury.py', 'preview/phone_asgi.py', 'madar/postgres_account_reader.py', 'preview/phone_seed.py', 'madar/operational_queries.py', 'madar/postgres_operational_reader.py', 'preview/phone_https.py'}
+          parent='29dc3b1141f9ba1b931631ce490ae581630625b2'
+          allowed={'preview/phone_roles.py','preview/phone_commands.py','madar/postgres_mobile_business.py','preview/phone_https.py','preview/phone_asgi.py','tests/test_phone_preview_postgres.py','.github/workflows/madar-operational-preview.yml','android/src/main/java/com/madar/field/CustodyCommand.java','android/src/main/java/com/madar/field/CustodyPendingStore.java','android/src/main/java/com/madar/field/CustodyActivity.java','android/tests/CustodyCommandTest.java','android/test-core.sh'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           PY

@@ -1,7 +1,7 @@
 """Bounded Neon ASGI transport for the existing synthetic bootstrap dispatcher.
 
-No new business endpoints, database owner credentials, migrations or implicit
-production mode. ASGI startup fails closed until exact provider config exists.
+No database owner credentials, migrations or implicit production mode.
+Optional synthetic command transport requires explicit scoped writer configuration.
 """
 import asyncio
 from email.message import Message
@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from preview.phone_https import BootstrapDispatch, Runtime, require_neon_function_acceptance
 
 MAX_BODY = 8192
-AUTH_HEADERS = {b"host", b"origin", b"cookie", b"content-type", b"content-length", b"transfer-encoding"}
+AUTH_HEADERS = {b"host", b"origin", b"cookie", b"content-type", b"content-length", b"transfer-encoding", b"idempotency-key"}
 
 def response(status, body, cookie=None):
     raw=json.dumps(body,ensure_ascii=False,separators=(",",":")).encode("utf-8")
@@ -49,13 +49,15 @@ def start_runtime():
             kinds+=("finance",)
         if "MADAR_PHONE_PREVIEW_OPERATIONAL_JSON" in os.environ:
             kinds+=("operational",)
+        if "MADAR_PHONE_PREVIEW_SALES_JSON" in os.environ:
+            kinds+=("sales",)
         for kind in kinds:
             path=Path(folder)/(kind+".json")
             fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,"w",encoding="utf-8") as stream:
                 stream.write(os.environ["MADAR_PHONE_PREVIEW_"+kind.upper()+"_JSON"])
             config[kind]=path
-        return Runtime(address,config["auth"],config["workspace"],labels,config.get("returns"),config.get("finance"),config.get("operational"))
+        return Runtime(address,config["auth"],config["workspace"],labels,config.get("returns"),config.get("finance"),config.get("operational"),config.get("sales"))
 
 class PhoneASGI:
     def __init__(self, runtime=None, authority=None):
