@@ -25,6 +25,7 @@ from preview.phone_seed import ACCOUNTS
 
 ALLOWED_EMAILS = frozenset(ACCOUNTS.values())
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+RETURNS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/mobile/returns-context")
 CUSTOMERS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/customers(?:/([a-f0-9-]{36})(?:/(account|statement))?)?")
 
 def require_local_acceptance(base_dsn):
@@ -78,7 +79,7 @@ def require_neon_function_acceptance(base_dsn):
 class Runtime:
     database_error = pg.DatabaseError
 
-    def __init__(self, base_dsn, auth_config, workspace_config, labels):
+    def __init__(self, base_dsn, auth_config, workspace_config, labels, returns_config=None):
         mode=os.environ.get("MADAR_PHONE_PREVIEW_HTTP")
         if mode=="render-synthetic-approved":
             self.authority,self.port=require_render_acceptance(base_dsn)
@@ -95,6 +96,10 @@ class Runtime:
         if (not self.auth.restricted or len(labels) != 2 or set(labels) != set(self.workspace.dsns)
                 or set(labels.values()) != {"شركة مدار التجريبية","شركة اختبار العزل"}):
             raise ValueError("Exact synthetic company directory and restricted auth required.")
+        self.returns = (postgres_account_reader.ReturnReader(base_dsn,SCHEMA,returns_config)
+                        if returns_config is not None else None)
+        if self.returns is not None and set(self.returns.dsns)!=set(labels):
+            raise ValueError("Exact return reader company directory required.")
         self.labels = dict(labels)
         self.attempts = deque()
         self.lock = Lock()
@@ -139,9 +144,20 @@ class Runtime:
             # GPS, live notifications and the full business runtime are NOT enabled in this milestone.
             companies=[{**c,"field_allowed":False,"notifications_unread":None} for c in self.companies(user)]
             return {**postgres_live_http.connection(),"database_runtime":"postgresql_synthetic_preview",
-                    "account":user["email"],"companies":companies,"preview_scope":"login_and_customer_account_read"}
+                    "account":user["email"],"companies":companies,"preview_scope":"login_customer_and_return_read" if self.returns else "login_and_customer_account_read"}
         if path == "/api/v1/connectivity":
             return {**postgres_live_http.connection(),"database_runtime":"postgresql_synthetic_preview"}
+        match=RETURNS.fullmatch(path)
+        if match and self.returns is not None:
+            company=match.group(1)
+            if company not in self.labels:
+                raise core.Problem(404,"company_not_found")
+            with self.returns.transaction(company) as db:
+                role,access=postgres_live_http.access(db,company,user)
+                if access["read"] is not None:
+                    raise core.Problem(403,"restricted_read_unavailable")
+                rep=user["id"] if role=="rep" else None
+                return StagingRuntime.return_context(db,company,user["id"],rep,role,access,read_only=True)
         match=CUSTOMERS.fullmatch(path)
         if match:
             company,customer_id,projection=match.groups()

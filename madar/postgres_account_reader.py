@@ -40,6 +40,10 @@ WORKSPACE_PROJECTIONS = {
     'sales_returns': (*PROJECTIONS['sales_returns'],'qty','status'),
     'orders': (*PROJECTIONS['orders'],'version'),
 }
+RETURN_READ_PROJECTIONS = {
+    'orders': (*WORKSPACE_PROJECTIONS['orders'],'stock_rep'),
+    'sales_returns': (*WORKSPACE_PROJECTIONS['sales_returns'],'amount','sellable_qty','stock_rep','source_sequence'),
+}
 WORKSPACE_POLICY_TABLES = ('access_releases','commercial_customers','sales_documents',
                            'sales_document_lines','online_orders')
 
@@ -58,8 +62,10 @@ def bind(dsn, schema, principal, company, *, workspace=False):
         _bind_in_transaction(db, schema, principal, company, workspace=workspace)
 
 
-def _bind_in_transaction(db, schema, principal, company, *, workspace=False):
+def _bind_in_transaction(db, schema, principal, company, *, workspace=False, returns_read=False):
     """Grant the existing contract inside an explicitly authorized owner transaction."""
+    if returns_read and not workspace:
+        raise ValueError("Return reads require a company workspace binding.")
     from psycopg.pq import TransactionStatus
     if db.info.transaction_status != TransactionStatus.INTRANS:
         raise RuntimeError('Binding requires an active database transaction.')
@@ -87,6 +93,8 @@ def _bind_in_transaction(db, schema, principal, company, *, workspace=False):
     projections = PROJECTIONS | opening_projection(db)
     if workspace:
         projections.update(WORKSPACE_PROJECTIONS)
+    if returns_read:
+        projections.update(RETURN_READ_PROJECTIONS)
     for relation, fields in projections.items():
         db.execute(sql.SQL('GRANT SELECT ({}) ON {} TO {}').format(
             sql.SQL(', ').join(map(sql.Identifier,fields)),sql.Identifier(schema,relation),login))
@@ -137,6 +145,7 @@ def load_company_dsns(dsn, filename):
 
 class AccountReader:
     workspace = False
+    returns_read = False
 
     def __init__(self, dsn, schema, filename):
         self.schema = schema
@@ -159,7 +168,8 @@ class AccountReader:
                 if self.workspace:
                     from madar.postgres_public_execution import require_role
                     require_role(db,self.schema,db.info.user,
-                                 reads=PROJECTIONS | opening_projection(db) | WORKSPACE_PROJECTIONS,
+                                 reads=PROJECTIONS | opening_projection(db) | WORKSPACE_PROJECTIONS |
+                                       (RETURN_READ_PROJECTIONS if self.returns_read else {}),
                                  inserts={}, helpers={}, functions={}, invoker_views={'sales_account_entries'})
                     registered = pg.one(db, """
                         SELECT COUNT(*) AS count FROM pg_policies
@@ -195,6 +205,11 @@ class AccountReader:
 
 class WorkspaceReader(AccountReader):
     workspace = True
+
+
+class ReturnReader(WorkspaceReader):
+    """Separate read-only login, not a writer or ordinary workspace credential."""
+    returns_read = True
 
 
 def main():

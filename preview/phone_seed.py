@@ -90,17 +90,22 @@ def seed_snapshot(credentials):
             accountant = login(server, ACCOUNTS["accountant"], credentials["accountant"])
             customer, _ = request(server, primary + "/customers", cookie=owner,
                                   data={"name": "عميل تجريبي - المندوب", "rep": rep_id})
-            request(server, primary + "/customers", cookie=owner, data={"name": "عميل تجريبي - الإدارة"})
+            office_customer, _ = request(server, primary + "/customers", cookie=owner, data={"name": "عميل تجريبي - الإدارة"})
             product, _ = request(server, primary + "/products", cookie=owner,
                                  data={"name": "صنف تجريبي", "price": 4750, "stock": 20})
             request(server, other + "/customers", cookie=other_owner, data={"name":"عميل اختبار العزل"})
             request(server, other + "/products", cookie=other_owner,
                     data={"name":"صنف اختبار العزل", "price": 1000, "stock": 5})
-            # Generate a real posted invoice via the existing engine, not raw ledger inserts.
-            order, _ = request(server, primary + "/orders", cookie=rep, command=True,
-                               data={"customer":customer["id"], "product":product["id"], "qty":2})
-            if order["status"] != "invoiced":
-                raise RuntimeError("Synthetic posted invoice missing.")
+            # Actual unified invoices and pending return requests, never raw ledger rows.
+            for target,token in ((customer,rep),(office_customer,owner)):
+                order, _ = request(server, primary + "/sales-documents/orders", cookie=token, command=True,
+                                   data={"customer":target["id"],"lines":[{"product":product["id"],"qty":2,"expected_unit_price":4750}]})
+                if order["status"] != "invoiced" or order["total"]!=9500:
+                    raise RuntimeError("Synthetic posted invoice missing.")
+                returned,_=request(server,primary+"/orders/"+order["lines"][0]["id"]+"/returns",cookie=token,
+                                   command=True,data={"qty":1})
+                if returned["status"]!="pending" or returned["amount"]!=4750:
+                    raise RuntimeError("Synthetic pending return missing.")
             for role, token in (("owner", owner), ("rep", rep), ("accountant", accountant)):
                 me, _ = request(server, "/me", cookie=token)
                 if me["email"] != ACCOUNTS[role]:

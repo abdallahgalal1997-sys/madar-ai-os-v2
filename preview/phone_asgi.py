@@ -42,13 +42,16 @@ def start_runtime():
     labels=json.loads(os.environ["MADAR_PHONE_PREVIEW_COMPANY_LABELS"])
     with TemporaryDirectory(prefix="madar-phone-runtime-") as folder:
         config={}
-        for kind in ("auth","workspace"):
+        kinds=("auth","workspace")
+        if "MADAR_PHONE_PREVIEW_RETURNS_JSON" in os.environ:
+            kinds+=("returns",)
+        for kind in kinds:
             path=Path(folder)/(kind+".json")
             fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
             with os.fdopen(fd,"w",encoding="utf-8") as stream:
                 stream.write(os.environ["MADAR_PHONE_PREVIEW_"+kind.upper()+"_JSON"])
             config[kind]=path
-        return Runtime(address,config["auth"],config["workspace"],labels)
+        return Runtime(address,config["auth"],config["workspace"],labels,config.get("returns"))
 
 class PhoneASGI:
     def __init__(self, runtime=None, authority=None):

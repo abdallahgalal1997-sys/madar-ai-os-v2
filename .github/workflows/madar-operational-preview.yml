@@ -48,18 +48,18 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted parent and bounded hosted customer reads
+      - name: Verify exact accepted parent and bounded hosted return reads
         run: |
           set -euo pipefail
-          parent=02f72c1b08d96afd0cddf28c3c0849f8aaf1d9e4
+          parent=d5940c223ebdf2819d1e9bff63969f7f67024bd5
           test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
           python3 - <<'PY'
           import subprocess
-          parent='02f72c1b08d96afd0cddf28c3c0849f8aaf1d9e4'
-          allowed={'madar/postgres_http.py','preview/phone_https.py','tests/test_phone_preview_postgres.py','.github/workflows/madar-operational-preview.yml'}
+          parent='d5940c223ebdf2819d1e9bff63969f7f67024bd5'
+          allowed={'madar/postgres_http.py','madar/postgres_account_reader.py','preview/phone_roles.py','preview/phone_seed.py','preview/phone_asgi.py','preview/phone_https.py','tests/test_phone_preview_postgres.py','.github/workflows/madar-operational-preview.yml'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
           PY

@@ -17,7 +17,7 @@ from psycopg import connect, sql
 from psycopg.conninfo import make_conninfo, conninfo_to_dict
 
 from madar import core, postgres_live_http, postgres_storage as pg, postgres_auth, postgres_account_reader, postgres_receipt_writer, postgres_sales_writer, postgres_tenant
-from preview.phone_roles import bind_roles
+from preview.phone_roles import bind_roles, bind_return_readers
 from preview.phone_https import Runtime, make_local_tls_server
 from preview.phone_asgi import PhoneASGI
 from preview.phone_postgres import DATABASE, SCHEMA, MARKER, checked_dsn, provision
@@ -75,6 +75,16 @@ class PhonePreviewPostgresTests(unittest.TestCase):
             self.assertEqual(len(set(created_runtime_roles)),9)
             with self.assertRaisesRegex(ValueError,"already bound"):
                 bind_roles()
+            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_RETURN_READ_BIND":""}):
+                with self.assertRaisesRegex(ValueError,"authorization"):
+                    bind_return_readers()
+            with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_RETURN_READ_BIND":"synthetic-return-read-only"}):
+                bindings["returns"]=bind_return_readers()
+                created_runtime_roles.extend(info["user"] for info in bindings["returns"].values())
+                self.assertEqual(len(set(created_runtime_roles)),11)
+                with self.assertRaisesRegex(ValueError,"already bound"):
+                    bind_return_readers()
+
             with tempfile.TemporaryDirectory() as tmp:
                 configs={}
                 for kind, config in bindings.items():
@@ -90,6 +100,21 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 self.assertTrue(auth.restricted)
                 self.assertEqual(len(readers.dsns),2)
                 self.assertEqual(len(workspace.dsns),2)
+                returns=postgres_account_reader.ReturnReader(dsn,SCHEMA,configs["returns"])
+                self.assertEqual(len(returns.dsns),2)
+                with self.assertRaises(ValueError):
+                    postgres_account_reader.ReturnReader(dsn,SCHEMA,configs["workspace"])
+                with self.assertRaises(ValueError):
+                    postgres_account_reader.WorkspaceReader(dsn,SCHEMA,configs["returns"])
+                company,foreign=sorted(returns.dsns)
+                with returns.transaction(company) as db:
+                    self.assertEqual(pg.rows(db,"SELECT id FROM sales_returns WHERE company=%s",foreign),[])
+                    self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('sales_returns','INSERT,UPDATE') AS writable")["writable"])
+                    self.assertFalse(pg.one(db,"SELECT has_any_column_privilege('users','SELECT') AS readable")["readable"])
+                with returns.transaction(company) as db:
+                    db.execute("SELECT pg_catalog.set_config('madar.company',%s,true)",(foreign,))
+                    self.assertEqual(pg.rows(db,"SELECT id FROM sales_returns WHERE company=%s",foreign),[])
+
                 self.assertEqual(len(receipts.dsns),2)
                 self.assertEqual(len(sales.dsns),2)
                 token=auth.login({"email":ACCOUNTS["rep"],"password":credentials["rep"]})
@@ -149,7 +174,13 @@ class PhonePreviewPostgresTests(unittest.TestCase):
         with patch.dict(os.environ,{"MADAR_PHONE_PREVIEW_HTTP":"local-tls-acceptance"}):
             with self.assertRaises(ValueError):
                 Runtime(dsn, configs["auth"],configs["workspace"],bindings["company_labels"])
-            runtime=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"])
+            baseline=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"])
+            token=baseline.login({"email":ACCOUNTS["owner"],"password":credentials["owner"]})
+            with self.assertRaises(core.Problem) as denied:
+                baseline.read(token,"/api/v1/companies/"+baseline.companies(baseline.user(token))[0]["id"]+"/mobile/returns-context")
+            self.assertEqual(denied.exception.status,404)
+            baseline.logout(token)
+            runtime=Runtime(base,configs["auth"],configs["workspace"],bindings["company_labels"],configs["returns"])
             server=make_local_tls_server(runtime,context)
             worker=Thread(target=server.serve_forever,daemon=True)
             worker.start()
@@ -199,7 +230,7 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                         account,_=req(path+"/account",cookie=cookie)
                         self.assertEqual(detail["id"],customer["id"])
                         self.assertEqual(account["account"],statement)
-                        self.assertEqual(statement["balance"],9500 if customer["name"]=="عميل تجريبي - المندوب" else 0)
+                        self.assertEqual(statement["balance"],9500 if role!="other_owner" else 0)
                         self.assertEqual(len(account["orders"]),1 if statement["balance"] else 0)
                         req("/api/v1/companies/"+foreign+"/customers/"+customer["id"]+"/account",cookie=cookie,expected=404)
                         req(path+"/receipts",{},cookie=cookie,expected=404)
@@ -208,6 +239,13 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                             hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
                         req("/api/v1/companies/"+own+"/customers/"+hidden+"/account",cookie=cookie,expected=404)
 
+                    returns,_=req("/api/v1/companies/"+own+"/mobile/returns-context",cookie=cookie)
+                    self.check_return_read(returns,me,role,own,customers)
+                    req("/api/v1/companies/"+foreign+"/mobile/returns-context",cookie=cookie,expected=404)
+                    for record in returns["returns"]:
+                        req("/api/v1/companies/"+own+"/returns/"+record["id"]+"/approve",{},cookie=cookie,expected=404)
+                    again,_=req("/api/v1/companies/"+own+"/mobile/returns-context",cookie=cookie)
+                    self.assertEqual(again,returns)
                     req("/api/v1/companies/"+own+"/orders",{},cookie=cookie,expected=404)
                     req("/api/v1/logout",{},cookie=cookie)
                     req("/api/v1/me",cookie=cookie,expected=401)
@@ -217,6 +255,43 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                 server.server_close()
 
             self.verify_asgi_bootstrap(runtime, credentials, primary, other)
+            # Revoked access is rechecked on the next request even with an existing session.
+            from madar import master_access
+            token=runtime.login({"email":ACCOUNTS["rep"],"password":credentials["rep"]})
+            rep_id=runtime.user(token)["id"]
+            with closing(pg.connect(dsn,SCHEMA)) as db,pg.write(db):
+                owner_id=pg.one(db,"SELECT user_id FROM members WHERE company=%s AND role='owner'",primary)["user_id"]
+                version=pg.one(db,"SELECT COALESCE(MAX(version),0)+1 AS n FROM access_releases WHERE company=%s",primary)["n"]
+                config=master_access.defaults()
+                config["profiles"]["returns-restricted"]={"name":"Customers only","base":"rep","write":[],"read":["customers"]}
+                config["assignments"][rep_id]="returns-restricted"
+                db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",
+                           (primary,version,json.dumps(config),owner_id))
+            try:
+                with self.assertRaises(core.Problem) as denied:
+                    runtime.read(token,"/api/v1/companies/"+primary+"/mobile/returns-context")
+                self.assertEqual(denied.exception.status,403)
+            finally:
+                runtime.logout(token)
+
+
+    def check_return_read(self,result,me,role,company,customers):
+        actual_role="owner" if role=="other_owner" else role
+        self.assertEqual((company,me["account_id"],actual_role,100),
+                         (result["company"],result["account_id"],result["role"],result["limit"]))
+        self.assertIs(result["can_request"],False)
+        self.assertIs(result["can_review"],False)
+        self.assertEqual(result["locations"],[])
+        expected=set() if role=="other_owner" else {c["name"] for c in customers}
+        self.assertEqual({i["customer_name"] for i in result["invoices"]},expected)
+        self.assertEqual({r["customer"] for r in result["returns"]},expected)
+        self.assertEqual(len(result["returns"]),len(expected))
+        self.assertEqual(len(result["invoices"]),len(expected))
+        for i in result["invoices"]:
+            self.assertEqual(len(i["returnable"]),1)
+            self.assertEqual(i["returnable"][0]["remaining"],1)
+        for r in result["returns"]:
+            self.assertEqual((r["qty"],r["amount"],r["status"],r["sellable_qty"]), (1,4750,"pending",None))
 
     def verify_asgi_bootstrap(self, runtime, credentials, primary, other):
         authority="localhost:65432"
@@ -263,7 +338,7 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     statement,_=await request(path+"/statement",cookie=cookie)
                     account,_=await request(path+"/account",cookie=cookie)
                     self.assertEqual(account["account"],statement)
-                    self.assertEqual(statement["balance"],9500 if customer["name"]=="عميل تجريبي - المندوب" else 0)
+                    self.assertEqual(statement["balance"],9500 if role!="other_owner" else 0)
                     await request("/api/v1/companies/"+foreign+"/customers/"+customer["id"]+"/statement",cookie=cookie,expected=404)
                     await request(path+"/receipts",{},cookie=cookie,expected=404)
                 if role=="rep":
@@ -271,6 +346,13 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                         hidden=pg.one(db,"SELECT id FROM customers WHERE company=%s AND rep IS NULL",own)["id"]
                     await request("/api/v1/companies/"+own+"/customers/"+hidden+"/statement",cookie=cookie,expected=404)
 
+                returns,_=await request("/api/v1/companies/"+own+"/mobile/returns-context",cookie=cookie)
+                self.check_return_read(returns,me,role,own,customers)
+                await request("/api/v1/companies/"+foreign+"/mobile/returns-context",cookie=cookie,expected=404)
+                for record in returns["returns"]:
+                    await request("/api/v1/companies/"+own+"/orders/"+record["order_id"]+"/returns",{"qty":1},cookie=cookie,expected=404)
+                again,_=await request("/api/v1/companies/"+own+"/mobile/returns-context",cookie=cookie)
+                self.assertEqual(again,returns)
                 await request("/api/v1/companies/"+own+"/orders",{},cookie=cookie,expected=404)
                 await request("/api/v1/logout",{},cookie=cookie)
                 await request("/api/v1/me",cookie=cookie,expected=401)

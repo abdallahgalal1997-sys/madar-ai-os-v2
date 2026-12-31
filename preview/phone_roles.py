@@ -5,6 +5,7 @@ credentials to the caller in memory; never prints them or starts HTTP.
 """
 from contextlib import closing
 import secrets
+import os
 
 from psycopg import sql
 from madar import postgres_storage as pg, postgres_auth, postgres_account_reader
@@ -64,3 +65,49 @@ def bind_roles():
         db.execute("INSERT INTO phone_preview_role_marker VALUES ('synthetic-phone-role-bindings-v1')")
         db.execute("REVOKE ALL ON phone_preview_role_marker FROM PUBLIC")
         return {"auth":auth,"accounts":accounts,"workspace":workspace,"receipts":receipts,"sales":sales,"company_labels":labels}
+
+
+def bind_return_readers():
+    """Add fresh, read-only role bindings to the existing synthetic database.
+    The caller must keep returned credentials private and close the operator.
+    """
+    if os.environ.get("MADAR_PHONE_PREVIEW_RETURN_READ_BIND") != "synthetic-return-read-only":
+        raise ValueError("Explicit return reader binding authorization required.")
+    dsn = checked_dsn()
+    with closing(pg.connect(dsn, SCHEMA)) as db, pg.write(db):
+        if not pg.one(db, "SELECT pg_try_advisory_xact_lock(%s) AS locked", LOCK)["locked"]:
+            raise ValueError("Preview provisioning or binding is active.")
+        owner = pg.one(db, """
+            SELECT current_database() AS name, current_user=session_user AS same_login,
+                   d.datdba=r.oid AS owns,r.rolsuper,r.rolbypassrls,r.rolreplication,r.rolcreaterole
+            FROM pg_catalog.pg_database d JOIN pg_catalog.pg_roles r ON r.rolname=session_user
+            WHERE d.datname=current_database()
+        """)
+        if (owner is None or owner["name"]!=DATABASE or not owner["same_login"] or not owner["owns"]
+                or not owner["rolcreaterole"] or any(owner[k] for k in ("rolsuper","rolbypassrls","rolreplication"))):
+            raise ValueError("Dedicated preview operator required.")
+        if pg.rows(db,"SELECT scope FROM phone_preview_marker") != [{"scope":MARKER}]:
+            raise ValueError("Verified synthetic marker required.")
+        if pg.rows(db,"SELECT scope FROM phone_preview_role_marker") != [{"scope":"synthetic-phone-role-bindings-v1"}]:
+            raise ValueError("Existing synthetic role binding required.")
+        if pg.one(db,"SELECT to_regclass('phone_preview_return_read_marker') IS NOT NULL AS ok")["ok"]:
+            raise ValueError("Return reader roles already bound.")
+        if {r["email"] for r in pg.rows(db,"SELECT email FROM users")} != set(ACCOUNTS.values()) | {MASTER,"system:dispatch-overdue"}:
+            raise ValueError("Unexpected synthetic identities.")
+        labels = {r["id"]:r["name"] for r in pg.rows(db,"SELECT id,name FROM companies")}
+        if len(labels)!=2 or set(labels.values())!={"شركة مدار التجريبية","شركة اختبار العزل"}:
+            raise ValueError("Exact synthetic company scope required.")
+        if pg.one(db,"SELECT count(*) AS n FROM tenant_bindings")["n"]!=8:
+            raise ValueError("Unexpected existing tenant bindings.")
+        bindings={}
+        for company in labels:
+            name="madar_phone_return_"+secrets.token_hex(12)
+            password=secrets.token_urlsafe(32)
+            db.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS").format(
+                sql.Identifier(name),sql.Literal(password)))
+            postgres_account_reader._bind_in_transaction(db,SCHEMA,name,company,workspace=True,returns_read=True)
+            bindings[company]={"user":name,"password":password}
+        db.execute("CREATE TABLE phone_preview_return_read_marker (scope text PRIMARY KEY CHECK(scope='synthetic-phone-return-read-v1'))")
+        db.execute("INSERT INTO phone_preview_return_read_marker VALUES ('synthetic-phone-return-read-v1')")
+        db.execute("REVOKE ALL ON phone_preview_return_read_marker FROM PUBLIC")
+        return bindings

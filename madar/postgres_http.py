@@ -145,22 +145,7 @@ class StagingRuntime:
                 # Only fields needed by the native read journey leave the server.
                 with self.workspace_read(db, company, user, role, access) as data_db:
                     documents=self.order_documents(data_db,company,rep,role,access)
-                invoices=[]
-                remaining=100
-                for document in documents:
-                    if not document['returnable'] or remaining<=0:
-                        continue
-                    lines=document['returnable'][:remaining]
-                    remaining-=len(lines)
-                    invoices.append({**{k:document[k] for k in ('id','number','customer_name')},
-                                     'returnable':lines})
-                return {'company':company,'account_id':actor,'role':role,'limit':100,
-                        'can_request': access['write'] is None or 'sales' in access['write'],
-                        'can_review': role in ('owner','accountant') and
-                                      (access['write'] is None or 'sales' in access['write']),
-                        'locations':self.return_locations(db,company,None)[:100] if role in ('owner','accountant') and
-                                      (access['write'] is None or 'sales' in access['write']) else [],
-                        'invoices':invoices,'returns':self.sales_return_rows(db,company,rep)}
+                return self.return_context(db,company,actor,rep,role,access,documents=documents)
             if action=='/mobile/custody-context':
                 core.require_role(role,'owner','accountant','rep')
                 # Match existing company-workspace inventory authorization and treasury scope.
@@ -509,6 +494,27 @@ class StagingRuntime:
             'quote_documents': postgres_quotations.documents(db, company, rep),
             'sales_returns': self.sales_return_rows(db,company,rep),
         }
+
+    @classmethod
+    def return_context(cls, db, company, actor, rep, role, access, *, documents=None, read_only=False):
+        """Same projection in native staging and the explicitly read-only preview."""
+        if documents is None:
+            documents=cls.order_documents(db,company,rep,role,access)
+        invoices=[]
+        remaining=100
+        for document in documents:
+            if not document['returnable'] or remaining<=0:
+                continue
+            lines=document['returnable'][:remaining]
+            remaining-=len(lines)
+            invoices.append({**{k:document[k] for k in ('id','number','customer_name')},
+                             'returnable':lines})
+        can_request=not read_only and (access['write'] is None or 'sales' in access['write'])
+        can_review=can_request and role in ('owner','accountant')
+        return {'company':company,'account_id':actor,'role':role,'limit':100,
+                'can_request':can_request,'can_review':can_review,
+                'locations':cls.return_locations(db,company,None)[:100] if can_review else [],
+                'invoices':invoices,'returns':cls.sales_return_rows(db,company,rep)}
 
     @staticmethod
     def return_locations(db, company, rep):
