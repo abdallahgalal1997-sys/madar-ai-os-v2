@@ -18,14 +18,19 @@ async function run(){
  await d.fonts.ready
  const url=new URL(location.href), target=url.searchParams.get('view')
  const size=(x,y)=>{frame.width=x;frame.height=y}
- size(390,844)
+ size(+(url.searchParams.get('w')||390),844)
  if(target==='login')return
- if(!target){for(const n of [0,1])w.sessionStorage.removeItem('madar.visual.v6.'+n)}
+ if(!target||target==='cart'||target==='invoice'){for(const n of [0,1])w.sessionStorage.removeItem('madar.visual.v6.'+n)}
  fill('#pass','0');click('login');ok($('#error').textContent,'invalid code')
  fill('#pass','٢٤٠٦');click('login')
  if(target==='choose')return
  click('role:'+(target==='rep'?'rep':'owner'))
  if(target==='rep'||target==='owner')return
+ ok(d.querySelectorAll('.graph .series').length===2,'sales and collections')
+ click('feed:receipt');ok(!$('.feed [data-a^="invoice:"]'),'filtered receipts')
+ click('feed:all');ok($('.feed [data-a^="invoice:"]'),'restored invoices')
+ click('pay:9');ok($('#amount')&&$('article').innerText.includes('روز'),'direct collection')
+ click('home')
  click('menu');click('close')
  w.dispatchEvent(new w.Event('offline'))
  d.dispatchEvent(new w.KeyboardEvent('keydown',{ctrlKey:true,code:'KeyK',bubbles:true}))
@@ -36,10 +41,13 @@ async function run(){
  click('search');fill('dialog #query','الياسمين');click('profile:0')
  if(target==='profile')return
  const start=performance.now(),initial=clicks
- click('sale:0');click('catalog');click('add:0')
+ click('sale:0');ok($('#quickItems [data-a="add:0"]'),'inline catalog');click('add:0')
  fill('[data-qty]','٢');fill('#amount','١٠٠')
+ ok($('.dock [data-a=review]'),'compact invoice review')
  if(target==='cart')return
- click('review');click('confirm')
+ const compactReview=$('.dock [data-a=review]')
+ ok(compactReview.getBoundingClientRect().height>=40,'visible mobile action')
+ compactReview.click();clicks++;click('confirm')
  const invoice=$('h1').innerText.match(/\d+/)[0]
  say('profile → invoice clicks '+(clicks-initial)+' · scripted ms '+Math.round(performance.now()-start))
  if(target==='invoice')return
@@ -74,7 +82,7 @@ async function run(){
  click('choose');fill('#org','0','change');click('role:accountant')
  ok(!$('[data-a="pick:sale"]'),'accountant')
  click('choose');click('role:rep');ok(!$('[data-a="stock"]')&&!$('[data-a="profile:7"]'),'rep scope')
- click('profile:0');click('visit');ok($('[data-a="visit"]').disabled,'visit')
+ click('profile:0');click('visit');ok($('.upnext [data-a="sale:1"]'),'next visit');click('profile:0');ok($('[data-a="visit"]').disabled,'visit')
  click('choose');click('role:owner')
  for(const [x,y] of [[360,800],[390,844],[768,1024],[1280,800],[1440,960]]){
   size(x,y)

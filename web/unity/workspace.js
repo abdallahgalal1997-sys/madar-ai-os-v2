@@ -39,11 +39,34 @@ function theme(){
  document.documentElement.classList.toggle('dark',!!d)
  for(const [k,v] of Object.entries({nav:p.nav,raised:p.navRaised,active:p.navActive,accent:d?p.darkAccent:p.accent,bg:d?p.darkCanvas:p.lightCanvas,paper:d?p.darkSurface:'#fff',ink:d?unityTokens.darkInk:unityTokens.lightInk,gold:unityTokens.gold}))document.documentElement.style.setProperty('--'+k,v)
 }
+
+// Parametric orbital graticule. Decorative only, no remote artwork.
+function orbital(){
+ const lines=Array.from({length:19},(_,i)=>{
+  const a=(i-9)*Math.PI/20
+  return `<ellipse cx="400" cy="245" rx="${Math.abs(Math.sin(a))*164}" ry="164"/><ellipse cx="400" cy="${245+Math.sin(a)*162}" rx="${Math.cos(a)*164}" ry="${Math.cos(a)*22}"/>`
+ }).join('')
+ return `<svg class="atlas" aria-hidden="true" viewBox="0 0 800 490" fill="none">
+ <defs>
+ <radialGradient id="ocean" cx="28%" cy="20%" r="80%"><stop stop-color="#39729b"/><stop offset=".55" stop-color="#123c65"/><stop offset="1" stop-color="#071d37"/></radialGradient>
+ <radialGradient id="glow"><stop stop-color="#5ea2d9" stop-opacity=".55"/><stop offset="1" stop-color="#2a689f" stop-opacity="0"/></radialGradient>
+ <linearGradient id="arc"><stop stop-color="#ba8331"/><stop offset=".45" stop-color="#ffdc8d"/><stop offset=".87" stop-color="#fff5c8"/><stop offset="1" stop-color="#ba8331"/></linearGradient>
+ </defs>
+ <circle cx="400" cy="245" r="290" fill="url(#glow)"/>
+ <g transform="rotate(-18 400 245)" stroke="#a7cff0" stroke-width="1">
+ ${[0,1,2,3,4,5].map(i=>`<ellipse cx="400" cy="245" rx="${252+i*44}" ry="${86+i*17}" opacity="${.24-i*.028}"/>`).join('')}
+ <ellipse cx="400" cy="245" rx="340" ry="120" stroke="url(#arc)" stroke-width="3"/>
+ <circle cx="400" cy="245" r="164" fill="url(#ocean)"/>
+ <g opacity=".27" stroke-width=".8" transform="rotate(39 400 245)">${lines}</g>
+ <path d="M60 245a340 120 0 0 0 680 0" stroke="url(#arc)" stroke-width="3.5"/>
+ <g fill="#ffda83" stroke="#fedc94"><circle cx="99" cy="301" r="6"/><circle cx="400" cy="365" r="6"/><circle cx="400" cy="365" r="14" fill="none"/><circle cx="694" cy="185" r="7"/></g>
+ </g></svg>`
+}
+
 function welcome(){
  const login=page==='login'
- const orbits=Array.from({length:12},(_,i)=>`<ellipse cx="400" cy="380" rx="${180+i*39}" ry="${66+i*17}" transform="rotate(-24 400 380)" stroke="${i===4?'#f4c66a':'#a8c8e5'}" stroke-opacity="${i===4?1:.12+i*.012}" stroke-width="${i===4?2:1}"/>`).join('')
  return `<div class="welcome"><section class="sky"><div class="brand">${logo}</div><h2>${t('كل أعمالك.<br>كل قراراتك.<br><span>في مدار واحد.</span>','Your business.<br>Your decisions.<br><span>One orbit.</span>')}</h2>
- <svg aria-hidden="true" viewBox="0 0 800 700" fill="none">${orbits}<g fill="#f8cf80"><circle cx="93" cy="517" r="8"/><circle cx="707" cy="243" r="7"/></g><circle cx="400" cy="380" r="13" fill="#f8cf80"/><circle cx="400" cy="380" r="24" stroke="#f8cf80" opacity=".45"/></svg></section>
+${orbital()}</section>
  <section class="entry"><div class="topline"><span class="sample">${demo()}</span>${btn('lang',t('English','العربية'),'','ghost')}</div>
  <div class="entrybody"><div class="brand mobile">${logo}</div>
  ${login?`<h1>${t('مرحبًا بعودتك','Welcome back')}</h1><p>${t('سجّل الدخول بحساب المعاينة الخاص بك.','Sign in with your preview account.')}</p>
@@ -59,14 +82,14 @@ function navItems(){
  return [['home',home(),'home'],['clients',dirName(),'users'],['activity',titles().activity,'doc'],...(role==='owner'?[['stock',titles().stock,'box']]:[]),['alerts',alerts(),'bell'],['settings',settings(),'gear']]
 }
 function nav(){
- return navItems().map(([a,l,k])=>btn(a,`<span>${l}</span>${a==='alerts'&&unread()?`<i>${unread()}</i>`:''}`,k,'navitem',`aria-label="${l}" title="${l}" ${page===a?'aria-current="page"':''}`)).join('')
+ return navItems().map(([a,l,k])=>(a==='home'||a==='alerts'?`<small class="groupName">${a==='home'?t('مساحة العمل','Workspace'):t('الحساب','Account')}</small>`:'')+btn(a,`<span>${l}</span>${a==='alerts'&&unread()?`<i>${unread()}</i>`:''}`,k,'navitem',`aria-label="${l}" title="${l}" ${page===a?'aria-current="page"':''}`)).join('')
 }
 const actions=()=>`${api.canSell?btn('pick:sale',saleName(),'plus','primary'):''}${btn('pick:pay',payName(),'coin')}`
 function shell(content){
- return `<div class="shell ${compact?'mini':''}"><aside><div class="brand">${logo}</div>
+ return `<div data-page="${page}" class="shell ${compact?'mini':''}"><aside><div class="brand">${logo}</div>
  ${btn('choose',`<span>${company()}<small>${roles()[role]}</small></span>${icon('down')}`,'city','org',`aria-label="${t('تبديل مساحة العمل','Switch workspace')}"`)}
  <nav>${nav()}</nav><div class="foot">${btn('logout',`<span>${t('تسجيل الخروج','Sign out')}</span>`,'exit','navitem',`aria-label="${t('تسجيل الخروج','Sign out')}"`)}</div></aside>
- <div class="body"><header>${ib('menu','menu',t('القائمة','Menu'),'ghost')}${btn('search',`<span>${t('ابحث عن عميل أو فاتورة أو أمر','Find a customer, invoice or command')}</span><kbd dir="ltr">Ctrl K</kbd>`,'search','global',`aria-label="${t('بحث عام','Search')}"`)}
+ <div class="body"><header><div class="devicebrand">${logo}</div>${ib('menu','menu',t('القائمة','Menu'),'ghost')}${btn('search',`<span>${t('ابحث عن عميل أو فاتورة أو أمر','Find a customer, invoice or command')}</span><kbd dir="ltr">Ctrl K</kbd>`,'search','global',`aria-label="${t('بحث عام','Search')}"`)}
  <div class="spacer"></div><span class="sample">${demo()}</span>${ib('alerts','bell',alerts(),'ghost '+(unread()?'dot':''))}${btn('choose',`<span class="avatar">${t('ع','A')}</span><span>${t('عمر عادل','Omar Adel')}</span>${icon('down')}`,'','user ghost',`aria-label="${t('مساحة العمل','Workspace')}"`)}</header>
  <div id="offline" role="status" ${navigator.onLine?'hidden':''}>${t('غير متصل · المحاكاة محلية ولا تتم مزامنتها','Offline · Local simulation, no sync')}</div>
  <article>${content}</article></div>
@@ -94,36 +117,94 @@ function recent(rows){
  return list(rows,e=>btn(e.kind==='invoice'?'invoice:'+e.id:'ledger:'+e.customer,`<span class="badge ${e.credit?'green':''}">${icon(e.credit?'coin':'doc')}</span><span><strong>${name(api.find(e.customer))}</strong><small>${evName(e)} · <bdi>#${e.id}</bdi></small></span><span class="when">${date(e.posted_at)}</span><b class="${e.credit?'good':''}">${cash(e.credit||e.debit,true)}</b>${icon('next')}`,'','record transaction'))
 }
 const nums=(d,rows)=>[total(rows,e=>e.debit),total(rows,e=>e.credit),total(api.customers,c=>balanceOf(api.account(c.id).entries.filter(e=>luxeInvoiceDay(e.posted_at)<=d)))]
+
+function seriesPath(points){
+ let path=`M${points[0].join(' ')}`
+ for(let i=1;i<points.length;i++){
+  const [x,y]=points[i-1],[u,v]=points[i],delta=(u-x)*.4
+  path+=` C${x+delta} ${y} ${u-delta} ${v} ${u} ${v}`
+ }
+ return path
+}
 function chart(){
- const rows=events(),days=Array.from({length:period},(_,i)=>dateAt(api.today,i-period+1))
- const values=days.map(d=>nums(d,rows.filter(e=>luxeInvoiceDay(e.posted_at)===d)))
+ const days=Array.from({length:period},(_,i)=>dateAt(api.today,i-period+1))
+ // Group each visible statement once. Opening entries affect the balance only.
+ const buckets=new Map(days.map(d=>[d,[0,0,0]]))
+ let running=0
+ for(const e of api.events()){
+  const day=luxeInvoiceDay(e.posted_at)
+  if(day<days[0]){running+=e.debit-e.credit;continue}
+  const bucket=buckets.get(day)
+  if(!bucket)continue
+  if(e.kind==='invoice')bucket[0]+=e.debit
+  if(e.kind==='receipt')bucket[1]+=e.credit
+  bucket[2]+=e.debit-e.credit
+ }
+ const values=days.map(d=>{
+  const v=buckets.get(d);running+=v[2];return [v[0],v[1],running]
+ })
  const labels=[t('المبيعات','Sales'),t('التحصيلات','Collections'),t('رصيد العملاء','Receivables')]
  const sums=[total(values,v=>v[0]),total(values,v=>v[1]),values.at(-1)[2]]
- const max=Math.ceil(Math.max(...values.map(v=>v[chartMode]))/400000)*400000||400000
- const y=n=>176-n/max*154, step=540/(period-1)
- const pts=values.map((v,i)=>[i*step,y(v[chartMode])])
- let path='M'+pts[0].join(' ')
- for(let i=1;i<period;i++){let [x1,y1]=pts[i-1],[x2,y2]=pts[i];path+=` C${x1+step*.4} ${y1} ${x2-step*.4} ${y2} ${x2} ${y2}`}
- return `<section class="panel chart">${rowTitle(t('الأداء المالي','Financial performance'))}<div class="range">${[7,14].map(n=>btn('period:'+n,`${n} ${t(n===7?'أيام':'يومًا','days')}`,'','ghost',`aria-pressed="${n===period}"`)).join('')}</div>
- <div class="metrics">${labels.map((l,i)=>btn('chart:'+i,`<span>${l}</span><strong>${cash(sums[i])}</strong>`,'','ghost',`aria-pressed="${chartMode===i}"`)).join('')}</div>
+ const layers=chartMode===2?[2]:[1-chartMode,chartMode]
+ const peak=Math.max(...values.flatMap(v=>layers.map(k=>v[k])),100)
+ const scale=10**Math.floor(Math.log10(peak/4))
+ const max=Math.ceil(peak/(scale*4))*scale*4
+ const y=n=>172-n/max*154,x=i=>540*i/(period-1)
+ const paths=layers.map(k=>{
+  const path=seriesPath(values.map((v,i)=>[x(i),y(v[k])]))
+  return `<g class="series s${k}">${chartMode===k?`<path d="${path} V172 H0 Z" fill="url(#wash)"/>`:''}<path d="${path}" stroke="currentColor" stroke-width="${chartMode===k?2.8:2}" vector-effect="non-scaling-stroke" fill="none"/></g>`
+ }).join('')
+ 
+ return `<section class="chart night">
+ <div class="row"><h2>${t('الأداء المالي','Financial performance')}</h2><div class="range">${[7,14].map(n=>btn('period:'+n,`${n} ${t(n===7?'أيام':'يومًا','days')}`,'','ghost',`aria-pressed="${n===period}"`)).join('')}</div></div>
+ <div class="metrics">${labels.map((l,i)=>btn('chart:'+i,`<span class="key s${i}">${l}</span><strong>${cash(sums[i])}</strong>`,'','ghost',`aria-pressed="${chartMode===i}"`)).join('')}</div>
  <div class="plot" dir="ltr"><div class="axis">${[4,3,2,1,0].map(i=>`<span>${fmt(max*i/4)}</span>`).join('')}</div>
- <div class="graph"><svg aria-hidden="true" viewBox="0 0 540 190" preserveAspectRatio="none"><defs><linearGradient id="tone" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".22"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>
- ${[0,1,2,3,4].map(i=>`<path d="M0 ${y(max*i/4)}h540" stroke="var(--line)" stroke-dasharray="4 4"/>`).join('')}
- <path d="${path} V176 H0 Z" fill="url(#tone)"/><path d="${path}" stroke="currentColor" stroke-width="3" vector-effect="non-scaling-stroke" fill="none"/></svg>
- ${days.map((d,i)=>`<button class="point" data-a="day:${d}" style="left:${100*i/(period-1)}%;top:${pts[i][1]/1.9}%" aria-label="${date(d)} ${labels[chartMode]} ${fmt(values[i][chartMode])}"><span dir="auto">${date(d)} · ${fmt(values[i][chartMode])}</span></button>`).join('')}
- <div class="dates">${days.map((d,i)=>period===7||i%2===0||i===13?`<span>${d.slice(8)}</span>`:'').join('')}</div></div></div>
- <small class="caption">${t("ج.م","EGP")} · ${date(days[0])} – ${date(api.today)} · ${t('اختر نقطة لعرض تفاصيل اليوم','Select a point for the daily breakdown')}</small></section>`
+ <div class="graph s${chartMode}"><svg aria-hidden="true" viewBox="0 0 540 190" preserveAspectRatio="none"><defs><linearGradient id="wash" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".29"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient></defs>
+ ${[0,1,2,3,4].map(i=>`<path d="M0 ${y(max*i/4)}h540" stroke="#ffffff30" stroke-dasharray="3 4"/>`).join('')}${paths}</svg>
+ ${days.map((d,i)=>`<button class="mark ${i===0?'first':i===period-1?'last':''}" data-a="day:${d}" style="left:${100*i/(period-1)}%;width:${100/(period-1)}%" aria-label="${date(d)} ${labels.map((l,k)=>l+' '+fmt(values[i][k])).join(', ')}">
+ ${layers.map(k=>`<i class="s${k}" style="top:${y(values[i][k])/1.9}%"></i>`).join('')}
+ <span class="tipdata" dir="auto">${date(d)}${layers.map(k=>`<span>${labels[k]} <b>${fmt(values[i][k])}</b></span>`).join('')}</span>
+ ${period===7||i%2===0?`<small>${d.slice(8)}</small>`:''}</button>`).join('')}</div></div>
+ <div class="row chartnote"><span>${date(days[0])} – ${date(api.today)} · ${t('ج.م','EGP')}</span>${btn('day:'+api.today,t('تفاصيل اليوم','Today')+icon('next'),'','ghost')}</div>
+ </section>`
+}
+function routeDay(){
+ const done=api.customers.filter(c=>api.visited(c.id)).length, count=api.customers.length
+ const next=api.customers.find(c=>!api.visited(c.id))
+ const records=events().filter(e=>luxeInvoiceDay(e.posted_at)===api.today)
+ const v=nums(api.today,records)
+ return `<div class="fieldday"><section><div class="routeHero night">
+ <div class="row"><div><small>${date(api.today,true)}</small><h1 tabindex="-1">${home()}</h1></div>
+ <div class="ring" style="--fill:${done/count*360}deg"><bdi dir="ltr">${done} / ${count}</bdi><small>${t('زيارات','Visits')}</small></div></div>
+ <div class="routeTotals"><div>${t('مبيعات اليوم','Sales today')}<b>${cash(v[0])}</b></div><div>${t('تحصيلات اليوم','Collected today')}<b>${cash(v[1])}</b></div></div></div>
+ 
+ ${next?`<div class="upnext panel">${rowTitle(t('الزيارة التالية','Next visit'),'profile:'+next.id,t('فتح الملف','Open profile'))}
+ ${rowClient(next)}<div class="row">${btn('sale:'+next.id,saleName(),'plus','primary')}${btn('pay:'+next.id,payName(),'coin','',due(next)?'':'disabled')}</div></div>`:`<p class="complete">${icon('check')}${t('اكتملت زيارات اليوم','All visits complete')}</p>`}</section>
+ <section class="panel route">${rowTitle(t('خطة الزيارات','Visit plan'),'quick',t('إجراء سريع','Quick actions'))}
+ ${api.customers.map((c,i)=>btn('profile:'+c.id,`<span class="stop ${api.visited(c.id)?'done':''}">${api.visited(c.id)?icon('check'):i+1}</span>${person(c)}<b>${cash(due(c))}</b>${icon('next')}`,'','record '+(c===next?'current':''))).join('')}</section></div>
+ ${activityPanel()}`
+}
+let feed='all'
+function activityPanel(){
+ const subset=events().filter(e=>feed==='all'||feed===e.kind).slice(0,5)
+ return `<section class="panel feed"><div class="row activityHead"><h2>${t('آخر الحركات','Recent activity')}</h2><div class="pills">${['all','invoice','receipt'].map((f,i)=>btn('feed:'+f,[t('الكل','All'),t('المبيعات','Sales'),t('التحصيلات','Payments')][i],'','ghost',`aria-pressed="${f===feed}"`)).join('')}</div>
+ ${btn('activity',t('عرض الكل','View all')+icon('next'),'','text ghost')}</div>
+ <div class="columns">${[t('العميل','Customer'),t('العملية','Type'),t('المرجع','Reference'),t('التاريخ','Date'),t('المبلغ','Amount'),''].map(l=>`<span>${l}</span>`).join('')}</div>
+ ${list(subset,e=>btn(e.kind==='invoice'?'invoice:'+e.id:'ledger:'+e.customer,`${person(api.find(e.customer))}<span class="kind ${e.credit?'good':''}">${icon(e.credit?'coin':'doc')}${evName(e)}</span><bdi>#${e.id}</bdi><span class="when">${date(e.posted_at)}</span><b class="${e.credit?'good':''}">${cash(e.credit||e.debit,true)}</b>${icon('next')}`,'','record columns'))}</section>`
 }
 function overview(){
- const data=events(),ranked=[...api.customers].sort((a,b)=>due(b)-due(a))
- const visited=api.customers.filter(c=>api.visited(c.id)).length
- const title=heading(home(),date(api.today,true),actions())
- if(role==='rep')return title+`<section class="route panel"><div class="row"><h2>${t('خطة الزيارات','Visit plan')}</h2><b dir="ltr">${visited} / ${api.customers.length}</b></div><progress value="${visited}" max="${api.customers.length}"></progress>
- ${api.customers.map((c,i)=>btn('profile:'+c.id,`<span class="stop ${api.visited(c.id)?'done':''}">${api.visited(c.id)?icon('check'):i+1}</span>${person(c)}<b>${cash(due(c))}</b>${icon('next')}`,'','record')).join('')}</section>
- <section class="panel">${rowTitle(t('آخر الحركات','Recent activity'),'activity')}${recent(data.slice(0,4))}</section>`
- return title+`<div class="overview">${chart()}<section class="panel priority">${rowTitle(t('أعلى المديونيات','Top receivables'),'debt')}${ranked.slice(0,5).map(c=>rowClient(c)).join('')}</section></div>
- <section class="panel">${rowTitle(t('آخر الحركات','Recent activity'),'activity')}${recent(data.slice(0,5))}</section>`
+ if(role==='rep')return routeDay()
+ const ranked=[...api.customers].filter(c=>due(c)>0).sort((a,b)=>due(b)-due(a))
+ const today=events().filter(e=>luxeInvoiceDay(e.posted_at)===api.today)
+ const v=nums(api.today,today)
+ return heading(home(),date(api.today,true),actions())+
+ `<div class="overview">${chart()}<section class="panel priority">${rowTitle(t('أعلى المديونيات','Top receivables'),'debt')}
+ ${list(ranked.slice(0,5),c=>`<div class="rank">${btn('profile:'+c.id,`${person(c)}<b>${cash(due(c))}</b>`,'','record')}
+ ${ib('pay:'+c.id,'coin',t('تحصيل من ','Collect from ')+name(c),'collect')}</div>`)}</section></div>
+ <div class="todaystrip">${btn('day:'+api.today,`<span>${t('مبيعات اليوم','Sales today')}</span><b>${cash(v[0])}</b>`,'bars','ghost')}${btn('day:'+api.today,`<span>${t('تحصيلات اليوم','Payments today')}</span><b class="good">${cash(v[1])}</b>`,'coin','ghost')}${btn('debt',`<span>${t('حسابات عليها رصيد','Open balances')}</span><b>${ranked.length}</b>`,'users','ghost')}</div>
+ ${activityPanel()}`
 }
+
 const norm=s=>madarArabicAmount(s).toLowerCase().replace(/[أإآ]/g,'ا').replace(/[َ-ْ]/g,'').trim()
 const matches=(c,q)=>norm([c.ar,c.en,c.code,...c.area].join(' ')).includes(norm(q))
 const searchField=(placeholder,value='')=>`<label class="field">${icon('search')}<input type="search" id="query" autocomplete="off" aria-label="${placeholder}" placeholder="${placeholder}" value="${esc(value)}"></label>`
@@ -143,13 +224,39 @@ function activity(){
  return heading(titles().activity,`${rows.length} ${t('حركة','entries')}`,actions())+`<section class="panel"><div class="filters">${searchField(t('العميل أو رقم الحركة','Customer or reference'),query)}${['all','invoice','receipt'].map((x,i)=>btn('type:'+x,[t('الكل','All'),t('الفواتير','Invoices'),t('التحصيلات','Collections')][i],'','ghost',`aria-pressed="${filter===x}"`)).join('')}</div>${recent(rows.slice(offset,offset+10))}${pager(rows,10)}</section>`
 }
 const backClient=c=>btn('profile:'+c.id,name(c),'back','ghost text crumb')
+
 function profile(c){
- const rows=api.account(id).entries
- return btn('clients',dirName(),'back','ghost text crumb')+heading(name(c),`${area(c)} · ${c.code}`,`${api.canSell?btn('sale:'+id,saleName(),'plus','primary'):''}${btn('pay:'+id,payName(),'coin','',due(c)?'':'disabled')}`)+`<div class="split"><section class="panel summary"><span>${t('الرصيد المستحق','Outstanding')}</span><strong class="big">${cash(due(c),true)}</strong>
- ${btn('ledger:'+id,ledgerName(),'doc','wide')}${role==='rep'?btn('visit',api.visited(id)?t('تمت الزيارة','Visited'):t('إنهاء الزيارة','Complete visit'),'check','wide',api.visited(id)?'disabled':''):''}
- ${api.canSell&&api.draft(id,'sale').lines.length?btn('sale:'+id,t('استكمال المسودة','Resume draft'),'clock','wide'):''}</section>
- <section class="panel">${rowTitle(t('آخر الحركات','Recent activity'))}${recent(rows.filter(e=>e.kind!=='opening_balance').reverse().slice(0,8))}</section></div>`
+ const account=api.account(id), rows=account.entries.filter(e=>e.kind!=='opening_balance').reverse()
+ const day=madarDailyAccount(account,api.today),last=rows.find(e=>e.credit),openDraft=api.canSell&&api.draft(id,'sale').lines.length
+ const tools=`${api.canSell?btn('sale:'+id,openDraft?t('استكمال الفاتورة','Resume invoice'):saleName(),openDraft?'clock':'plus','primary'):''}${btn('pay:'+id,payName(),'coin','',due(c)?'':'disabled')}`
+ return btn('clients',dirName(),'back','ghost text crumb')+
+ heading(name(c),`${area(c)} · <bdi>${c.code}</bdi> · ${c.price_tier==='wholesale'?t('جملة','Wholesale'):t('سعر أساسي','Standard price')}`,tools)+
+ `<div class="split"><div><section class="night accountHero"><span>${t('الرصيد المستحق','Outstanding')}</span><strong class="big">${cash(due(c),true)}</strong>
+ ${day?summaryLine(t('رصيد أول اليوم','Day opening'),day.opening)+summaryLine(t('مبيعات اليوم','Sales today'),day.invoices)+summaryLine(t('تحصيلات اليوم','Paid today'),day.receipts):''}
+ ${btn('ledger:'+id,ledgerName()+icon('next'),'doc','wide')}</section>
+ ${role==='rep'?btn('visit',api.visited(id)?t('تمت الزيارة','Visited'):t('إنهاء الزيارة','Complete visit'),'check','wide visit',api.visited(id)?'disabled':''):''}
+ ${last?`<div class="lastPaid">${icon('clock')}<span>${t('آخر تحصيل','Last payment')} · ${date(last.posted_at)}</span><b>${cash(last.credit)}</b></div>`:''}</div>
+ <section class="panel">${rowTitle(t('آخر الحركات','Recent activity'),'ledger:'+id,ledgerName())}${recent(rows.slice(0,8))}</section></div>`
 }
+function quickItems(c,q=''){
+ const items=catalog.filter(p=>norm(p.ar+' '+p.en).includes(norm(q)))
+ return list(items,p=>{
+  const line=draft.lines.find(l=>l.product===p.id)
+  const available=api.available(p)
+  const units=line?line.qty*line.expected_pack_size+line.bonus_qty:0
+  return btn('add:'+p.id,`<span class="productIcon">${icon('box')}</span><span>${name(p)}<small>${fmt(api.price(p,c))} ${t("ج.م","EGP")} · ${t('متاح','Stock')} ${available}</small></span><span class="add">${icon('plus')}</span>`,'','quickProduct',available<units+(line?.expected_pack_size||1)?'disabled':'')
+ })
+}
+function catalogPane(c){
+ return `<section class="panel items"><div class="row cap"><h2>${t('اختر الأصناف','Select items')}</h2>${btn('catalog',t('كل الأصناف','All products')+icon('next'),'','ghost text')}</div>
+ <label class="field">${icon('search')}<input id="sku" type="search" placeholder="${t('بحث سريع عن صنف','Find an item')}" autocomplete="off" aria-label="${t('بحث الأصناف','Product search')}"></label><div id="quickItems">${quickItems(c)}</div></section>`
+}
+function dock(){
+ const q=api.quote(id,page,draft)
+ return `<div class="dock"><span>${t('صافي الفاتورة','Net total')}<b>${cash(q.error&&q.error!=='amount'?NaN:q.net,true)}</b></span>
+ ${btn(q.error?'checkout':'review',t('مراجعة الفاتورة','Review invoice')+icon('arrow'),'','primary')}</div>`
+}
+
 function summaryLine(label,n,strong=false){
  return `<div class="row ${strong?'total':''}"><span>${label}</span><b>${cash(n,true)}</b></div>`
 }
@@ -184,9 +291,9 @@ function quoteView(){
 }
 function editor(c){
  const sale=page==='sale'
- return backClient(c)+heading(titles()[page],`${name(c)} · ${c.code} · ${t('الرصيد','Balance')} ${cash(due(c))}${sale?' · '+(c.price_tier==='wholesale'?t('سعر الجملة','Wholesale'):t('السعر الأساسي','Standard price')):''}`)+`<div class="editor ${sale?'':'payment'}">
- ${sale?`<section class="panel cart">${rowTitle(t('أصناف الفاتورة','Invoice items'),'catalog',t('إضافة صنف','Add item'))}
- ${draft.lines.length?draft.lines.map(l=>{
+ return backClient(c)+heading(titles()[page],`${name(c)} · ${c.code} · ${t('الرصيد','Balance')} ${cash(due(c))}${sale?' · '+(c.price_tier==='wholesale'?t('سعر الجملة','Wholesale'):t('السعر الأساسي','Standard price')):''}`)+`<div class="editor ${sale?'saleEditor':'payment'}">
+ ${sale?`<div class="composer ${draft.lines.length?'haslines':''}">${catalogPane(c)}${draft.lines.length?`<section class="panel cart">${rowTitle(t('أصناف الفاتورة','Invoice items'),'catalog',t('إضافة صنف','Add item'))}
+ ${draft.lines.map(l=>{
  const p=catalog[l.product],k=p.id
  return `<div class="line"><div class="row"><strong>${name(p)}</strong>${ib('remove:'+k,'x',t('حذف ','Remove ')+name(p),'ghost')}</div>
  <small>${fmt(l.expected_unit_price)} ${t('ج.م','EGP')} / ${t('قطعة','piece')} · ${t('المتاح','Available')} ${api.available(p)}</small>
@@ -195,18 +302,19 @@ function editor(c){
  <b id="subtotal${k}">${cash(lineCost(l))}</b></div>
  ${role==='owner'?`<details ${l.bonus_qty||l.discount_per_unit?'open':''}><summary>${t('خصم أو بونص','Discount or free units')}</summary><div class="terms">
  <label>${t('خصم القطعة (ج.م)','Discount / piece (EGP)')}<input inputmode="decimal" data-discount="${k}" value="${l.discount_per_unit>0?l.discount_per_unit/100:''}" placeholder="0.00"></label>
- <label>${t('قطع بونص','Free pieces')}<input inputmode="numeric" data-bonus="${k}" value="${l.bonus_qty>0?l.bonus_qty:''}" placeholder="0"></label></div></details>`:''}</div>`}).join(''):btn('catalog',t('اختيار الأصناف','Select products'),'plus','addline')}
- </section>`:''}
+ <label>${t('قطع بونص','Free pieces')}<input inputmode="numeric" data-bonus="${k}" value="${l.bonus_qty>0?l.bonus_qty:''}" placeholder="0"></label></div></details>`:''}</div>`}).join('')}
+ </section>`:''}</div>`:''}
  <section class="panel summary"><h2>${sale?t('ملخص الفاتورة','Summary'):name(c)}</h2>
  <label>${sale?t('تحصيل مع الفاتورة (اختياري)','Payment with invoice (optional)'):t('مبلغ التحصيل','Payment amount')}
  <span class="field"><input id="amount" autocomplete="off" inputmode="decimal" maxlength="13" placeholder="0.00" dir="ltr" value="${esc(draft.amount)}"><small>${t('ج.م','EGP')}</small></span></label>
  <div class="row shortcuts">${sale?btn('exact',t('قيمة الفاتورة','Invoice total'),'','ghost text'):''}${btn('full',t('كامل المستحق','Full balance'),'','ghost text')}${btn('zero',t('مسح','Clear'),'','ghost text')}</div>
- <div id="quote">${quoteView()}</div></section></div>`
+ <div id="quote">${quoteView()}</div></section></div>${sale&&draft.lines.length?dock():''}`
 }
 function invoice(c){
  const a=api.account(c.id),e=a.entries.find(x=>x.id===docId),day=luxeInvoiceDay(e.posted_at),d=madarDailyAccount(a,day)
  return backClient(c)+heading(titles().invoice+' <bdi>#'+e.id+'</bdi>',name(c),btn('print',t('طباعة','Print'),'print','primary')+btn('ledger:'+id,ledgerName(),'doc')+btn('pay:'+id,payName(),'coin','',due(c)?'':'disabled'))+
- `<section class="panel sheet invoice"><div class="row stamp"><div><h2>${company()}</h2><small>${demo()} · ${date(day,true)}</small></div><b dir="ltr">MADAR OS</b></div>
+ `<section class="panel sheet invoice"><div class="row stamp"><div><h2>${company()}</h2><small>${demo()} · ${date(day,true)}</small></div><div class="brand">${logo}</div></div>
+ <div class="row billTo"><div><small>${t('فاتورة إلى','Bill to')}</small><b>${name(c)}</b></div><div><small>${t('رقم الفاتورة','Invoice number')}</small><bdi>#${e.id}</bdi></div></div>
  <table><thead><tr>${[t('الصنف','Item'),t('القطع','Pcs'),t('سعر القطعة','Unit price'),t('الإجمالي','Total')].map(x=>`<th>${x}</th>`).join('')}</tr></thead>
  <tbody>${e.lines.map(l=>`<tr><td>${name(catalog[l.product])}${l.discount_per_unit?`<small>${t('خصم القطعة','Discount per piece')} ${fmt(l.discount_per_unit)}</small>`:''}${l.bonus_qty?`<small>${t('بونص','Free')} ${l.bonus_qty}</small>`:''}${l.unit==='carton'?`<small>${l.qty} × ${l.expected_pack_size}</small>`:''}</td><td>${l.qty*l.expected_pack_size}</td><td>${fmt(l.expected_unit_price-l.discount_per_unit,true)}</td><td>${fmt(lineCost(l),true)}</td></tr>`).join('')}</tbody></table>
  ${summaryLine(t('قيمة الفاتورة','Invoice total'),e.debit,true)}
@@ -239,6 +347,7 @@ function go(dest,customer=0,ref=0,push=true){
  if(['profile','ledger','sale','pay','invoice'].includes(dest)&&!api.find(customer))return
  if(dest==='invoice'&&!events().some(e=>e.id===ref&&e.kind==='invoice'&&e.customer===customer))return
  if(dest==='login'||dest==='choose'){auth++;role='';api=null}
+ if(dest==='choose'||dest==='login'){feed='all';period=7;chartMode=0}
  page=dest;id=customer;docId=ref;query='';offset=0;filter='all';sort=false;from=until=''
  if(['sale','pay'].includes(page))draft=api.draft(id,page)
  if(push)history.pushState({page,id,docId,auth},'')
@@ -261,7 +370,11 @@ function lookup(mode=''){
  showDialog(mode?t('اختر العميل','Choose customer'):t('بحث عام','Search'),searchField(mode?t('اسم العميل أو الكود','Customer or code'):t('عميل، فاتورة، أمر','Customer, invoice, command'))+`<div id="results" data-mode="${mode}">${results('',mode)}</div>`)
 }
 function syncDraft(){
- try{api.draft(id,page,draft);$('#quote').innerHTML=quoteView()}
+ try{
+  api.draft(id,page,draft)
+  $('#quote').innerHTML=quoteView()
+  if(page==='sale'&&$('.dock'))$('.dock').outerHTML=dock()
+ }
  catch{$('#quote').innerHTML=btn('retry',t('تعذّر حفظ المسودة. أعد المحاولة','Draft save failed. Retry'))}
 }
 function review(){
@@ -311,14 +424,24 @@ function handle(key,b){
  if(a==='invoice'){const e=events().find(x=>x.id===n);return go(a,e.customer,n)}
  if(a==='debt'){go('clients');filter='debt';sort=true;return render()}
  if(Object.hasOwn(titles(),a))return go(a,n||0)
+ if(a==='checkout'){
+  const bad=api.quote(id,page,draft).error
+  const el=bad==='stock'||bad==='terms'?$('#error'):$('#amount')
+  el.scrollIntoView({block:'center'})
+  if(el.id==='amount')el.focus({preventScroll:true})
+  return
+ }
  if(a==='catalog')return showDialog(t('اختيار الأصناف','Select products'),searchField(t('ابحث عن صنف','Find product'))+`<div id="results" data-mode="catalog">${products()}</div>`)
  if(['add','inc','dec','remove'].includes(a)){
   const p=catalog[n],l=draft.lines.find(x=>x.product===n)
   if(a==='remove')draft.lines=draft.lines.filter(x=>x!==l)
   else if(l)l.qty=Math.min(99999,Math.max(1,l.qty+(a==='dec'?-1:1)))
   else draft.lines.push({product:n,qty:1,unit:'piece',expected_unit_price:api.price(p,api.find(id)),expected_pack_size:1,bonus_qty:0,discount_per_unit:0})
-  modal.close();render();syncDraft()
-  $(`[data-qty="${n}"]`)?.focus();return
+  modal.close();modal.replaceChildren();render();syncDraft()
+  const input=$(`[data-qty="${n}"]`)
+  if(input&&a==='add'){input.focus({preventScroll:true});input.select();if(input.getBoundingClientRect().bottom>innerHeight-145||input.getBoundingClientRect().top<0)input.scrollIntoView({block:'center'})}
+  else $(`[data-a="${key}"]`)?.focus({preventScroll:true})
+  return
  }
  if(['exact','full','zero'].includes(a)){
   const q=api.quote(id,page,draft)
@@ -335,7 +458,13 @@ function handle(key,b){
  }
  if(a==='clear')from=until=''
  if(a==='read')api.mark()
- if(a==='visit')api.visit(id)
+ if(a==='visit'){api.visit(id);go('home');toast(t('اكتملت الزيارة','Visit complete'));return}
+ if(a==='feed'){
+  feed=v
+  $('.feed').outerHTML=activityPanel()
+  $('.feed [aria-pressed=true]').focus({preventScroll:true})
+  return
+ }
  if(a==='period')period=n
  if(a==='chart')chartMode=n
  if(a==='sort'){sort=!sort;offset=0}
@@ -346,6 +475,7 @@ function handle(key,b){
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b)handle(b.dataset.a,b)})
 document.addEventListener('input',e=>{
  const x=e.target
+ if(x.id==='sku')$('#quickItems').innerHTML=quickItems(api.find(id),x.value)
  if(x.id==='query'){
   if(modal.open){const r=$('#results');r.innerHTML=r.dataset.mode==='catalog'?products(x.value):results(x.value,r.dataset.mode)}
   else{query=x.value;offset=0;const pos=x.selectionStart;render();$('#query').focus();$('#query').setSelectionRange(pos,pos)}
@@ -378,6 +508,9 @@ document.addEventListener('change',e=>{
  render()
 })
 document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.id==='sku')$('#quickItems button:not(:disabled)')?.click()
+ if(e.key==='Enter'&&e.target.matches?.('[data-qty]'))$('#amount').focus()
+ if(e.key==='Enter'&&e.target.id==='amount')$('#quote [data-a="review"]')?.click()
  if(e.key==='Enter'&&e.target.id==='pass')handle('login')
  if(e.key==='Enter'&&e.target.id==='query')$(modal.open?'#results button':'article .record')?.click()
  if(api&&(e.ctrlKey||e.metaKey)&&e.code==='KeyK'){e.preventDefault();if(!modal.open)lookup()}

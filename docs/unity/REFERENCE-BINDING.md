@@ -116,3 +116,10 @@ Owner V6 takes priority over older visual restrictions. Keep operational screens
 | AppearanceEditor 0315…0364 | operatingAccountControl → settings | personal palette, mode and language. Company administration deferred |
 
 Only the named behaviors are in this visual gate. Ranges identify source groups, may include other elements. Per-position parity, native, operational data and all other roles remain open.
+
+### V6 visual review revision on 19f9b9fe3c0037b88113c4eeaff2d58a6118e848
+Owner requests a larger revision before visual approval. Keep this strictly within the first gate. No new services, external scripts or dependencies. Original orbital illustration, navy, silver and gold master artwork, existing Noto and palette data. Existing Playwright and Node test tools. Responsive guidance reviewed at https://developer.android.com/develop/adaptive-apps/guides/canonical-layouts and https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html for reference only.
+
+- Today and RepDay → compare sales with payments on a shared scale, separate balance series, date drill-down, direct payment from ranked debtors, type-filtered activity. Rep sees the next unvisited account, completion counter and contextual sale or payment. Personal/company settings preserved.
+- Detail and SaleComposer → customer opening plus day flows before sale. Price tier, inline catalog and quantity, optional payment, review, confirm. At phone width the live net and review remain in reach. Search and keyboard paths coexist with the item picker. DocumentPage shows the company and customer in the printable invoice.
+- Evidence in the existing Control record. Use preview/export_unity.py against an empty output directory. Only for local tests, copy tests/unity_visual.html and tests/unity_visual.js beside the export. Test driver is excluded from Site packaging. Same fixture and inputs as v9, four button activations plus two field edits vs five plus two. No elapsed-time improvement claim.
