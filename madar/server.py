@@ -413,6 +413,8 @@ class Handler(BaseHTTPRequestHandler):
             company, action = gated.groups()
             role = core.role_for(db,company,user)
             access = master_access.effective(db,company,user,role)
+            if action=='/mobile/warehouse':
+                return restricted_views.native_warehouse(db,company,user,role,access,query)
             if access['read'] is not None:
                 if action is None:
                     return restricted_views.workspace(db,company,role,access)

@@ -117,6 +117,7 @@ def mobile_status(db, user):
         ON c.id=m.company WHERE m.user_id=? ORDER BY c.name,c.id""", user['id'])
     for company in companies:
         access = master_access.effective(db, company['id'], user, company['role'])
+        master_access.mark_native_workspace(company,access)
         company['field_allowed'] = field_allowed(company['role'], access)
         company['notifications_unread'] = (notifications.unread_count(db, company['id'], user,
             company['role']) if access['read'] is None else None)

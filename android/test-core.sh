@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 src=src/main/java/com/madar/field
-javac --release 17 -d "$work" "$src"/{ConnectionState,SessionClock,QueueCipher,SyncOrder,BusinessIntent,NativePushEnvelope,MadarPalette,OfficeWorkspace,GpsWorkspace,LoginExperience,ReturnWorkspace,ReturnCommand,CustodyCommand,NativeWorkspacePresentation,CustomerWorkspace}.java tests/{ConnectionStateTest,TrackingCoreTest,BusinessIntentTest,NativePushEnvelopeTest,MadarPaletteTest,OfficeWorkspaceTest,GpsWorkspaceTest,LoginExperienceTest,ReturnWorkspaceTest,ReturnCommandTest,CustodyCommandTest,NativeWorkspacePresentationTest,CustomerWorkspaceTest}.java
+javac --release 17 -d "$work" "$src"/{ConnectionState,SessionClock,QueueCipher,SyncOrder,BusinessIntent,NativePushEnvelope,MadarPalette,OfficeWorkspace,GpsWorkspace,LoginExperience,ReturnWorkspace,ReturnCommand,CustodyCommand,NativeWorkspacePresentation,CustomerWorkspace,WarehouseWorkspace}.java tests/{ConnectionStateTest,TrackingCoreTest,BusinessIntentTest,NativePushEnvelopeTest,MadarPaletteTest,OfficeWorkspaceTest,GpsWorkspaceTest,LoginExperienceTest,ReturnWorkspaceTest,ReturnCommandTest,CustodyCommandTest,NativeWorkspacePresentationTest,CustomerWorkspaceTest,WarehouseWorkspaceTest}.java
 java -cp "$work" com.madar.field.ConnectionStateTest
 java -cp "$work" com.madar.field.TrackingCoreTest
 java -cp "$work" com.madar.field.BusinessIntentTest
@@ -29,3 +29,5 @@ java -cp "$work" com.madar.field.NativeWorkspacePresentationTest
 
 
 java -cp "$work" com.madar.field.CustomerWorkspaceTest
+
+java -cp "$work" com.madar.field.WarehouseWorkspaceTest

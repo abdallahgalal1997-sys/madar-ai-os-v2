@@ -40,7 +40,7 @@ jobs:
           cp "$apk" android-evidence/MADAR.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android-evidence/MADAR.apk > android-evidence/signature.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging android-evidence/MADAR.apk > android-evidence/app-badging.txt
-          grep -F "package: name='com.madar.field' versionCode='12036'" android-evidence/app-badging.txt
+          grep -F "package: name='com.madar.field' versionCode='12037'" android-evidence/app-badging.txt
           grep -F "application-label:'MADAR'" android-evidence/app-badging.txt
           grep -F "application-label-ar:'مدار'" android-evidence/app-badging.txt
           python3 - <<'PY'

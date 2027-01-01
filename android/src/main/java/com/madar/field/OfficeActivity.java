@@ -85,7 +85,7 @@ public final class OfficeActivity extends Activity {
         JSONArray companies=me.getJSONArray("companies");
         for(int i=0;i<companies.length();i++){
             JSONObject item=companies.getJSONObject(i);
-            if(company.equals(item.getString("id"))&&OfficeWorkspace.supports(item.getString("role")))return item;
+            if(company.equals(item.getString("id"))&&WarehouseWorkspace.office(item.getString("role"),item.optString("workspace")))return item;
         }
         throw new IllegalStateException("office_scope_denied");
     }
@@ -250,4 +250,5 @@ public final class OfficeActivity extends Activity {
         });
     }
 }
+
 

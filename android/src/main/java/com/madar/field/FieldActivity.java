@@ -380,7 +380,12 @@ public final class FieldActivity extends Activity {
                     startActivity(intent);
                 });
             }
-            if (OfficeWorkspace.supports(role)) {
+            if (WarehouseWorkspace.supports(role,company.optString("workspace"))) {
+                unity.action(area,"مساحة أمين المخزن",company.optString("name"),()->{
+                    Intent next=new Intent(this,WarehouseActivity.class);
+                    next.putExtra("company",company.optString("id"));startActivity(next);
+                });
+            } else if (WarehouseWorkspace.office(role,company.optString("workspace"))) {
                 String label = "owner".equals(role) ? "إدارة الشركة" : "مساحة المحاسب";
                 unity.action(area,label,company.optString("name"), () -> {
                     Intent intent = new Intent(this, OfficeActivity.class);
@@ -393,9 +398,14 @@ public final class FieldActivity extends Activity {
         // Enter the normal office workspace once per authenticated account, not on every refresh/back.
         if(companies.length()==1&&link==ConnectionState.Link.ONLINE&&!profile.has("started")&&!profile.has("session")){
             JSONObject only=companies.optJSONObject(0);String account=profile.optString("account_id");
-            if(only!=null&&!account.isEmpty()&&!account.equals(openedOfficeAccount)&&OfficeWorkspace.supports(only.optString("role"))){
-                openedOfficeAccount=account;Intent next=new Intent(this,OfficeActivity.class);
-                next.putExtra("company",only.optString("id"));startActivity(next);return;
+            if(only!=null&&!account.isEmpty()&&!account.equals(openedOfficeAccount)){
+                String role=only.optString("role"),workspace=only.optString("workspace");
+                boolean warehouse=WarehouseWorkspace.supports(role,workspace);
+                if(warehouse||WarehouseWorkspace.office(role,workspace)){
+                    openedOfficeAccount=account;
+                    Intent next=new Intent(this,warehouse?WarehouseActivity.class:OfficeActivity.class);
+                    next.putExtra("company",only.optString("id"));startActivity(next);return;
+                }
             }
         }
         if(representative || hasFieldHistory)unity.section(area,"يومي وعمليات الفريق");
@@ -800,6 +810,7 @@ public final class FieldActivity extends Activity {
         });
     }
 }
+
 
 
 

@@ -77,7 +77,7 @@ public final class CustodyActivity extends Activity {
         JSONArray companies=me.getJSONArray("companies");
         for(int i=0;i<companies.length();i++){
             JSONObject m=companies.getJSONObject(i);
-            if(company.equals(m.getString("id"))&&ReturnWorkspace.supports(m.getString("role")))return m;
+            if(company.equals(m.getString("id"))&&ReturnWorkspace.supports(m.getString("role"))&&m.optString("workspace").isEmpty())return m;
         }
         throw new IllegalStateException("custody_scope_denied");
     }
@@ -319,3 +319,4 @@ public final class CustodyActivity extends Activity {
         });
     }
 }
+

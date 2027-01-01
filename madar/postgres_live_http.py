@@ -3,7 +3,7 @@ import hashlib
 import hmac
 import json
 from datetime import datetime, timezone
-from madar import cloud_connectivity, notifications, postgres_storage as pg, postgres_transactions as tx, postgres_write, procurement_storage as st
+from madar import cloud_connectivity, master_access, notifications, postgres_storage as pg, postgres_transactions as tx, postgres_write, procurement_storage as st
 
 def connection():
     return {'status':'ONLINE','server_time':datetime.now(timezone.utc).isoformat(),'api_version':'v1','database_runtime':'postgresql_test'}
@@ -20,6 +20,7 @@ def mobile_status(db,user):
     companies=pg.rows(db,'''SELECT c.id,c.name,m.role FROM companies c JOIN members m ON c.id=m.company WHERE m.user_id=%s ORDER BY c.name,c.id''',user['id'])
     for company in companies:
         config=tx.effective_access(db,company['id'],user['id'],company['role'])
+        master_access.mark_native_workspace(company,config)
         company['field_allowed']=cloud_connectivity.field_allowed(company['role'],config)
         company['notifications_unread']=notifications.unread_count(db,company['id'],user,company['role'],postgres=True) if config['read'] is None else None
     return {**connection(),'companies':companies,'account':user['email']}
@@ -85,3 +86,4 @@ def outbox_revisions(db,company,secret):
         for name,prefix in cloud_connectivity.GROUPS.items():
             if row['event'].startswith(prefix):groups[name].append(value)
     return {'scope':'owner_outbox_only','revisions':{k:token(secret,company,k,sorted(v)) for k,v in groups.items()}}
+

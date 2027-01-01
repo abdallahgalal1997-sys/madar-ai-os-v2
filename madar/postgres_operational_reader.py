@@ -7,7 +7,7 @@ and no database owner credentials.
 import re
 
 from psycopg import sql
-from madar import notifications, operational_queries as q, postgres_storage as pg
+from madar import notifications, operational_queries as q, postgres_storage as pg, restricted_views, master_access, core
 
 def fixed(statement, *params, marker='%s'):
     parts=statement.split(marker)
@@ -39,6 +39,7 @@ def queries():
     }
 
 HELPERS={f'phone_preview_operational_{key}':'text,text,text' for key in queries()}
+HELPERS['phone_preview_warehouse_page']='text,text,text,integer,text'
 
 def bind(db,schema,principal):
     for key,query in queries().items():
@@ -75,6 +76,54 @@ def bind(db,schema,principal):
             name,sql.Identifier(schema),sql.Literal(body)))
         db.execute(sql.SQL("REVOKE ALL ON FUNCTION {}(text,text,text) FROM PUBLIC").format(name))
         db.execute(sql.SQL("GRANT EXECUTE ON FUNCTION {}(text,text,text) TO {}").format(name,sql.Identifier(principal)))
+
+    bind_warehouse(db,schema,principal)
+
+
+def bind_warehouse(db,schema,principal):
+    # Existing operational reader gets a typed company-bound function.
+    # No direct product/stock/users grant; no financial projection for warehouse.
+    name=sql.Identifier(schema,'phone_preview_warehouse_page')
+    branches=[]
+    for section in ('stock','reps','transfers'):
+        query=restricted_views.warehouse_sql(section,postgres=True)
+        values={'company':'p_company','search':'p_search','limit':'51','offset':'((p_page-1)*50)'}
+        query=re.sub(r':(company|search|limit|offset)\b',lambda m: values[m[1]],query)
+        branches.append(("IF" if not branches else "ELSIF")+" p_section='"+section+"' THEN RETURN QUERY SELECT pg_catalog.to_jsonb(projected) FROM ("+query+") projected;")
+    body="""DECLARE v_config jsonb; v_key text; v_profile jsonb;
+    BEGIN
+      IF p_section IS NULL OR p_section NOT IN ('stock','reps','transfers')
+        OR p_page IS NULL OR p_page<1 OR p_page>10000 OR p_search IS NULL OR char_length(p_search)>120
+        OR p_company IS DISTINCT FROM pg_catalog.current_setting('madar.company',true)
+        OR NOT EXISTS (SELECT 1 FROM tenant_bindings b JOIN members m ON m.company=b.company
+             WHERE b.company=p_company AND m.user_id=p_actor AND m.role='accountant'
+             AND b.principal=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=SESSION_USER)) THEN
+        RAISE insufficient_privilege USING MESSAGE='Warehouse read scope denied';
+      END IF;
+      SELECT config::jsonb INTO v_config FROM access_releases WHERE company=p_company ORDER BY version DESC LIMIT 1;
+      v_key:=v_config->'assignments'->>p_actor;
+      v_profile:=v_config->'profiles'->v_key;
+      IF v_profile IS NULL OR v_profile->>'base' IS DISTINCT FROM 'accountant'
+        OR v_profile->'read' IS DISTINCT FROM '["warehouse"]'::jsonb
+        OR NOT COALESCE(v_profile->'write' IN ('[]'::jsonb,'["inventory"]'::jsonb),false) THEN
+        RAISE insufficient_privilege USING MESSAGE='Warehouse profile scope denied';
+      END IF;
+    """+' '.join(branches)+" END IF; END;"
+    db.execute(sql.SQL("CREATE OR REPLACE FUNCTION {}(p_company text,p_actor text,p_section text,p_page integer,p_search text) RETURNS SETOF jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,{},pg_temp AS {}").format(name,sql.Identifier(schema),sql.Literal(body)))
+    db.execute(sql.SQL("REVOKE ALL ON FUNCTION {}(text,text,text,integer,text) FROM PUBLIC").format(name))
+    db.execute(sql.SQL("GRANT EXECUTE ON FUNCTION {}(text,text,text,integer,text) TO {}").format(name,sql.Identifier(principal)))
+
+
+def warehouse(db,company,user,role,access,query,*,commands=False):
+    from urllib.parse import parse_qs
+    if not master_access.warehouse_only(role,access):
+        raise core.Problem(403,'profile_read_denied')
+    section,page,search=restricted_views.warehouse_filters(parse_qs(query,keep_blank_values=True))
+    rows=pg.rows(db,"SELECT value AS item FROM phone_preview_warehouse_page(%s,%s,%s,%s,%s) AS result(value)",
+                 company,user['id'],section,page,search)
+    result=restricted_views.warehouse_result([row['item'] for row in rows],section,page)
+    return restricted_views.native_warehouse_envelope(company,user,role,access,result,commands=commands)
+
 
 def projection(db,key,company,actor,role):
     if key not in queries():

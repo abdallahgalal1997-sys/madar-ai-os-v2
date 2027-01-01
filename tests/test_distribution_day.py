@@ -124,6 +124,20 @@ def warehouse_day(t, request, company, foreign, owner, warehouse, rep, rep_id, p
     scoped='/restricted-view/warehouse'
     stock=get(scoped+'?section=stock&search=Warehouse+gate+SKU')['items']
     t.assertEqual([{'id':product,'name':'Warehouse gate SKU','stock':10,'reserved':0,'available':10}],stock)
+    # The Android projection must agree exactly, with explicit actor and command scope.
+    native='/mobile/warehouse'
+    member=next(x for x in request('/mobile/status',warehouse)[0]['companies'] if x['id']==company.rsplit('/',1)[-1])
+    t.assertEqual('warehouse',member['workspace'])
+    native_stock=get(native+'?section=stock&search=Warehouse+gate+SKU')
+    t.assertEqual(stock,native_stock['items'])
+    t.assertEqual(('accountant','warehouse',50,1),(native_stock['role'],native_stock['workspace'],native_stock['limit'],native_stock['page']))
+    t.assertEqual(company.rsplit('/',1)[-1],native_stock['company'])
+    t.assertEqual({'stock_issue','stock_approve','stock_reject'},set(native_stock['actions']))
+    get(native,actor=owner,status=403)
+    get(native,actor=rep,status=403)
+    get(native+'?section=finance',status=400)
+    get(native+'?page=1&page=2',status=400)
+    request(foreign+native,warehouse,expected=404)
     reps=get(scoped+'?section=reps')['items']
     t.assertTrue(any(x['id']==rep_id and set(x)=={'id','email'} for x in reps))
     get(scoped+'?section=finance',status=400)
@@ -153,6 +167,7 @@ def warehouse_day(t, request, company, foreign, owner, warehouse, rep, rep_id, p
     publish(False)
     post('/stock-transfers',warehouse,details,key,status=403)
     get(scoped+'?section=stock')
+    t.assertEqual([],get(native+'?section=stock')['actions'])
 
 
 class DistributionDaySQLite(unittest.TestCase):

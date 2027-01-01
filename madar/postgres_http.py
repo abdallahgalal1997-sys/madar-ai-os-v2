@@ -91,7 +91,7 @@ class StagingRuntime:
         self.auth.logout(token)
 
     def read(self, token, path, query):
-        if query and not (re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/restricted-view/[a-z]+',path) or path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups','/notifications','/field-performance','/delivery-performance','/delivery-performance/orders','/reports','/business-intelligence','/location/sessions'))):
+        if query and not (path.endswith('/mobile/warehouse') or re.fullmatch(r'/api/v1/companies/[a-f0-9-]+/restricted-view/[a-z]+',path) or path.endswith('/statement') or path.endswith('/incidents') or path.endswith('/stock-dispatch-incident-report') or path.endswith('/stock-transfers/history') or path.endswith(('/inventory-counts','/counts','/stock-custody-counts','/inventory-valuation','/stock-reconciliation','/inventory-ledger','/procurement','/purchase-orders','/purchase-documents','/supplier-balances','/uninvoiced-receipts','/cash-counts','/movements','/account-ledger','/trial-balance','/reconciliation','/receivables','/fieldwork','/followups','/notifications','/field-performance','/delivery-performance','/delivery-performance/orders','/reports','/business-intelligence','/location/sessions'))):
             raise core.Problem(400, 'unexpected_query')
         user = self.auth.identity(token)
         platform = PLATFORM_CONFIG.fullmatch(path)
@@ -134,6 +134,9 @@ class StagingRuntime:
                 if role!='owner' or access['read'] is not None or not all(access['modules'].values()):
                     raise core.Problem(403,'event_scope_unavailable')
                 return postgres_live_http.outbox_revisions(db,company,token)
+            if action=='/mobile/warehouse':
+                return restricted_views.native_warehouse(db,company,user,role,access,query,postgres=True,
+                    commands=self.sales_writer is not None and company in self.sales_writer.dsns)
             if access['read'] is not None:
                 if action is None:return restricted_views.workspace(db,company,role,access,postgres=True)
                 match=re.fullmatch(r'/restricted-view/([a-z]+)',action)
@@ -601,6 +604,7 @@ class StagingRuntime:
             ''', user['id']),
         }
         for company in result['companies']:
+            master_access.mark_native_workspace(company,transactions.effective_access(db,company['id'],user['id'],company['role']))
             if postgres_activation.requested(db,company['id']):
                 company['activation_state']=postgres_activation.state(db,company['id'],self.sales_writer)
         return result

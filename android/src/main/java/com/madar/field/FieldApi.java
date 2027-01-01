@@ -79,6 +79,12 @@ final class FieldApi {
         return requestInternal(GpsWorkspace.sessionsPath(company,role),null,cookie,null,null,GpsWorkspace.query(date,page));
     }
 
+    Reply warehousePage(String company,String section,int page,String search,String cookie)
+            throws IOException,JSONException {
+        return requestInternal(WarehouseWorkspace.path(company),null,cookie,null,null,
+                WarehouseWorkspace.query(section,page,search));
+    }
+
     // The existing directory contract returns a JSON array, unlike all ordinary FieldApi object replies.
     JSONArray customerDirectory(String company,String role,String cookie) throws IOException,JSONException {
         return requestInternal(CustomerWorkspace.directory(company,role),null,cookie,null,null,null,true).body.getJSONArray("items");
@@ -177,4 +183,5 @@ final class FieldApi {
         return new String(body.toByteArray(), StandardCharsets.UTF_8);
     }
 }
+
 

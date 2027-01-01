@@ -62,7 +62,7 @@ def read(db, company, user, role, scope, query, access, *, postgres=False):
 
 
 
-def warehouse(db,company,q,*,postgres=False):
+def warehouse_filters(q):
     # Bounded, independently paged projections avoid sending the full catalog,
     # staff directory or transfer journal to a restricted account.
     if set(q)-{'page','search','section'} or any(len(v)!=1 for v in q.values()):
@@ -74,7 +74,10 @@ def warehouse(db,company,q,*,postgres=False):
             raise ValueError()
     except ValueError:
         raise core.Problem(400,'invalid_restricted_filter') from None
-    params=dict(company=company,search=search,limit=PAGE_SIZE+1,offset=(page-1)*PAGE_SIZE)
+    return section,page,search
+
+
+def warehouse_sql(section,*,postgres=False):
     if section=='stock':
         table,idcol=('sales_main_stock_check','id') if postgres else ('main_stock','product')
         sql=f'''SELECT p.id,p.name,s.stock,s.reserved,s.stock-s.reserved AS available
@@ -85,7 +88,7 @@ def warehouse(db,company,q,*,postgres=False):
         sql='''SELECT u.id,u.email FROM members m JOIN users u ON u.id=m.user_id
             WHERE m.company=:company AND m.role='rep' AND instr(lower(u.email),lower(:search))>0
             ORDER BY u.email,u.id'''
-    else:
+    elif section=='transfers':
         progress='sales_dispatch_progress' if postgres else 'stock_dispatch_progress'
         sequence='source_sequence' if postgres else 'rowid'
         sql=f'''SELECT t.id,t.rep,t.product,p.name AS product_name,u.email AS rep_email,
@@ -99,6 +102,29 @@ def warehouse(db,company,q,*,postgres=False):
             LEFT JOIN {progress} d ON d.company=t.company AND d.id=t.id
             WHERE t.company=:company AND (instr(lower(p.name),lower(:search))>0 OR instr(lower(u.email),lower(:search))>0)
             ORDER BY t.{sequence} DESC,t.id'''
+    else:
+        raise ValueError('Unknown warehouse section')
     if postgres: sql=sql.replace('instr(','strpos(')
-    rows=st.rows(db,sql+' LIMIT :limit OFFSET :offset',params,postgres=postgres)
+    return sql+' LIMIT :limit OFFSET :offset'
+
+def warehouse(db,company,q,*,postgres=False):
+    section,page,search=warehouse_filters(q)
+    params=dict(company=company,search=search,limit=PAGE_SIZE+1,offset=(page-1)*PAGE_SIZE)
+    rows=st.rows(db,warehouse_sql(section,postgres=postgres),params,postgres=postgres)
+    return warehouse_result(rows,section,page)
+
+def warehouse_result(rows,section,page):
     return {'items':rows[:PAGE_SIZE],'page':page,'has_more':len(rows)>PAGE_SIZE,'section':section}
+
+def native_warehouse_envelope(company,user,role,access,result,*,commands=True):
+    if not master_access.warehouse_only(role,access):
+        raise core.Problem(403,'profile_read_denied')
+    actions=['stock_issue','stock_approve','stock_reject'] if commands and access['write']==['inventory'] else []
+    return {'company':company,'account_id':user['id'],'role':role,'workspace':'warehouse',
+            'access_version':access['version'],'limit':PAGE_SIZE,'actions':actions,**result}
+
+def native_warehouse(db,company,user,role,access,query,*,postgres=False,commands=True):
+    if not master_access.warehouse_only(role,access):
+        raise core.Problem(403,'profile_read_denied')
+    result=warehouse(db,company,parse_qs(query,keep_blank_values=True),postgres=postgres)
+    return native_warehouse_envelope(company,user,role,access,result,commands=commands)

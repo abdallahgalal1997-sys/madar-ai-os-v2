@@ -46,28 +46,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 4
+          fetch-depth: 2
           persist-credentials: false
-      - name: Verify exact accepted RC4 ancestor and bounded warehouse journey
+      - name: Verify exact warehouse parent and bounded Android warehouse journey
         run: |
           set -euo pipefail
-          parent=98cff939feee66c837dab540554a38d52054d3fb
-          warehouse=888d3da5fb87c4ca9d5a202a1a555945fa7a288f
-          test "$(git rev-parse HEAD^)" = "fe06caaedea7bb5fbae0a07ca672505d6856e99c"
-          test "$(git rev-parse HEAD^^)" = "$warehouse"
-          test "$(git rev-parse HEAD^^^)" = "$parent"
+          parent=d90f4c412edbeb73536e1ccf26407d4bab86dd0a
+          test "$(git rev-parse HEAD^)" = "$parent"
           mkdir -p ux-evidence
           git rev-parse HEAD > ux-evidence/source-sha.txt
           git diff --stat "$parent" HEAD > ux-evidence/diff-stat.txt
-          python3 - <<'PY'
+          python3 - <<'PY_CHECK'
           import subprocess
-          parent='98cff939feee66c837dab540554a38d52054d3fb'
-          allowed={'madar/master_access.py','madar/restricted_views.py','tests/test_distribution_day.py','web/app.js','docs/unity/REFERENCE-BINDING.md','.github/workflows/madar-operational-preview.yml'}
+          parent='d90f4c412edbeb73536e1ccf26407d4bab86dd0a'
+          allowed={'madar/master_access.py','madar/restricted_views.py','madar/cloud_connectivity.py','madar/postgres_live_http.py','madar/postgres_http.py','madar/server.py','madar/postgres_operational_reader.py','preview/phone_https.py','preview/phone_asgi.py','tests/test_distribution_day.py','tests/test_phone_preview_postgres.py','android/src/main/java/com/madar/field/FieldApi.java','android/src/main/java/com/madar/field/FieldActivity.java','android/src/main/java/com/madar/field/OfficeActivity.java','android/src/main/java/com/madar/field/CustodyActivity.java','android/src/main/java/com/madar/field/WarehouseActivity.java','android/src/main/java/com/madar/field/WarehouseWorkspace.java','android/src/main/AndroidManifest.xml','android/test-core.sh','android/tests/WarehouseWorkspaceTest.java','android/build.gradle','.github/workflows/android-debug.yml','.github/workflows/madar-operational-preview.yml','docs/unity/REFERENCE-BINDING.md'}
           actual=set(subprocess.check_output(['git','diff','--name-only',parent,'HEAD'],text=True).splitlines())
           assert actual==allowed,(actual,allowed)
-          correction=set(subprocess.check_output(['git','diff','--name-only','HEAD^','HEAD'],text=True).splitlines())
-          assert correction=={'.github/workflows/madar-operational-preview.yml','madar/master_access.py','madar/restricted_views.py'},correction
-          PY
+          PY_CHECK
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

@@ -83,6 +83,16 @@ def effective_release(s, actor, role):
         return {'version':s['version'],'modules':c['modules'],'profile':'Inactive profile','write':[],'read':[]}
     return {'version':s['version'],'modules':c['modules'],'profile':p['name'] if p else None,'write':p['write'] if p else None,'read':p.get('read') if p else None}
 
+def warehouse_only(role, access):
+    return role=='accountant' and access['read']==[WAREHOUSE_VIEW] and access['write'] in ([],['inventory'])
+
+def mark_native_workspace(member, access):
+    # Keep the persisted base role intact; only a positively verified overlay
+    # gets the dedicated native route. Older clients can continue using role.
+    if warehouse_only(member['role'],access):
+        member['workspace']='warehouse'
+
+
 def module_for(action):
     root=action.strip('/').split('/')[0]
     if root in ('procurement','suppliers','supplier-balances','supplier-receipts','purchase-documents','purchase-orders'): return 'procurement'

@@ -17,7 +17,7 @@ from threading import Lock
 from time import monotonic
 from psycopg.conninfo import conninfo_to_dict
 
-from madar import appearance, core, postgres_auth, postgres_account_reader
+from madar import appearance, core, master_access, postgres_auth, postgres_account_reader
 from madar import postgres_live_http, postgres_storage as pg
 from madar.postgres_http import StagingRuntime
 from preview.phone_postgres import DATABASE, SCHEMA, require_neon_address
@@ -27,6 +27,7 @@ from preview import phone_commands
 ALLOWED_EMAILS = frozenset(ACCOUNTS.values())
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 OPERATIONAL = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/(live-summary|mobile/custody-context)")
+WAREHOUSE = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/mobile/warehouse")
 OFFICE_FINANCE = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/finance-receivables")
 RETURNS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/mobile/returns-context")
 CUSTOMERS = re.compile(r"/api/v1/companies/([a-f0-9-]{36})/customers(?:/([a-f0-9-]{36})(?:/(account|statement))?)?")
@@ -150,11 +151,26 @@ class Runtime:
             with self.workspace.transaction(company) as db:
                 membership=pg.one(db,"SELECT role FROM members WHERE company=%s AND user_id=%s",company,user["id"])
                 if membership and membership["role"] in ("owner","accountant","rep"):
-                    result.append({"id":company,"name":label,"role":membership["role"]})
+                    member={"id":company,"name":label,"role":membership["role"]}
+                    role,access=postgres_live_http.access(db,company,user)
+                    master_access.mark_native_workspace(member,access)
+                    result.append(member)
         return result
 
     def read(self, token, path):
         user=self.user(token)
+        path,sep,query=path.partition("?")
+        if sep and (not WAREHOUSE.fullmatch(path) or len(query)>2048):
+            raise core.Problem(400,"invalid_path")
+        warehouse=WAREHOUSE.fullmatch(path)
+        if warehouse:
+            company=warehouse[1]
+            if company not in self.labels: raise core.Problem(404,"company_not_found")
+            if self.operational is None: raise core.Problem(503,"preview_unavailable")
+            with self.operational.transaction(company) as db:
+                role,access=postgres_live_http.access(db,company,user)
+                from madar import postgres_operational_reader
+                return postgres_operational_reader.warehouse(db,company,user,role,access,query,commands=self.commands is not None)
         if path == "/api/v1/me":
             return {"email":user["email"],"account_id":user["id"],"mode":"synthetic_phone_bootstrap",
                     "master":False,"appearance":dict(appearance.DEFAULT),"companies":self.companies(user)}

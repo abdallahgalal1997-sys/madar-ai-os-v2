@@ -546,6 +546,63 @@ class PhonePreviewPostgresTests(unittest.TestCase):
                     db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",(primary,version+1,json.dumps(previous),owner))
             self.assertEqual(get(statement)["balance"],initial_due-500)
             self.assertEqual(balance(get("/mobile/custody-context")),balance(initial_rep))
+            # Warehouse overlay on the same real accountant token: tenant-only
+            # function, no direct privileges, commands rechecked inside writer.
+            with closing(pg.connect(operator_dsn,SCHEMA)) as db,pg.write(db):
+                warehouse_id=pg.one(db,"SELECT user_id FROM members WHERE company=%s AND role='accountant'",primary)["user_id"]
+                warehouse_version=pg.one(db,"SELECT COALESCE(MAX(version),0)+1 AS n FROM access_releases WHERE company=%s",primary)["n"]
+                warehouse=master_access.defaults()
+                warehouse["profiles"]["store"]={"name":"Warehouse","base":"accountant","read":["warehouse"],"write":["inventory"]}
+                warehouse["assignments"][warehouse_id]="store"
+                db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",(primary,warehouse_version,json.dumps(warehouse),owner))
+            def warehouse_page(section,role="accountant",expected=200,extra=""):
+                return get("/mobile/warehouse?section="+section+extra,role,expected)
+            try:
+                member=next(c for c in request("/api/v1/me","accountant")[0]["companies"] if c["id"]==primary)
+                self.assertEqual(("accountant","warehouse"),(member["role"],member["workspace"]))
+                self.assertEqual("warehouse",next(c for c in request("/api/v1/mobile/status","accountant")[0]["companies"] if c["id"]==primary)["workspace"])
+                page=warehouse_page("stock")
+                self.assertEqual({"stock_issue","stock_approve","stock_reject"},set(page["actions"]))
+                self.assertTrue(page["items"]);self.assertTrue(all(set(x)=={"id","name","stock","reserved","available"} for x in page["items"]))
+                self.assertTrue(all(set(x)=={"id","email"} for x in warehouse_page("reps")["items"]))
+                warehouse_page("transfers")
+                # The new SECURITY DEFINER projection must fail closed even if
+                # invoked directly from the company's reader connection.
+                for foreign_company,foreign_actor in ((other,warehouse_id),(primary,rep)):
+                    with self.assertRaises(pg.DatabaseError):
+                        with runtime.operational.transaction(primary) as db:
+                            db.execute("SELECT * FROM phone_preview_warehouse_page(%s,%s,'stock',1,'')",(foreign_company,foreign_actor)).fetchall()
+                async def asgi_warehouse(query,path=prefix+"/mobile/warehouse",expected=200):
+                    authority="localhost:65432";app=PhoneASGI(runtime,authority);replies=[]
+                    async def receive():return {"type":"http.request","body":b"","more_body":False}
+                    async def send(message):replies.append(message)
+                    await app({"type":"http","scheme":"https","method":"GET","path":path,"raw_path":path.encode(),
+                        "query_string":query,"headers":[(b"host",authority.encode()),(b"cookie",cookies["accountant"].encode())]},receive,send)
+                    self.assertEqual(expected,replies[0]["status"],replies[1]["body"])
+                    return json.loads(replies[1]["body"])
+                self.assertEqual(page,asyncio.run(asgi_warehouse(b"section=stock")))
+                asyncio.run(asgi_warehouse(b"section=stock&page=1&page=2",expected=400))
+                asyncio.run(asgi_warehouse(b"section=stock",path=prefix+"/mobile/custody-context",expected=400))
+                warehouse_page("stock","rep",403)
+                warehouse_page("finance",expected=400)
+                warehouse_page("stock",expected=400,extra="&page=1&page=2")
+                request("/api/v1/companies/"+other+"/mobile/warehouse","accountant",expected=404)
+                get("/mobile/custody-context","accountant",403)
+                get("/finance-receivables","accountant",403)
+                product_row=next(x for x in page["items"] if x["available"]>0)
+                warehouse_key=str(uuid4()); issue={"rep":rep,"product":product_row["id"],"qty":1,"direction":"issue"}
+                created=post("/stock-transfers","accountant",issue,warehouse_key)
+                self.assertEqual(created,post("/stock-transfers","accountant",issue,warehouse_key))
+                post("/stock-transfers/"+created["id"]+"/reject","accountant",{})
+                post("/handovers","accountant",{"amount":1},expected=403)
+                with closing(pg.connect(operator_dsn,SCHEMA)) as db,pg.write(db):
+                    warehouse["profiles"]["store"]["write"]=[]
+                    db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",(primary,warehouse_version+1,json.dumps(warehouse),owner))
+                self.assertEqual([],warehouse_page("stock")["actions"])
+                post("/stock-transfers","accountant",issue,warehouse_key,expected=403)
+            finally:
+                with closing(pg.connect(operator_dsn,SCHEMA)) as db,pg.write(db):
+                    db.execute("INSERT INTO access_releases(company,version,config,actor) VALUES (%s,%s,%s,%s)",(primary,warehouse_version+2,json.dumps(previous),owner))
             request("/api/v1/logout","rep",{})
             post(command,"rep",receipt,receipt_key,expected=401)
             asyncio.run(asgi_command(cookies["rep"],receipt,key_header,401))

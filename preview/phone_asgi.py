@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from threading import Lock
 from types import SimpleNamespace
 
-from preview.phone_https import BootstrapDispatch, Runtime, require_neon_function_acceptance
+from preview.phone_https import BootstrapDispatch, Runtime, WAREHOUSE, require_neon_function_acceptance
 
 MAX_BODY = 8192
 AUTH_HEADERS = {b"host", b"origin", b"cookie", b"content-type", b"content-length", b"transfer-encoding", b"idempotency-key"}
@@ -108,8 +108,13 @@ class PhoneASGI:
         if method not in ("GET","POST"):
             return response(405,{"error":"method_not_allowed"})
         path=scope.get("path","")
-        if scope.get("query_string",b"") or scope.get("raw_path",path.encode("ascii"))!=path.encode("ascii"):
+        query=scope.get("query_string",b"")
+        if scope.get("raw_path",path.encode("ascii"))!=path.encode("ascii"):
             return response(400,{"error":"invalid_path"})
+        if query:
+            if method!="GET" or not WAREHOUSE.fullmatch(path) or len(query)>2048:
+                return response(400,{"error":"invalid_path"})
+            path+="?"+query.decode("ascii")
         headers=Message()
         seen=set()
         for key,value in scope.get("headers",[]):
