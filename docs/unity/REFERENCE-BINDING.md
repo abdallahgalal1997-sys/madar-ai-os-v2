@@ -102,3 +102,17 @@ Locked reference material re-read: Master/Unity archive, Al-Faris CSV/HTML hashe
 | Operational acceptance | Extended real SQLite/PostgreSQL warehouse day to check native read envelope, role and tenant denial, quantity agreement and read-only revocation; expanded real disposable synthetic TLS/ASGI test for scoped reader routine, commands and idempotency/revocation. Native pure Java test covers exact route/search/role/quantities/command list; local Java 21 compiler source/target 17 is not an Android SDK build. |
 
 No broader warehouse procurement/cost, stock adjustments, multi-location warehouse model, platform admin, or device/production acceptance is implied. Existing stock workflow and all financial records remain authoritative. No APK handoff until exact source build/operational checks and authorized hosted/device acceptance. 
+
+## V6 visual gate • 2027-01-01 • 89e2215
+Owner V6 takes priority over older visual restrictions. Keep operational screens and Android unchanged. Implement the presentation as web/unity, exported through the existing web shell, design tokens, amount normalization, Cairo day and daily balance functions. A scoped client data port supplies synthetic data only. Never wire synthetic login or client role checks to operational access. Prior Site v8, source 6f765dac, was read-only. Retain rollback in Site history.
+
+| Reference positions (group, not acceptance) | Prior web anchor → gate | Intended path and limits |
+|---|---|---|
+| App FE-0748…0849, Today 1413…1487, RepDay 1608…1627 | operatingWorkspace → shell, search, day | demo account → company → owner overview or rep plan. Pinned quick actions, keyboard and phone tabs. Defer non-journey routes and permissions. |
+| Detail 1539…1602 | customerOverview → directory/profile | scoped search → balance → activity → sale/collection with customer retained |
+| SaleComposer 1123…1178, especially 1150…1166 | salesComposer → cart | product → quantity and authorized tier price → optional receipt → confirm once. Independent ledger entries. No arbitrary price override. Owner per-piece discounts and bonus simulated. Rep terms, document discounts and payment splits deferred. |
+| OperationForm 1059…1121, CustomerStatementButton 1488…1518 | salesReceiptPanel, customerStatementPanel → receipt/ledger | check amount against due, show projection, period opening and running balance |
+| DocumentPage 0124…0139 | luxeSavedInvoice, madarDailyAccount → document | Cairo-day summary, latest closing, print. Image sharing deferred |
+| AppearanceEditor 0315…0364 | operatingAccountControl → settings | personal palette, mode and language. Company administration deferred |
+
+Only the named behaviors are in this visual gate. Ranges identify source groups, may include other elements. Per-position parity, native, operational data and all other roles remain open.
