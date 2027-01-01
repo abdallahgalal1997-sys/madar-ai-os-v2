@@ -6,7 +6,7 @@ const catalog=[
  ['سيروم فيتامين سي','Vitamin C serum',32000,6],['واقي شمس SPF 50','Sunscreen SPF 50',39000,6],
  ['شامبو للعناية بالشعر','Care shampoo',16500,12],['بلسم مغذٍّ','Nourishing conditioner',14500,12],
  ['صابون زيت الزيتون','Olive soap',6500,24],['ماء ميسيلار','Micellar water',21000,6]
-].map(([ar,en,price,pack_size],id)=>({id,ar,en,price,pack_size,wholesale_price:price-1000,active:true}))
+].map(([ar,en,price,pack_size],id)=>({id,ar,en,price,pack_size,category:[0,0,0,1,2,2,1,0][id],sku:'P-'+(101+id),wholesale_price:price-1000,active:true}))
 const dateAt=(day,offset=0)=>new Date(Date.parse(day+'T12:00:00Z')+86400000*offset).toISOString().slice(0,10)
 const total=(arr,fn)=>arr.reduce((s,x)=>s+fn(x),0)
 const lineCost=l=>l.qty*l.expected_pack_size*(l.expected_unit_price-l.discount_per_unit)
@@ -22,7 +22,12 @@ function samplePort(org,role){
  ['صيدلية الكوثر','Spring Pharmacy','العجمي','Agami'],['مخازن النيل','Nile Stores','العصافرة','Asafra'],
  ['صيدلية الريحان','Basil Pharmacy','سان ستيفانو','San Stefano'],['مركز روز','Rose Center','كفر عبده','Kafr Abdo'],
  ['المجموعة المصرية لمستحضرات العناية والتجميل','Egyptian Personal Care & Cosmetics Group','محطة الرمل','Raml Station'],['صيدلية البستان','Garden Pharmacy','الشاطبي','Shatby']]
- const customers=names.map((x,id)=>({id,code:`C-${org+1}${String(id+1).padStart(3,'0')}`,ar:x[0],en:x[1],area:x.slice(2),price_tier:id%3===1?'wholesale':'standard'})).filter(c=>role!=='rep'||c.id<6)
+ const customers=names.map((x,id)=>({id,code:`C-${org+1}${String(id+1).padStart(3,'0')}`,ar:x[0],en:x[1],area:x.slice(2),phone:'000'+String(org+1)+String(1000100+id),
+  agent:id<6?['مروان علي','Marwan Ali']:['ريم أحمد','Reem Ahmed'],
+  address:['شارع التوزيع، مبنى '+(id+1),'Distribution St, building '+(id+1)],
+  source:id%2?['ترشيح عميل','Referral']:['زيارة ميدانية','Field visit'],
+  notes:id%2?['التسليم صباحًا','Morning delivery']:['التواصل قبل التسليم','Call before delivery'],
+  lastContact:dateAt(today,-id-1),price_tier:id%3===1?'wholesale':'standard'})).filter(c=>role!=='rep'||c.id<6)
  const find=id=>customers.find(c=>c.id===id)
  const price=(p,c)=>p[c.price_tier+'_price']||p.price
  const seed=()=>{
@@ -62,18 +67,59 @@ function samplePort(org,role){
   return structuredClone(state.drafts[k]||{lines:[],amount:''})
  }
  const moneyValue=s=>/^\d{1,10}(\.\d{1,2})?$/.test(s)?Math.round(Number(s)*100):NaN
+
+ // The split is metadata of one simulated receipt. Never post one ledger entry per method.
+ function payment(d,receipt){
+  if(!receipt)return {parts:[]}
+  const parts=(d.parts?.length?d.parts:[{method:'cash',amount:d.amount}]).map(p=>({...p,amount:moneyValue(p.amount)}))
+  if(parts.some(p=>!['cash','bank','wallet','instapay'].includes(p.method)||p.method!=='cash'&&p.account!=='company-'+p.method||String(p.reference||'').length>60))return {error:'method'}
+  if(parts.some(p=>!Number.isSafeInteger(p.amount)||p.amount<=0)||total(parts,p=>p.amount)!==receipt)return {error:'split'}
+  return {parts}
+ }
+ function allocate(lines,discount,subtotal){
+  let running=0,allocated=0
+  return lines.map(line=>{
+   running+=lineCost(line)
+   const next=Number(BigInt(discount)*BigInt(running)/BigInt(subtotal))
+   const allocated_discount=next-allocated
+   allocated=next
+   return {...line,allocated_discount}
+  })
+ }
+ function tasks(id){
+  if(!find(id))throw Error('scope')
+  return structuredClone((state.followups||[]).filter(x=>x.customer===id))
+ }
+ function follow(id,action,data){
+  if(!find(id))throw Error('scope')
+  const items=structuredClone(state.followups||[]),item=items.find(x=>x.customer===id&&x.key===data.key)
+  const valid=s=>typeof s==='string'&&s.trim()&&s.length<=250
+  if(action!=='done'&&(!/^\d{4}-\d{2}-\d{2}$/.test(data.date)||data.date<today||dateAt(data.date)!==data.date))throw Error('date')
+  if(action==='add'&&valid(data.note)&&['general','collection','visit'].includes(data.reason)){
+   items.push({key:items.length+1,customer:id,date:data.date,reason:data.reason,note:data.note.trim(),created:today})
+  }else if(item&&!item.outcome&&action==='done'&&valid(data.outcome)){
+   item.outcome=data.outcome.trim();item.completed=today
+  }else if(item&&!item.outcome&&action==='later'&&item.date!==data.date)item.date=data.date
+  else throw Error('followup')
+  save({...state,followups:items})
+ }
+
  function quote(id,mode,d){
   const c=find(id),sale=mode==='sale'
   if(!c||(!sale&&mode!=='pay')||(sale&&role==='accountant'))throw Error('scope')
   const lines=d.lines, opening=account(id).balance
   const receipt=(!d.amount&&sale)?0:moneyValue(d.amount)
-  const net=total(lines,lineCost), remaining=opening+net-receipt
+  const gross=total(lines,l=>l.qty*l.expected_pack_size*l.expected_unit_price),subtotal=total(lines,lineCost)
+  const discount=d.document_discount??0,net=subtotal-discount,remaining=opening+net-receipt
+  const tender=payment(d,receipt)
   let error=''
   if(sale&&!lines.length)error='empty'
   else if(lines.some(l=>{const p=catalog[l.product];return !p||!Number.isInteger(l.qty)||l.qty<1||l.expected_unit_price!==price(p,c)||l.expected_pack_size!==(l.unit==='carton'?p.pack_size:1)||!Number.isSafeInteger(l.bonus_qty)||l.bonus_qty<0||l.qty*l.expected_pack_size+l.bonus_qty>available(p)}))error='stock'
   else if(lines.some(l=>!Number.isSafeInteger(l.discount_per_unit)||l.discount_per_unit<0||l.discount_per_unit>=l.expected_unit_price||(role!=='owner'&&(l.discount_per_unit||l.bonus_qty))))error='terms'
-  else if(!Number.isSafeInteger(receipt)||((!sale||d.amount)&&receipt<=0)||remaining<0)error='amount'
-  return {opening,net,receipt,remaining,error,rev:state.seq}
+  else if(!Number.isSafeInteger(discount)||discount<0||discount&&(!sale||role!=='owner'||discount>=subtotal))error='document'
+  else if(!Number.isSafeInteger(receipt)||((!sale||d.amount||d.collect)&&receipt<=0)||remaining<0)error='amount'
+  else if(tender.error)error=tender.error
+  return {opening,net,receipt,remaining,error,rev:state.seq,parts:tender.parts,gross,subtotal,discount}
  }
  function post(id,mode,d,rev){
   if(cairoDate.format(new Date())!==today)throw Error("day changed")
@@ -82,13 +128,19 @@ function samplePort(org,role){
   const next=structuredClone(state)
   const push=(kind,debit,credit,lines,invoice)=>next.entries.push({id:++next.seq,customer:id,posted_at:new Date().toISOString(),kind,lines,debit,credit,invoice})
   const invoice=q.net?next.seq+1:null
-  if(q.net)push('invoice',q.net,0,d.lines)
-  if(q.receipt)push('receipt',0,q.receipt,[],invoice)
+  if(q.net){
+   push('invoice',q.net,0,allocate(d.lines,q.discount,q.subtotal))
+   next.entries.at(-1).document_discount=q.discount
+  }
+  if(q.receipt){
+   push('receipt',0,q.receipt,[],invoice)
+   next.entries.at(-1).parts=q.parts
+  }
   delete next.drafts[draftKey(id,mode)]
   save(next)
   return invoice
  }
- return {today,customers,find,events,price,available,account,draft,quote,post,canSell:role!=='accountant',
+ return {tasks,follow,today,customers,find,events,price,available,account,draft,quote,post,canSell:role!=='accountant',
   seen:()=>state.read[role]||0,mark:()=>save({...state,read:{...state.read,[role]:state.seq}}),
   visited:id=>state.visits[id]===today,visit:id=>{if(role==='rep'&&find(id))save({...state,visits:{...state.visits,[id]:today}})}}
 }

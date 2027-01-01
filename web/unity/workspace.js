@@ -2,6 +2,7 @@
 'use strict'
 const $=s=>document.querySelector(s), root=$('#workspace'), modal=$('dialog')
 const paths={
+ download:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',share:'M10 13l5-5m-5-2h7v7M7 6H4v14h14v-4',
  up:'M5 15l7-7 7 7',more:'M4 12h.25M12 12h.25M20 12h.25',star:'M12 3l3 6 6.5 1-4.75 4.6L18 21l-6-3.2L6 21l1.25-6.4L2.5 10 9 9Z',
  home:'M3 10 12 3l9 7v10h-6v-7H9v7H3Z',users:'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3q5 0 5 6',
  doc:'M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21ZM9 8h6m-6 4h5',coin:'M3 6h18v13H3zM15 12.5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M6 12.5h.1M18 12.5h.1',
@@ -94,7 +95,7 @@ function shell(content){
  <div class="spacer"></div>${ib('quick','plus',t('إجراءات سريعة','Quick actions'),'desktopQuick')}<span class="sample">${demo()}</span>${ib('alerts','bell',alerts(),'ghost '+(unread()?'dot':''))}${btn('choose',`<span class="avatar">${t('ع','A')}</span><span>${t('عمر عادل','Omar Adel')}</span>${icon('down')}`,'','user ghost',`aria-label="${t('مساحة العمل','Workspace')}"`)}</header>
  <div id="offline" role="status" ${navigator.onLine?'hidden':''}>${t('غير متصل · المحاكاة محلية ولا تتم مزامنتها','Offline · Local simulation, no sync')}</div>
  <article>${content}</article></div>
- <nav class="bottom">${[...navItems().slice(0,2),['quick',t('إجراء','Quick actions'),'plus'],navItems()[2],navItems().at(-1)].map(([a,l,k])=>btn(a,a==='activity'?t('الحركات','Activity'):l,k,'ghost',`aria-label="${l}" ${page===a?'aria-current="page"':''}`)).join('')}</nav></div>`
+ <nav class="bottom">${[...navItems().slice(0,2),role==='rep'?['pick:sale',t('بيع','Sell'),'plus']:['quick',t('إجراء','Quick actions'),'plus'],navItems()[2],role==='rep'?['menu',t('المزيد','More'),'menu']:navItems().at(-1)].map(([a,l,k])=>btn(a,a==='activity'?t('الحركات','Activity'):l,k,'ghost',`aria-label="${l}" ${page===a?'aria-current="page"':''}`)).join('')}</nav></div>`
 }
 function heading(title,sub='',tools=''){
  return `<div class="heading"><div><h1 tabindex="-1">${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}</div><div class="actions">${tools}</div></div>`
@@ -216,7 +217,7 @@ function overview(){
 }
 
 const norm=s=>madarArabicAmount(s).toLowerCase().replace(/[أإآ]/g,'ا').replace(/[َ-ْ]/g,'').trim()
-const matches=(c,q)=>norm([c.ar,c.en,c.code,...c.area].join(' ')).includes(norm(q))
+const matches=(c,q)=>norm([c.ar,c.en,c.code,c.phone,...c.agent,...c.area].join(' ')).includes(norm(q))
 const searchField=(placeholder,value='',fieldId='query')=>`<label class="field">${icon('search')}<input type="search" id="${fieldId}" autocomplete="off" aria-label="${placeholder}" placeholder="${placeholder}" value="${esc(value)}"></label>`
 
 // Preferences shape the view only. Available actions are derived from the active role.
@@ -276,7 +277,7 @@ ${active?btn('bookmark',t('حفظ الفلتر','Save filter'),'star','ghost')+b
  ${views.map((x,i)=>`<span class="saved">${btn('apply:'+i,esc(x.title),'','ghost',`aria-pressed="${x.filter===filter&&x.query===query&&x.sort===sort}"`)}${ib('forget:'+i,'x',t('حذف الفلتر ','Remove filter ')+esc(x.title),'ghost')}</span>`).join('')}</div>`
 }
 function filterDialog(){
- const title=[query.trim(),filter==='all'?'':({debt:t('مديونيات','Outstanding'),clear:t('مسدّد','Settled'),invoice:t('فواتير','Invoices'),receipt:t('تحصيلات','Payments')})[filter],sort?t('الأعلى أولًا','Highest first'):''].filter(Boolean).join(' · ')
+ const title=[query.trim(),filter==='all'?'':({debt:t('مديونيات','Outstanding'),clear:t('مسدّد','Settled'),follow:t('متابعات','Follow-ups'),visit:t('زيارات','Visits'),invoice:t('فواتير','Invoices'),receipt:t('تحصيلات','Payments')})[filter],sort?t('الأعلى أولًا','Highest first'):''].filter(Boolean).join(' · ')
  showDialog(t('حفظ الفلتر','Save filter'),`<label>${t('اسم الفلتر','Filter name')}<input id="savedName" value="${esc(title.slice(0,36))}" maxlength="36" autocomplete="off"></label><p role="alert" id="saveError"></p>${btn('savefilter',t('حفظ','Save'),'check','primary wide')}`)
  $('#savedName').select()
 }
@@ -326,25 +327,25 @@ function customerGrid(rows){
  <div class="lineup colheads"><span>${t('العميل','Customer')}</span>${cols.map(([,l])=>`<span>${l}</span>`).join('')}<span>${t('إجراءات','Actions')}</span></div>
  ${list(rows,c=>{
   const paid=api.account(c.id).entries.filter(e=>e.kind==='receipt').at(-1)
-  const val={area:area(c),code:`<bdi>${c.code}</bdi>`,amount:`<b>${cash(due(c))}</b>`,last:paid?date(paid.posted_at):'—'}
-  return `<div class="lineup accountRow">${btn('profile:'+c.id,avatar(c)+`<strong>${name(c)}</strong>`,'','ghost customerName')}
+  const val={area:area(c)+`<small class="lastInfo">${t("آخر تواصل","Last contact")} · ${date(contactDay(c))}</small>`,code:`<bdi>${c.code}</bdi>`,amount:`<b>${cash(due(c))}</b>`,last:paid?date(paid.posted_at):'—'}
+  return `<div class="lineup accountRow">${btn('profile:'+c.id,avatar(c)+`<span><strong>${name(c)}</strong><small>${assigned(c)} · <bdi>${c.phone}</bdi></small></span>`,'','ghost customerName')}
    <span class="clientMeta">${cols.filter(([k])=>k!=='amount').map(([k,l])=>`<span class="info ${k}"><small>${l}</small>${val[k]}</span>`).join('')}</span>
    ${cols.some(([k])=>k==='amount')?`<span class="info amount">${val.amount}</span>`:''}
    <div class="shortrow">${quick(c)}</div></div>`
  })}</div>`
 }
 function customerTools(c){
- showDialog(name(c),`<p class="sub">${area(c)} · ${c.code}</p>${summaryLine(t('مستحق','Outstanding'),due(c),true)}
+ showDialog(name(c),`<p class="sub">${assigned(c)} · ${area(c)} · ${c.code} · <bdi>${c.phone}</bdi></p>${summaryLine(t('مستحق','Outstanding'),due(c),true)}
  <div class="choices">${btn('profile:'+c.id,t('فتح ملف العميل','Open customer'),'users')}${btn('ledger:'+c.id,ledgerName(),'doc')}
  ${api.canSell?btn('sale:'+c.id,saleName(),'plus','primary'):''}${btn('pay:'+c.id,payName(),'coin','',due(c)?'':'disabled')}</div>`)
 }
 
 function directory(){
- const rows=api.customers.filter(c=>matches(c,query)&&(filter==='all'||(filter==='debt'?due(c)>0:!due(c))))
+ const rows=api.customers.filter(c=>matches(c,query)&&(filter==='all'||(filter==='debt'?due(c)>0:filter==='follow'?api.tasks(c.id).some(x=>!x.outcome):filter==='visit'?api.visited(c.id):!due(c))))
  if(sort)rows.sort((a,b)=>due(b)-due(a))
  offset=Math.min(offset,8*Math.floor(Math.max(0,rows.length-1)/8))
- return heading(dirName(),`${rows.length} ${t('حساب','accounts')}`,actions())+`<section class="panel"><div class="filters">${searchField(t('الاسم أو الكود أو المنطقة','Name, code or district'),query)}
- <select id="filter" aria-label="${t('الرصيد','Balance')}">${[['all',t('كل الأرصدة','All balances')],['debt',t('عليهم مستحقات','Outstanding')],['clear',t('مسدّد بالكامل','Settled')]].map(([v,l])=>`<option value="${v}" ${v===filter?'selected':''}>${l}</option>`).join('')}</select>
+ return heading(dirName(),`${rows.length} ${t('حساب','accounts')}`,actions())+`<section class="panel"><div class="filters">${searchField(t('الاسم، الهاتف، الكود أو المنطقة','Name, phone, code or district'),query)}
+ <select id="filter" aria-label="${t('تصفية العملاء','Filter customers')}">${[['all',t('كل العملاء','All customers')],['debt',t('عليهم مستحقات','Outstanding')],['clear',t('مسدّد بالكامل','Settled')],['follow',t('متابعات مفتوحة','Open follow-ups')],['visit',t('زيارات اليوم','Visited today')]].map(([v,l])=>`<option value="${v}" ${v===filter?'selected':''}>${l}</option>`).join('')}</select>
  ${btn('sort',sort?t('الأعلى مديونية','Highest due'):t('حسب الكود','By code'),'down')}${columnsButton()}</div>
  ${filtersBar()}${customerGrid(rows.slice(offset,offset+8))}${pager(rows,8)}</section>`
 }
@@ -355,22 +356,71 @@ function activity(){
  const rows=events().filter(e=>matches(api.find(e.customer),query)||String(e.id).includes(norm(query))).filter(e=>filter==='all'||filter===e.kind)
  return heading(titles().activity,`${rows.length} ${t('حركة','entries')}`,actions())+`<section class="panel"><div class="filters">${searchField(t('العميل أو رقم الحركة','Customer or reference'),query)}${['all','invoice','receipt'].map((x,i)=>btn('type:'+x,[t('الكل','All'),t('الفواتير','Invoices'),t('التحصيلات','Collections')][i],'','ghost',`aria-pressed="${filter===x}"`)).join('')}</div>${filtersBar()}${recent(rows.slice(offset,offset+10))}${pager(rows,10)}</section>`
 }
-const backClient=c=>btn('profile:'+c.id,name(c),'back','ghost text crumb')
+const backClient=c=>originLedger?btn('statementBack',ledgerName(),'back','ghost text crumb')+btn('profile:'+c.id,name(c),'','ghost profileJump'):btn('profile:'+c.id,name(c),'back','ghost text crumb')
 
-function profile(c){
- const account=api.account(id), rows=account.entries.filter(e=>e.kind!=='opening_balance').reverse()
- const day=madarDailyAccount(account,api.today),last=rows.find(e=>e.credit),openDraft=api.canSell&&api.draft(id,'sale').lines.length
- const tools=`${api.canSell?btn('sale:'+id,openDraft?t('استكمال الفاتورة','Resume invoice'):saleName(),openDraft?'clock':'plus','primary'):''}${btn('pay:'+id,payName(),'coin','',due(c)?'':'disabled')}`
- return heading(name(c),`${area(c)} · <bdi>${c.code}</bdi> · ${c.price_tier==='wholesale'?t('جملة','Wholesale'):t('سعر أساسي','Standard price')}`,tools)+
- `<div class="split"><div><section class="night accountHero"><span>${t('الرصيد المستحق','Outstanding')}</span><strong class="big">${cash(due(c),true)}</strong>
- ${day?summaryLine(t('رصيد أول اليوم','Day opening'),day.opening)+summaryLine(t('مبيعات اليوم','Sales today'),day.invoices)+summaryLine(t('تحصيلات اليوم','Paid today'),day.receipts):''}
- ${btn('ledger:'+id,ledgerName()+icon('next'),'doc','wide')}</section>
- ${role==='rep'?btn('visit',api.visited(id)?t('تمت الزيارة','Visited'):t('إنهاء الزيارة','Complete visit'),'check','wide visit',api.visited(id)?'disabled':''):''}
- ${last?`<div class="lastPaid">${icon('clock')}<span>${t('آخر تحصيل','Last payment')} · ${date(last.posted_at)}</span><b>${cash(last.credit)}</b></div>`:''}</div>
- <section class="panel">${rowTitle(t('آخر الحركات','Recent activity'))}${recent(rows.slice(0,8),true)}</section></div>`
+
+let section='overview',group='all',originLedger=false
+const assigned=c=>c.agent[+en]
+const contactDay=c=>[c.lastContact,...api.tasks(c.id).map(x=>x.completed||''),api.visited(c.id)?api.today:''].sort().at(-1)
+const reasons=()=>({general:t('متابعة عامة','General'),collection:t('تحصيل','Payment'),visit:t('زيارة','Visit')})
+function sections(action,items,selected,label){
+ return `<div class="segments" role="group" aria-label="${label}">${items.map(([k,l])=>btn(action+':'+k,l,'','ghost',`aria-pressed="${selected===k}"`)).join('')}</div>`
 }
+function facts(c){
+ const rows=[[t('اسم النشاط','Business'),name(c)],[t('آخر تواصل','Last contact'),date(contactDay(c))],[t('الهاتف التجريبي','Sample phone'),`<bdi>${c.phone}</bdi>`],[t('المنطقة','District'),area(c)],[t('العنوان','Address'),c.address[+en]],[t('المصدر','Source'),c.source[+en]],[t('ملاحظات العميل','Notes'),c.notes[+en]]]
+ return `<section class="panel facts"><h2>${t('بيانات العميل','Customer information')}</h2><dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`
+}
+function followups(c){
+ const all=api.tasks(id).sort((a,b)=>Number(!!a.outcome)-Number(!!b.outcome)||a.date.localeCompare(b.date))
+ return `<section class="panel followup">${rowTitle(t('المتابعات','Follow-ups'),'follow',t('إضافة متابعة','Add follow-up'))}
+ ${api.visited(id)?`<p>${icon('check')} ${t('تمت زيارة اليوم','Visited today')}</p>`:''}
+ ${all.length?all.map(x=>`<div class="followCard"><div class="row"><b>${reasons()[x.reason]}</b><span>${date(x.date,true)}</span></div>
+ <p>${esc(x.note)}</p>${x.outcome?`<b class="good">${t('تمت','Completed')} · ${esc(x.outcome)}</b>`:`<div class="shortrow">${btn('complete:'+x.key,t('إغلاق المتابعة','Complete'),'check')}${btn('later:'+x.key,t('تأجيل','Reschedule'),'day')}</div>`}</div>`).join(''):`<p class="sub">${t('لا توجد متابعات مسجلة','No follow-ups yet')}</p>`}</section>`
+}
+function schedule(action,key){
+ const item=api.tasks(id).find(x=>x.key===key)
+ const adding=action==='follow',done=action==='complete'
+ showDialog(adding?t('إضافة متابعة','Add follow-up'):done?t('إغلاق المتابعة','Complete follow-up'):t('تأجيل المتابعة','Reschedule'),`<div class="followForm"><b>${name(api.find(id))}</b>
+ ${item?`<p>${esc(item.note)}</p>`:''}
+ ${done?'':`<label>${t('موعد المتابعة','Due date')}<input id="followDate" type="date" min="${api.today}" value="${item?.date||api.today}"></label>`}
+ ${adding?`<label>${t('السبب','Reason')}<select id="reason">${Object.entries(reasons()).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>`:''}
+ ${done||adding?`<label>${done?t('نتيجة المتابعة','Outcome'):t('البيان','Note')}<input id="followNote" maxlength="250" required autocomplete="off"></label>`:''}
+ <p id="followError" role="alert"></p>${btn('saveFollow:'+(item?.key||0),t('حفظ','Save'),'check','primary wide',`data-op="${adding?'add':done?'done':'later'}"`)}</div>`)
+}
+function saveFollow(key,action){
+ const note=$('#followNote')?.value||''
+ try{
+  api.follow(id,action,{key,date:$('#followDate')?.value,reason:$('#reason')?.value,note,outcome:note})
+  section='followup';render(true);toast(t('تم حفظ المتابعة في المحاكاة','Follow-up saved in simulation'))
+ }catch{$('#followError').textContent=t('راجع البيان وموعد المتابعة. اختر تاريخًا جديدًا عند التأجيل.','Check the note and date. Rescheduling requires a different date.')}
+}
+function profile(c){
+ const account=api.account(id),rows=account.entries.filter(e=>e.kind!=='opening_balance').reverse()
+ const day=madarDailyAccount(account,api.today),last=rows.find(e=>e.credit),openDraft=api.canSell&&api.draft(id,'sale').lines.length
+ const tools=`${api.canSell?btn('sale:'+id,openDraft?t('استكمال الفاتورة','Resume invoice'):t('بيع مباشر','Direct sale'),openDraft?'clock':'plus','primary'):''}${btn('pay:'+id,t('تحصيل','Collect'),'coin','',due(c)?'':'disabled')}${btn('follow',t('متابعة','Follow up'),'day')}`
+ const identity=`<section class="profileHead"><div class="monogram">${avatar(c)}</div><div><h1 tabindex="-1">${name(c)}</h1>
+ <span>${assigned(c)} · ${area(c)} · <bdi>${c.code}</bdi></span></div>
+ <div class="profileDue"><small>${due(c)?t('مستحق عليه','Amount due'):t('مسدّد','Settled')}</small><strong>${cash(due(c),true)}</strong></div></section>`
+ const tabs=sections('section',[['overview',t('نظرة عامة','Overview')],['sales',t('المبيعات','Sales')],['account',t('الحساب','Account')],['followup',t('المتابعات والبيانات','Follow-ups & data')]],section,t('أقسام العميل','Customer sections'))
+ const links=`<div class="profileLinks">${tools}${btn('ledger:'+id,ledgerName(),'doc')}${role==='rep'?btn('visit',api.visited(id)?t('تمت الزيارة','Visited'):t('إنهاء الزيارة','Complete visit'),'check','',api.visited(id)?'disabled':''):''}</div>`
+ const sales=rows.filter(e=>e.kind==='invoice')
+ const summary=`<section class="panel daySummary"><h2>${t('حساب اليوم','Today’s account')}</h2>${day?summaryLine(t('رصيد أول اليوم','Day opening'),day.opening)+summaryLine(t('مبيعات اليوم','Sales today'),day.invoices)+summaryLine(t('تحصيلات اليوم','Collected today'),day.receipts):''}
+ ${last?`<div class="lastPaid">${icon('clock')}<span>${t('آخر تحصيل','Last payment')} · ${date(last.posted_at)}</span><b>${cash(last.credit)}</b></div>`:''}</section>`
+ const transactions=(label,list)=>`<section class="panel">${rowTitle(label)}${recent(list,true)}</section>`
+ const body=section==='sales'?`<div class="customerSplit"><section class="panel daySummary">${rowTitle(t('ملخص المبيعات','Sales summary'))}${summaryLine(t('إجمالي الفواتير','Invoice total'),total(sales,e=>e.debit),true)}
+ <p class="sub">${sales.length} ${t('فاتورة','invoices')} · ${c.price_tier==='wholesale'?t('سعر الجملة','Wholesale'):t('السعر الأساسي','Standard pricing')}</p></section>${transactions(t('الفواتير','Invoices'),sales)}</div>`:
+ section==='account'?`<div class="customerSplit">${summary}<section class="panel daySummary">${rowTitle(t('حركة الحساب','Account activity'))}
+ ${summaryLine(t('الرصيد الافتتاحي','Opening balance'),total(account.entries.filter(e=>e.kind==='opening_balance'),e=>e.debit-e.credit))}
+ ${summaryLine(t('إجمالي المبيعات','Total sales'),total(rows,e=>e.debit))}${summaryLine(t('إجمالي التحصيلات','Total payments'),total(rows,e=>e.credit))}
+ ${recent(rows,true)}</section></div>`:
+ section==='followup'?`<div class="customerSplit">${followups(c)}${facts(c)}</div>`:
+ `<div class="customerSplit"><div>${summary}${facts(c)}</div>${transactions(t('آخر الحركات','Recent activity'),rows.slice(0,8))}</div>`
+ return identity+links+tabs+body
+}
+
+
 function quickItems(c,q=''){
- const items=catalog.filter(p=>norm(p.ar+' '+p.en).includes(norm(q)))
+ const items=catalog.filter(p=>matchProduct(p,q))
  return list(items,p=>{
   const line=draft.lines.find(l=>l.product===p.id)
   const available=api.available(p)
@@ -380,44 +430,204 @@ function quickItems(c,q=''){
 }
 function catalogPane(c){
  return `<section class="panel items"><div class="row cap"><h2>${t('اختر الأصناف','Select items')}</h2>${btn('catalog',t('كل الأصناف','All products')+icon('next'),'','ghost text')}</div>
- <label class="field">${icon('search')}<input id="sku" type="search" placeholder="${t('بحث سريع عن صنف','Find an item')}" autocomplete="off" aria-label="${t('بحث الأصناف','Product search')}"></label><div id="quickItems">${quickItems(c)}</div></section>`
+ <label class="field">${icon('search')}<input id="sku" type="search" placeholder="${t('بحث سريع عن صنف','Find an item')}" autocomplete="off" aria-label="${t('بحث الأصناف','Product search')}"></label>${chooseGroup()}<div id="quickItems">${quickItems(c)}</div></section>`
 }
 function dock(){
  const q=api.quote(id,page,draft)
- return `<div class="dock"><span>${t('صافي الفاتورة','Net total')}<b>${cash(q.error&&q.error!=='amount'?NaN:q.net,true)}</b></span>
+ return `<div class="dock"><span>${t('صافي الفاتورة','Net total')}<b>${cash(q.error&&!['amount','method','split'].includes(q.error)?NaN:q.net,true)}</b></span>
  ${btn(q.error?'checkout':'review',t('مراجعة الفاتورة','Review invoice')+icon('arrow'),'','primary')}</div>`
 }
 
 function summaryLine(label,n,strong=false){
  return `<div class="row ${strong?'total':''}"><span>${label}</span><b>${cash(n,true)}</b></div>`
 }
-function ledger(c){
- const a=api.account(id)
- let balance=balanceOf(a.entries.filter(e=>from&&luxeInvoiceDay(e.posted_at)<from))
- const opening=balance
+
+const netLine=l=>lineCost(l)-(l.allocated_discount||0)
+const detailsFor=e=>e.lines.map(l=>`<div class="partSummary"><span>${name(catalog[l.product])}<small>${l.qty*l.expected_pack_size} × ${fmt(l.expected_unit_price-l.discount_per_unit,true)}${l.bonus_qty?' + '+l.bonus_qty+' '+t('بونص','free'):''}${l.allocated_discount?' · '+t('خصم','Discount')+' '+fmt(l.allocated_discount):''}</small></span><b>${cash(netLine(l),true)}</b></div>`).join('')
+function periodData(c){
+ const a=api.account(c.id)
+ const opening=balanceOf(a.entries.filter(e=>from&&luxeInvoiceDay(e.posted_at)<from))
  const rows=a.entries.filter(e=>(!from||luxeInvoiceDay(e.posted_at)>=from)&&(!until||luxeInvoiceDay(e.posted_at)<=until))
- return heading(ledgerName(),name(c),btn('print',t('طباعة','Print'),'print','primary'))+
- `<section class="panel sheet"><div class="filters dateset">${[['from',t('من','From'),from],['until',t('إلى','To'),until]].map(([k,l,v])=>`<label>${l}<input type="date" id="${k}" value="${v}"></label>`).join('')}${btn('clear',t('كل الفترات','All dates'))}</div>
- ${from&&until&&from>until?`<p role="alert">${t('راجع ترتيب التواريخ','Check date order')}</p>`:
- `${summaryLine(t('رصيد أول المدة','Opening balance'),opening)}
- <table><thead><tr>${[t('الحركة','Entry'),t('مدين','Debit'),t('دائن','Credit'),t('الرصيد','Balance')].map(s=>`<th>${s}</th>`).join('')}</tr></thead><tbody>${rows.map(e=>{
+ return {opening,rows,closing:opening+balanceOf(rows),current:a.balance}
+}
+function documentTools(){
+ return btn('print',t('طباعة / PDF','Print / PDF'),'print','primary')+btn('prepare',t('تحميل ومشاركة','Save & share'),'download')
+}
+function ledger(c){
+ const {opening,rows,closing,current}=periodData(c)
+ let balance=opening
+ const invalid=from&&until&&from>until
+ return heading(ledgerName(),`${name(c)} · ${c.code}`,invalid?'':documentTools())+
+ `<section class="panel sheet"><div class="stamp row"><b>${company()}</b><small>${demo()}</small></div>
+ <div class="filters dateset">${[['from',t('من','From'),from],['until',t('إلى','To'),until]].map(([k,l,v])=>`<label>${l}<input type="date" id="${k}" value="${v}"></label>`).join('')}${btn('clear',t('كل الفترات','All dates'))}</div>
+ ${invalid?`<p role="alert">${t('راجع ترتيب التواريخ','Check date order')}</p>`:
+ `<div class="row periodLabel"><span>${from||'…'} — ${until||t('اليوم','Today')}</span><span>${rows.length} ${t('حركة','entries')}</span></div>
+ ${summaryLine(t('رصيد أول المدة','Opening balance'),opening)}
+ <table class="movement"><thead><tr>${[t('الحركة','Entry'),t('مدين','Debit'),t('دائن','Credit'),t('الرصيد','Balance')].map(s=>`<th>${s}</th>`).join('')}</tr></thead><tbody>${rows.map(e=>{
  balance+=e.debit-e.credit
- return `<tr><td>${e.kind==='invoice'?btn('invoice:'+e.id,evName(e)+' #'+e.id,'','ghost text'):evName(e)+' #'+e.id}<small>${date(e.posted_at)}</small></td><td>${e.debit?fmt(e.debit):'—'}</td><td>${e.credit?fmt(e.credit):'—'}</td><td><b>${fmt(balance)}</b></td></tr>`}).join('')}</tbody></table>
- ${rows.length?'':list([],()=>{})}${summaryLine(t('رصيد آخر المدة','Closing balance'),balance,true)}${summaryLine(t('الرصيد الحالي','Current balance'),a.balance)}`}</section>`
+ const title=evName(e)+' #'+e.id
+ const line=e.kind==='invoice'?detailsFor(e):paymentText(e.parts)
+ return `<tr><td>${e.kind==='invoice'?btn('invoice:'+e.id,title,'','ghost text'):title}<small>${date(e.posted_at)}</small></td><td>${e.debit?fmt(e.debit):'—'}</td><td>${e.credit?fmt(e.credit):'—'}</td><td><b>${fmt(balance)}</b></td></tr>
+ ${line?`<tr class="expander"><td colspan="4"><details><summary>${e.kind==='invoice'?t('تفاصيل الأصناف','Items'):t('وسائل التحصيل','Payment methods')}</summary>${line}</details></td></tr>`:''}`}).join('')}</tbody></table>
+ ${rows.length?'':list([],()=>{})}${summaryLine(t('رصيد آخر المدة','Closing balance'),closing,true)}${summaryLine(t('الرصيد الحالي','Current balance'),current)}`}</section>`
+}
+function statementLines(c){
+ const lines=[]
+ const pair=(label,value)=>lines.push([label,fmt(value,true)])
+ function items(e){
+  for(const l of e.lines){
+   lines.push([name(catalog[l.product])+'   '+l.qty*l.expected_pack_size+' × '+fmt(l.expected_unit_price-l.discount_per_unit,true)+(l.bonus_qty?' + '+l.bonus_qty+' '+t('بونص','free'):'')+(l.allocated_discount?'   '+t('خصم ','Discount ')+fmt(l.allocated_discount):''),fmt(netLine(l),true)])
+  }
+ }
+ function parts(e){
+  for(const p of e.parts||[])pair(methods()[p.method]+(p.account?' · '+methodAccount(p.method):'')+(p.reference?' · '+p.reference:''),p.amount)
+ }
+ if(page==='ledger'){
+  const {opening,rows,closing,current}=periodData(c)
+  let balance=opening
+  lines.push([`${from||'…'} — ${until||api.today}`,String(rows.length)+' '+t('حركة','entries')])
+  pair(t('رصيد أول المدة','Opening'),opening)
+  for(const e of rows){
+   balance+=e.debit-e.credit
+   pair(`${luxeInvoiceDay(e.posted_at)}   ${evName(e)} #${e.id} · ${e.credit?t('دائن','Credit'):t('مدين','Debit')}`,e.credit||e.debit)
+   items(e);parts(e);pair(t('الرصيد بعد الحركة','Balance after entry'),balance)
+  }
+  pair(t('رصيد آخر المدة','Closing'),closing);pair(t('الرصيد الحالي','Current balance'),current)
+ }else{
+  const a=api.account(c.id),e=a.entries.find(x=>x.id===docId),day=luxeInvoiceDay(e.posted_at),d=madarDailyAccount(a,day)
+  lines.push([day,`#${e.id}`]);items(e)
+  pair(t('قيمة الفاتورة','Invoice total'),e.debit)
+  pair(t('رصيد أول اليوم','Opening balance'),d.opening)
+  pair(t('فواتير اليوم شاملة هذه الفاتورة','Day sales incl. invoice'),d.invoices)
+  pair(t('المحصّل اليوم','Paid today'),d.receipts)
+  a.entries.filter(x=>x.credit&&luxeInvoiceDay(x.posted_at)===day).forEach(parts)
+  pair(t('المتبقي بنهاية اليوم','Day balance'),d.closing)
+  pair(t('الرصيد الحالي','Current balance'),a.balance)
+ }
+ return lines
+}
+let images=[]
+async function prepareImages(){
+ const c=api.find(id),title=titles()[page],lines=statementLines(c),count=Math.ceil(lines.length/18)
+ const files=[]
+ showDialog(t('تحميل ومشاركة','Save & share'),`<div id="prepared" role="status">${t('جارٍ تجهيز الصور…','Preparing images…')}</div>`)
+ const area=$('#prepared')
+ try{
+  await document.fonts.ready
+  for(let i=0;i<count;i++){
+   if(!area.isConnected)return
+   const rows=lines.slice(i*18,i*18+18)
+   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')
+   canvas.width=1200;canvas.height=358+rows.length*80
+   ctx.fillStyle='#fff';ctx.fillRect(0,0,1200,canvas.height)
+   ctx.fillStyle='#112b4d';ctx.fillRect(0,0,1200,150)
+   function line(label,value,y,color,size,bold=false){
+    ctx.fillStyle=color;ctx.font=(bold?'700 ':'')+size+'px Arial,Madar,sans-serif'
+    ctx.direction=en?'ltr':'rtl';ctx.textAlign=en?'left':'right'
+    ctx.fillText(label,en?56:1144,y,785)
+    ctx.textAlign=en?'right':'left';ctx.direction='ltr';ctx.fillText(value,en?1144:56,y,285)
+   }
+   line(title,'MADAR OS',65,'#ffffff',40,true)
+   line(company()+' · '+demo(),`${i+1} / ${count}`,119,'#e9c875',28)
+   line(name(c)+' · '+c.code,'EGP',220,'#102b4e',36,true)
+   rows.forEach(([label,v],j)=>{
+    ctx.fillStyle=j%2?'#ffffff':'#f2f5fa';ctx.fillRect(34,256+80*j,1132,80)
+    line(label,v,308+j*80,'#132c4a',28)
+   })
+   line(demo(),api.today,canvas.height-38,'#566980',24)
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+   if(!blob)throw Error('image')
+   files.push(new File([blob],`MADAR-${page}-${c.code}-${docId||api.today}-${i+1}.png`,{type:'image/png'}))
+  }
+  if(!area.isConnected)return
+  images=files
+  area.innerHTML=`<p>${name(c)} · ${title} · ${demo()}</p>`+files.map((_,i)=>btn('download:'+i,t('تحميل الصورة ','Download image ')+(i+1)+' / '+count,'download','wide')).join('')+
+   (navigator.canShare?.({files})?btn('share',t('مشاركة الصور','Share images'),'share','primary wide'):`<small>${t('للمشاركة على هذا الجهاز، حمّل الصورة أولًا.','Download the image to share from this device.')}</small>`)
+ }catch{if(area.isConnected)area.innerHTML=btn('prepare',t('تعذّر التجهيز، أعد المحاولة','Retry image preparation'))}
+}
+async function sendImage(n){
+ if(!images.length)return
+ if(n===undefined){
+  try{await navigator.share({files:images})}catch(e){if(e.name!=='AbortError')toast(t('تعذرت المشاركة. حمّل الصورة.','Sharing unavailable. Download instead.'))}
+  return
+ }
+ const el=document.createElement('a'),url=URL.createObjectURL(images[n])
+ el.href=url;el.download=images[n].name;el.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
 
 
 function products(q=''){
  const c=api.find(id)
- return list(catalog.filter(p=>norm(p.ar+' '+p.en).includes(norm(q))),p=>btn('add:'+p.id,`<span class="badge">${icon('box')}</span><span>${name(p)}<small>${t('المتاح','Available')} ${api.available(p)}</small></span><b>${cash(api.price(p,c))}</b>${icon('plus')}`,'','record',api.available(p)?'':'disabled'))
+ return list(catalog.filter(p=>matchProduct(p,q)),p=>btn('add:'+p.id,`<span class="badge">${icon('box')}</span><span>${name(p)}<small>${t('المتاح','Available')} ${api.available(p)} · ${t('الكرتونة','Box')} ${fmt(api.price(p,c)*p.pack_size)}</small></span><b>${cash(api.price(p,c))}</b>${icon('plus')}`,'','record',api.available(p)?'':'disabled'))
+}
+
+const methods=()=>({cash:t('نقدي','Cash'),instapay:t('إنستاباي','InstaPay'),wallet:t('محفظة','Wallet'),bank:t('تحويل بنكي','Bank transfer')})
+const methodAccount=k=>({bank:t('حساب الشركة البنكي','Company bank'),wallet:t('محفظة الشركة','Company wallet'),instapay:t('إنستاباي الشركة','Company InstaPay')})[k]
+const paymentText=parts=>(parts||[]).map(p=>`<div class="partSummary"><span>${methods()[p.method]}${p.account?' · '+methodAccount(p.method):''}${p.reference?`<small>${esc(p.reference)}</small>`:''}</span><b>${cash(p.amount,true)}</b></div>`).join('')
+function tenderFields(){
+ const parts=draft.parts||[]
+ const data=parts.length?parts:[{method:'cash',amount:draft.amount}]
+ return `<div class="partsHead"><b>${t('وسائل التحصيل','Payment methods')}</b>${btn('addMethod',t('إضافة وسيلة','Split payment'),'plus','ghost text')}</div>`+data.map((p,i)=>`<div class="partEdit">
+ <label>${t('الوسيلة','Method')}<select data-method="${i}">${Object.entries(methods()).map(([k,l])=>`<option value="${k}" ${p.method===k?'selected':''}>${l}</option>`).join('')}</select></label>
+ ${data.length>1?`<label>${t('المبلغ','Amount')}<input data-part="${i}" inputmode="decimal" maxlength="13" dir="ltr" value="${esc(p.amount)}"></label>${ib('dropMethod:'+i,'x',t('حذف وسيلة','Remove method')+' '+(i+1),'ghost')}`:''}
+ ${p.method!=='cash'?`<label class="spanAll">${t('الحساب أو المحفظة','Receiving account')}<select data-account="${i}"><option value="">${t('اختر حسابًا','Choose account')}</option><option value="company-${p.method}" ${p.account?'selected':''}>${methodAccount(p.method)}</option></select></label><label class="spanAll">${t('المرجع (اختياري)','Reference (optional)')}<input data-reference="${i}" maxlength="60" autocomplete="off" value="${esc(p.reference||'')}"></label>`:''}
+ </div>`).join('')
+}
+function setAmount(value){
+ draft.amount=value
+ if(draft.parts?.length===1)draft.parts[0].amount=value
+ if(value)draft.collect=true
+ syncDraft()
+}
+function changeParts(action,n,value){
+ if(!draft.parts?.length)draft.parts=[{method:'cash',amount:draft.amount}]
+ const parts=draft.parts
+ if(action==='addMethod')parts.push({method:'cash',amount:''})
+ if(action==='dropMethod')parts.splice(n,1)
+ if(action==='method')parts[n]={method:value,amount:parts[n].amount}
+ if(action==='account')parts[n].account=value
+ if(parts.length===1)parts[0].amount=draft.amount
+ if(action!=='account'){
+  $('#parts').innerHTML=tenderFields()
+  const next=action==='addMethod'?parts.length-1:Math.min(n,parts.length-1)
+  modal.querySelector(`[data-method="${next}"]`)?.focus()
+ }
+ syncDraft()
+}
+function collectionUI(sale){
+ const collect=!sale||draft.collect||draft.amount
+ return `<section class="panel summary"><h2>${sale?t('ملخص الفاتورة','Invoice summary'):name(api.find(id))}</h2>
+ ${sale&&role==='owner'?`<details class="discountBox" ${draft.document_discount?'open':''}><summary>${t('خصم إضافي على الفاتورة','Additional invoice discount')}</summary>
+ <label>${t('قيمة الخصم بالجنيه','Discount in EGP')}<input inputmode="decimal" dir="ltr" id="wholeDiscount" value="${esc(draft.discountText||'')}" maxlength="13" placeholder="0.00"></label></details>`:''}
+ ${sale?sections('collect',[['no',t('بدون تحصيل الآن','Pay later')],['yes',payName()]],collect?'yes':'no',t('طريقة السداد','Payment choice')):''}
+ <div id="paymentBody" ${collect?'':'hidden'}>
+ <label>${sale?t('المدفوع الآن','Paid now'):t('مبلغ التحصيل','Payment amount')}
+ <span class="field"><input id="amount" autocomplete="off" inputmode="decimal" maxlength="13" placeholder="0.00" dir="ltr" value="${esc(draft.amount)}"><small>${t('ج.م','EGP')}</small></span></label>
+ <div class="row shortcuts">${sale?btn('exact',t('قيمة الفاتورة','Invoice total'),'','ghost text'):''}${btn('full',t('كامل المستحق','Full balance'),'','ghost text')}${btn('zero',t('مسح','Clear'),'','ghost text')}</div>
+ <div id="parts">${tenderFields()}</div></div>
+ <div id="quote">${quoteView()}</div></section>`
 }
 function totals(q){
- return summaryLine(t('الرصيد السابق','Prior balance'),q.opening)+(q.net?summaryLine(t('صافي الفاتورة','Invoice net'),q.net):'')+summaryLine(t('التحصيل','Payment'),q.receipt)+summaryLine(t('الرصيد بعد العملية','New balance'),q.remaining,true)
+ const sale=page==='sale'
+ return (sale?summaryLine(t('الإجمالي قبل الخصم','Gross total'),q.gross)+summaryLine(t('الخصم','Discount'),q.gross-q.subtotal+q.discount)+summaryLine(t('صافي الفاتورة','Invoice net'),q.net):'')+
+ summaryLine(t('الحساب السابق','Previous balance'),q.opening)+(sale?summaryLine(t('الإجمالي شامل الحساب السابق','Total including balance'),q.opening+q.net):'')+
+ summaryLine(t('السداد','Payment'),q.receipt)+summaryLine(t('المتبقي على العميل','Remaining balance'),q.remaining,true)
 }
+const categories=()=>[t('العناية بالبشرة','Skin care'),t('العناية بالجسم','Body care'),t('العناية بالشعر','Hair care')]
+const matchProduct=(p,q)=>norm([p.ar,p.en,p.sku].join(' ')).includes(norm(q))&&(group==='all'||p.category===+group)
+function chooseGroup(){
+ return sections('group',[['all',t('الكل','All')],...categories().map((x,i)=>[String(i),x])],group,t('التصنيف','Category'))
+}
+function showUnits(l){
+ const pieces=l.qty*l.expected_pack_size
+ return `${t('المباع','Sold')} ${pieces} · ${t('الصرف مع البونص','Issued incl. free')} ${pieces+Math.max(0,l.bonus_qty)} ${t('قطعة','pcs')}`
+}
+
+
 function quoteView(){
  const q=api.quote(id,page,draft)
- if(q.error){q.remaining=NaN;if(q.error!=="amount")q.net=NaN}
- const errors={terms:t('الخصم يجب أن يكون أقل من سعر القطعة.','Discount must be below the unit price.'),empty:t('أضف صنفًا للمتابعة','Add an item to continue'),stock:t('راجع الكمية والرصيد المتاح','Check quantities and stock'),amount:t('أدخل مبلغًا موجبًا في حدود المستحق، بمنزلتين عشريتين كحد أقصى.','Enter a positive amount up to the balance with up to two decimals.')}
+ if(q.error){q.remaining=NaN;if(!["amount","method","split"].includes(q.error))q.net=NaN}
+ const errors={document:t('راجع خصم الفاتورة. يجب أن يكون أقل من إجمالي الأصناف.','Check invoice discount. It must be below the subtotal.'),method:t('اختر الحساب الخاص بكل وسيلة غير نقدية.','Select an account for each non-cash payment.'),split:t('كل مبلغ يجب أن يكون موجبًا ومجموع الوسائل يساوي السداد.','Use positive amounts that add up to the payment.'),terms:t('الخصم يجب أن يكون أقل من سعر القطعة.','Discount must be below the unit price.'),empty:t('أضف صنفًا للمتابعة','Add an item to continue'),stock:t('راجع الكمية والرصيد المتاح','Check quantities and stock'),amount:t('أدخل مبلغًا موجبًا في حدود المستحق، بمنزلتين عشريتين كحد أقصى.','Enter a positive amount up to the balance with up to two decimals.')}
  return `${totals(q)}<div role="alert" id="error">${errors[q.error]||''}</div>${btn('review',t('مراجعة وتأكيد','Review & confirm')+icon('arrow'),'','primary wide',q.error?'disabled':'')}`
 }
 function editor(c){
@@ -427,31 +637,30 @@ function editor(c){
  ${draft.lines.map(l=>{
  const p=catalog[l.product],k=p.id
  return `<div class="line"><div class="row"><strong>${name(p)}</strong>${ib('remove:'+k,'x',t('حذف ','Remove ')+name(p),'ghost')}</div>
- <small>${fmt(l.expected_unit_price)} ${t('ج.م','EGP')} / ${t('قطعة','piece')} · ${t('المتاح','Available')} ${api.available(p)}</small>
+ <small>${fmt(l.expected_unit_price)} ${t('ج.م','EGP')} / ${t('قطعة','piece')} · ${t('المتاح','Available')} ${api.available(p)} · ${t('الكرتونة','Box')} ${fmt(l.expected_unit_price*p.pack_size)}</small><small class="issued" id="issued${k}">${showUnits(l)}</small>
  <div class="controls"><div class="step">${ib('dec:'+k,'minus',t('تقليل','Decrease'),'ghost')}<input inputmode="numeric" data-qty="${k}" value="${l.qty||''}" aria-label="${t('الكمية','Quantity')} ${name(p)}">${ib('inc:'+k,'plus',t('زيادة','Increase'),'ghost')}</div>
- <select data-unit="${k}" aria-label="${t('الوحدة','Unit')} ${name(p)}"><option value="piece">${t('قطعة','Piece')}</option><option value="carton" ${l.unit==='carton'?'selected':''}>${t('كرتونة','Box')} (${p.pack_size})</option></select>
+ <select data-unit="${k}" aria-label="${t('الوحدة','Unit')} ${name(p)}"><option value="piece">${t('قطعة','Piece')}</option><option value="carton" ${l.allocated_discount?`<small>${t('حصة خصم الفاتورة','Invoice discount share')} ${fmt(l.allocated_discount)}</small>`:''}${l.unit==='carton'?'selected':''}>${t('كرتونة','Box')} (${p.pack_size})</option></select>
  <b id="subtotal${k}">${cash(lineCost(l))}</b></div>
  ${role==='owner'?`<details ${l.bonus_qty||l.discount_per_unit?'open':''}><summary>${t('خصم أو بونص','Discount or free units')}</summary><div class="terms">
  <label>${t('خصم القطعة (ج.م)','Discount / piece (EGP)')}<input inputmode="decimal" data-discount="${k}" value="${l.discount_per_unit>0?l.discount_per_unit/100:''}" placeholder="0.00"></label>
  <label>${t('قطع بونص','Free pieces')}<input inputmode="numeric" data-bonus="${k}" value="${l.bonus_qty>0?l.bonus_qty:''}" placeholder="0"></label></div></details>`:''}</div>`}).join('')}
  </section>`:''}</div>`:''}
- <section class="panel summary"><h2>${sale?t('ملخص الفاتورة','Summary'):name(c)}</h2>
- <label>${sale?t('تحصيل مع الفاتورة (اختياري)','Payment with invoice (optional)'):t('مبلغ التحصيل','Payment amount')}
- <span class="field"><input id="amount" autocomplete="off" inputmode="decimal" maxlength="13" placeholder="0.00" dir="ltr" value="${esc(draft.amount)}"><small>${t('ج.م','EGP')}</small></span></label>
- <div class="row shortcuts">${sale?btn('exact',t('قيمة الفاتورة','Invoice total'),'','ghost text'):''}${btn('full',t('كامل المستحق','Full balance'),'','ghost text')}${btn('zero',t('مسح','Clear'),'','ghost text')}</div>
- <div id="quote">${quoteView()}</div></section></div>${sale&&draft.lines.length?dock():''}`
+ ${collectionUI(sale)}</div>${sale&&draft.lines.length?dock():''}`
 }
 function invoice(c){
  const a=api.account(c.id),e=a.entries.find(x=>x.id===docId),day=luxeInvoiceDay(e.posted_at),d=madarDailyAccount(a,day)
- return heading(titles().invoice+' <bdi>#'+e.id+'</bdi>',name(c),btn('print',t('طباعة','Print'),'print','primary')+btn('ledger:'+id,ledgerName(),'doc')+btn('pay:'+id,payName(),'coin','',due(c)?'':'disabled'))+
+ return heading(titles().invoice+' <bdi>#'+e.id+'</bdi>',name(c),documentTools()+btn('ledger:'+id,ledgerName(),'doc')+btn('pay:'+id,payName(),'coin','',due(c)?'':'disabled'))+
  `<section class="panel sheet invoice"><div class="row stamp"><div><h2>${company()}</h2><small>${demo()} · ${date(day,true)}</small></div><div class="brand">${logo}</div></div>
  <div class="row billTo"><div><small>${t('فاتورة إلى','Bill to')}</small><b>${name(c)}</b></div><div><small>${t('رقم الفاتورة','Invoice number')}</small><bdi>#${e.id}</bdi></div></div>
  <table><thead><tr>${[t('الصنف','Item'),t('القطع','Pcs'),t('سعر القطعة','Unit price'),t('الإجمالي','Total')].map(x=>`<th>${x}</th>`).join('')}</tr></thead>
- <tbody>${e.lines.map(l=>`<tr><td>${name(catalog[l.product])}${l.discount_per_unit?`<small>${t('خصم القطعة','Discount per piece')} ${fmt(l.discount_per_unit)}</small>`:''}${l.bonus_qty?`<small>${t('بونص','Free')} ${l.bonus_qty}</small>`:''}${l.unit==='carton'?`<small>${l.qty} × ${l.expected_pack_size}</small>`:''}</td><td>${l.qty*l.expected_pack_size}</td><td>${fmt(l.expected_unit_price-l.discount_per_unit,true)}</td><td>${fmt(lineCost(l),true)}</td></tr>`).join('')}</tbody></table>
+ <tbody>${e.lines.map(l=>`<tr><td>${name(catalog[l.product])}${l.discount_per_unit?`<small>${t('خصم القطعة','Discount per piece')} ${fmt(l.discount_per_unit)}</small>`:''}${l.bonus_qty?`<small>${t('بونص','Free')} ${l.bonus_qty}</small>`:''}${l.allocated_discount?`<small>${t('حصة خصم الفاتورة','Invoice discount share')} ${fmt(l.allocated_discount)}</small>`:''}${l.unit==='carton'?`<small>${l.qty} × ${l.expected_pack_size}</small>`:''}</td><td>${l.qty*l.expected_pack_size}</td><td>${fmt(l.expected_unit_price-l.discount_per_unit,true)}</td><td>${fmt(netLine(l),true)}</td></tr>`).join('')}</tbody></table>
+ ${e.document_discount?summaryLine(t('خصم الفاتورة','Invoice discount'),e.document_discount):''}
  ${summaryLine(t('قيمة الفاتورة','Invoice total'),e.debit,true)}
  <h2>${t('حساب العميل يوم الفاتورة','Account on invoice day')}</h2>
  ${d?summaryLine(t('رصيد أول اليوم','Opening balance'),d.opening)+summaryLine(t('فواتير اليوم شاملة هذه الفاتورة','Day sales including this invoice'),d.invoices)+summaryLine(t('المحصّل اليوم','Collected that day'),d.receipts)+summaryLine(t('المتبقي بنهاية اليوم','Day balance'),d.closing,true):t('تعذّر مطابقة الرصيد','Balance unavailable')}
- ${summaryLine(t('الرصيد الحالي','Current balance'),a.balance)}</section>`
+ ${summaryLine(t('الرصيد الحالي','Current balance'),a.balance)}
+ ${d?.receipts?`<div class="dayPayments"><h2>${t('تحصيلات يوم الفاتورة','Payments on invoice day')}</h2>
+ ${a.entries.filter(x=>x.kind==='receipt'&&luxeInvoiceDay(x.posted_at)===day).map(x=>paymentText(x.parts)||`<div class="partSummary">#${x.id}<b>${cash(x.credit)}</b></div>`).join('')}</div>`:''}</section>`
 }
 const notices=()=>events().slice(0,5),unread=()=>notices().filter(e=>e.id>api.seen()).length
 function other(){
@@ -522,7 +731,9 @@ function go(dest,customer=0,ref=0,push=true){
  if(['profile','ledger','sale','pay','invoice'].includes(dest)){
   if(!api.find(customer))return
   if(dest==='invoice'&&!events().some(e=>e.id===ref&&e.kind==='invoice'&&e.customer===customer))return
-  if(!task){task=markOrigin();from=until=''}
+  if(!task){task=markOrigin();from=until='';section='overview';originLedger=false}
+  originLedger=dest==='invoice'&&page==='ledger'
+  if(dest==='sale')group='all'
   page=dest;id=customer;docId=ref
   if(['sale','pay'].includes(page))draft=api.draft(id,page)
   render(true);return
@@ -554,11 +765,12 @@ function results(q,mode){
 }
 const recentOrNone=rows=>rows.length?recent(rows):''
 function lookup(mode=''){
- showDialog(mode?t('اختر العميل','Choose customer'):t('بحث عام','Search'),searchField(mode?t('اسم العميل أو الكود','Customer or code'):t('عميل، فاتورة، أمر','Customer, invoice, command'),'','dialogQuery')+`<div id="results" data-mode="${mode}">${results('',mode)}</div>`)
+ showDialog(mode?t('اختر العميل','Choose customer'):t('بحث عام','Search'),searchField(mode?t('الاسم أو الهاتف أو الكود','Name, phone or code'):t('عميل، فاتورة، أمر','Customer, invoice, command'),'','dialogQuery')+`<div id="results" data-mode="${mode}">${results('',mode)}</div>`)
 }
 function syncDraft(){
  try{
   api.draft(id,page,draft)
+  for(const l of draft.lines){const el=$('#issued'+l.product);if(el)el.textContent=showUnits(l)}
   $('#quote').innerHTML=quoteView()
   if(page==='sale'&&$('.dock'))$('.dock').outerHTML=dock()
  }
@@ -567,8 +779,9 @@ function syncDraft(){
 function review(){
  const q=api.quote(id,page,draft)
  if(q.error)return
- showDialog(t('مراجعة العملية','Review transaction'),`<p>${name(api.find(id))} · ${demo()}</p>${draft.lines.map(l=>summaryLine(`${name(catalog[l.product])} × ${l.qty*l.expected_pack_size}${l.bonus_qty?" + "+l.bonus_qty+t(" بونص"," free"):""}`,lineCost(l))).join('')}${totals(q)}
- <div id="failure" role="alert"></div>${btn('confirm',t('تأكيد المحاكاة','Confirm simulation'),'check','primary wide')}`)
+ showDialog(page==='sale'?t('مراجعة الفاتورة','Review invoice'):t('مراجعة التحصيل','Review payment'),`<p>${name(api.find(id))} · ${demo()}</p>${draft.lines.map(l=>summaryLine(`${name(catalog[l.product])} × ${l.qty*l.expected_pack_size}${l.bonus_qty?" + "+l.bonus_qty+t(" بونص"," free"):""}`,lineCost(l))).join('')}${totals(q)}${paymentText(q.parts)}
+ ${btn('close',page==='sale'?t('تعديل الأصناف','Edit items'):t('تعديل التحصيل','Edit payment'),'back','ghost text wide')}
+ <div id="failure" role="alert"></div>${btn('confirm',page==='sale'?t('تأكيد البيع والتسليم','Confirm sale and delivery'):t('تأكيد التحصيل','Confirm collection'),'check','primary wide')}`)
  confirmAction=()=>{
   try{
    const ref=api.post(id,page,draft,q.rev)
@@ -580,6 +793,36 @@ function review(){
 function handle(key,b){
  const [a,v]=key.split(':'),n=Number(v)
  if(a==='close'||a==='dismiss')return closeDialog()
+
+ if(a==='section'){
+  section=v;render(true)
+  modal.querySelector(`[data-a="section:${v}"]`).focus({preventScroll:true});return
+ }
+ if(a==='follow'||a==='complete'||a==='later')return schedule(a,n)
+ if(a==='saveFollow')return saveFollow(n,b.dataset.op)
+ if(a==='prepare'&&['ledger','invoice'].includes(page))return prepareImages()
+ if(a==='download')return sendImage(n)
+ if(a==='share')return sendImage()
+ if(a==='collect'){
+  const on=v==='yes'
+  draft.collect=on
+  if(!on){draft.amount='';draft.parts=[]}
+  render();syncDraft()
+  if(on)$('#amount').focus()
+  else modal.querySelector('[data-a="collect:no"]').focus({preventScroll:true})
+  return
+ }
+ if(a==='group'){
+  group=v
+  const search=$('#dialogQuery')||$('#sku')
+  const target=$('#dialogQuery')?$('#results'):$('#quickItems')
+  target.innerHTML=$('#dialogQuery')?products(search.value):quickItems(api.find(id),search.value)
+  for(const el of modal.querySelectorAll('[data-a^="group:"]'))el.setAttribute('aria-pressed',String(el===b))
+  return
+ }
+ if(a==='addMethod'||a==='dropMethod')return changeParts(a,n)
+ if(a==='statementBack')return go('ledger',id)
+
  if(a==='tools')return customerTools(api.find(n))
  if(['custom','up','down','pin','unpin','defaults','savepins','columns','savecols','resetcols','bookmark','savefilter','forget','apply','resetfilter'].includes(a))return adjust(a,n)
  if(a==='lang'||a==='dark'||a==='theme'){
@@ -615,12 +858,12 @@ function handle(key,b){
  if(Object.hasOwn(titles(),a))return go(a,n||0)
  if(a==='checkout'){
   const bad=api.quote(id,page,draft).error
-  const el=bad==='stock'||bad==='terms'?$('#error'):$('#amount')
+  const el=bad?$('#error'):$('#amount')
   el.scrollIntoView({block:'center'})
   if(el.id==='amount')el.focus({preventScroll:true})
   return
  }
- if(a==='catalog')return showDialog(t('اختيار الأصناف','Select products'),searchField(t('ابحث عن صنف','Find product'),'','dialogQuery')+`<div id="results" data-mode="catalog">${products()}</div>`)
+ if(a==='catalog'){group='all';return showDialog(t('اختيار الأصناف','Select products'),searchField(t('ابحث عن صنف','Find product'),'','dialogQuery')+chooseGroup()+`<div id="results" data-mode="catalog">${products()}</div>`)}
  if(['add','inc','dec','remove'].includes(a)){
   const p=catalog[n],l=draft.lines.find(x=>x.product===n)
   if(a==='remove')draft.lines=draft.lines.filter(x=>x!==l)
@@ -635,7 +878,7 @@ function handle(key,b){
  if(['exact','full','zero'].includes(a)){
   const q=api.quote(id,page,draft)
   draft.amount=a==='zero'?'':((q.net+(a==='full'?q.opening:0))/100).toFixed(2)
-  $('#amount').value=draft.amount;return syncDraft()
+  $('#amount').value=draft.amount;return setAmount(draft.amount)
  }
  if(a==='retry')return syncDraft()
  if(a==='review')return review()
@@ -664,12 +907,20 @@ function handle(key,b){
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b){if(root.contains(b))opener=b;handle(b.dataset.a,b)}})
 document.addEventListener('input',e=>{
  const x=e.target
+ if(x.id==='wholeDiscount'){
+  const raw=madarArabicAmount(x.value.trim())
+  draft.discountText=raw
+  draft.document_discount=!raw?0:/^\d{1,10}(\.\d{1,2})?$/.test(raw)?Math.round(+raw*100):-1
+  syncDraft();return
+ }
+ if(x.dataset.part!==undefined){draft.parts[+x.dataset.part].amount=madarArabicAmount(x.value.trim());syncDraft();return}
+ if(x.dataset.reference!==undefined){draft.parts[+x.dataset.reference].reference=x.value;syncDraft();return}
  if(x.id==='sku')$('#quickItems').innerHTML=quickItems(api.find(id),x.value)
  if(x.id==='query'||x.id==='dialogQuery'){
   if(modal.open){const r=$('#results');r.innerHTML=r.dataset.mode==='catalog'?products(x.value):results(x.value,r.dataset.mode)}
   else{query=x.value;offset=0;const pos=x.selectionStart;render();$('#query').focus();$('#query').setSelectionRange(pos,pos)}
  }
- if(x.id==='amount'){draft.amount=madarArabicAmount(x.value.trim());syncDraft()}
+ if(x.id==='amount')setAmount(madarArabicAmount(x.value.trim()))
  if(x.dataset.discount || x.dataset.bonus){
   const l=draft.lines.find(y=>y.product===+(x.dataset.discount||x.dataset.bonus))
   const val=madarArabicAmount(x.value.trim())||'0'
@@ -685,6 +936,8 @@ document.addEventListener('input',e=>{
 })
 document.addEventListener('change',e=>{
  const x=e.target
+ if(x.dataset.method!==undefined)return changeParts('method',+x.dataset.method,x.value)
+ if(x.dataset.account!==undefined)return changeParts('account',+x.dataset.account,x.value)
  if(x.id==='org'){org=+x.value;theme();return}
  if(x.id==='filter'){filter=x.value;offset=0}
  else if(x.id==='from')from=x.value
@@ -695,10 +948,14 @@ document.addEventListener('change',e=>{
   render();syncDraft();return
  }else return
  render()
+ if(x.id)document.getElementById(x.id)?.focus({preventScroll:true})
 })
 document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.id==='sku')$('#quickItems button:not(:disabled)')?.click()
- if(e.key==='Enter'&&e.target.matches?.('[data-qty]'))$('#amount').focus()
+ if(e.key==='Enter'&&e.target.matches?.('[data-qty]')){
+  if($('#paymentBody').hidden)modal.querySelector('[data-a="collect:yes"]').focus()
+  else $('#amount').focus()
+ }
  if(e.key==='Enter'&&e.target.id==='amount')$('#quote [data-a="review"]')?.click()
  if(e.key==='Enter'&&e.target.id==='pass')handle('login')
  if(e.key==='Enter'&&e.target.id==='savedName')handle('savefilter')

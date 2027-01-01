@@ -5,10 +5,13 @@ async function run(){
  const say=s=>log.textContent+=s+'\n'
  const w=frame.contentWindow, d=w.document, $=s=>d.querySelector(s)
  let checks=0,clicks=0
+ const errors=[]
+ w.addEventListener('error',e=>errors.push(e.message))
+ w.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)))
  const ok=(v,l)=>{if(!v)throw Error(l);checks++}
  const click=a=>{
   const b=$(w.document.querySelector('dialog[open]')?`dialog [data-a="${a}"]`:`[data-a="${a}"]`)
-  ok(b&&!b.disabled,'cannot click '+a);b.click();clicks++
+  ok(b&&!b.disabled,'cannot click '+a);b.click();clicks++;if(errors.length)throw Error(a+" "+errors.join(", "))
  }
  const fill=(s,val,type='input')=>{const x=$(s);x.value=val;x.dispatchEvent(new w.Event(type,{bubbles:true}))}
  const fit=()=>{
@@ -40,7 +43,7 @@ async function run(){
  if(target==='directory')return
  click('columns');$('dialog input[value=area]').click();click('savecols')
  ok(!$('.info.area')&&$('.info.code'),'columns')
- fill('#query','الياسمين');fill('#filter','debt','change');click('sort')
+ fill('#query','00011000100');ok($('.customerName')&&d.querySelectorAll('.customerName').length===1,'phone search');fill('#query','الياسمين');fill('#filter','debt','change');click('sort')
  click('bookmark');fill('#savedName','حسابات <1>');click('savefilter')
  click('resetfilter');click('apply:0')
  ok($('#query').value==='الياسمين'&&$('#filter').value==='debt'&&$('.accountRow'),'saved filters')
@@ -75,13 +78,23 @@ async function run(){
  click('quick');click('pick:pay');click('close')
  click('search');fill('dialog #dialogQuery','الياسمين');click('profile:0')
  if(target==='profile')return
+
+ click('section:sales');ok($('.task-profile [data-a^="invoice:"]'),'invoice history')
+ click('section:account');ok($('.task-profile .daySummary'),'account history')
+ click('section:followup');click('follow')
+ fill('#followNote','<اتصال>');fill('#reason','collection','change');click('saveFollow:0')
+ ok($('.followCard').innerText.includes('<اتصال>'),'follow-up saved')
+ click('later:1');fill('#followDate','2099-01-01','change');click('saveFollow:1')
+ click('complete:1');fill('#followNote','تم');click('saveFollow:1')
+ ok($('.followCard .good'),'follow-up completed')
+ click('section:overview')
  const start=performance.now(),initial=clicks
  click('sale:0');ok($('#quickItems [data-a="add:0"]'),'inline catalog');click('add:0')
- fill('[data-qty]','٢');fill('#amount','١٠٠')
+ fill('[data-qty]','٢');click('collect:yes');fill('#amount','١٠٠')
  ok($('.dock [data-a=review]'),'compact invoice review')
  if(target==='cart')return
- const compactReview=$('.dock [data-a=review]')
- ok(compactReview.getBoundingClientRect().height>=40,'visible mobile action')
+ const compactReview=$(+frame.width<=720?'.dock [data-a=review]':'#quote [data-a=review]')
+ ok(compactReview.getBoundingClientRect().height>=40,'visible review at '+frame.width)
  compactReview.click();clicks++;click('confirm')
  const invoice=$('dialog h1').innerText.match(/\d+/)[0]
  say('profile → invoice clicks '+(clicks-initial)+' · scripted ms '+Math.round(performance.now()-start))
@@ -98,10 +111,13 @@ async function run(){
  const second=lines()
  ok(second[3]===first[3]+50.25&&second[5]===first[5]-50.25,'same day '+second)
  say('invoice '+first+' after receipt '+second)
- click('profile:0');click('sale:0');click('catalog');click('add:1')
+ click('profile:0');click('sale:0');click('catalog')
+ ok($('#results[data-mode="catalog"]')&&$('#dialogQuery'),'product picker opened')
+ fill('#dialogQuery','P-102');ok(!$('#results [data-a="add:0"]')&&$('#results [data-a="add:1"]'),'sku search')
+ click('add:1')
  fill('[data-qty]','99999');ok($('[data-a=review]').disabled,'stock')
  fill('[data-qty]','3');fill('[data-unit]','carton','change')
- fill('#amount','15.75');click('profile:0');click('sale:0')
+ click('collect:yes');fill('#amount','15.75');click('profile:0');click('sale:0')
  ok($('#amount').value==='15.75'&&$('[data-unit]').value==='carton'&&$('[data-qty]').value==='3','draft')
  fill('[data-discount]','٢٥');fill('[data-bonus]','٣')
  ok($('#subtotal1 bdi').innerText==='3,960','discount calculation')
@@ -111,6 +127,30 @@ async function run(){
  click('review');click('confirm');click('print')
  ok(prints===1&&lines()[0]===3960,'print dispatch and net')
  w.print=realPrint
+ click('profile:0');click('sale:0');click('group:2');ok(!$('#quickItems [data-a="add:0"]'),'category filter')
+ click('group:all');click('add:0')
+ $('dialog .discountBox').open=true
+ fill('#wholeDiscount','١٢.٥٠')
+ click('collect:yes');fill('#amount','١٠٠');click('addMethod')
+ fill('[data-part="0"]','25');fill('[data-part="1"]','50')
+ ok($('[data-a=review]').disabled,'split mismatch')
+ fill('[data-part="1"]','75');fill('[data-method="1"]','bank','change')
+ ok($('[data-a=review]').disabled,'missing destination')
+ fill('[data-account="1"]','company-bank','change');fill('[data-reference="1"]','TEST-48')
+ ok(!$('[data-a=review]').disabled,'split matches')
+ if(target==='split'){fit();return}
+ click('review');click('close');ok($('[data-reference="1"]').value==='TEST-48','split preserved')
+ click('review');click('confirm');ok($('.dayPayments').innerText.includes('TEST-48')&&$('.sheet').innerText.includes('172.50'),'posted once')
+ const checkPNG=async()=>{
+  click('prepare')
+  for(let i=0;i<120&&!$('[data-a="download:0"]');i++)await new Promise(resolve=>setTimeout(resolve,30))
+  ok($('[data-a="download:0"]'),'PNG prepared')
+  click('close')
+ }
+ await checkPNG();click('ledger:0');ok($('.movement details'),'statement detail')
+ $('.movement details').open=true;fit()
+ await checkPNG();click('invoice:'+invoice);click('statementBack')
+ ok($('.movement'),'return from document to statement')
  click('dismiss');click('alerts');click('read');ok($('[data-a=read]').disabled,'read')
  click('choose');fill('#org','1','change');click('role:rep');click('profile:0');click('sale:0')
  ok(!w.localStorage.getItem('madar.visual.layout.v1.1.rep'),'company preferences');ok(!$('#amount').value&&!$('[data-qty]'),'company draft isolation')
@@ -135,14 +175,14 @@ async function run(){
     }
    }
    click('quick');fit();click('custom');fit();click('close');click('clients');fit();click('next:8');fit();fill('#query','zzz');ok($('.empty'),'empty')
-   fill('#query','الياسمين');click('profile:0');fit();click('ledger:0');fit();click('invoice:'+invoice);fit()
-   click('profile:0');click('sale:0');fit();click('profile:0');click('pay:0');fit();click('dismiss');click('activity');fit();click('alerts');fit();click('stock');fit()
+   fill('#query','الياسمين');click('profile:0');fit();click('section:sales');fit();click('section:account');fit();click('section:followup');fit();click('ledger:0');fit();click('invoice:'+invoice);fit()
+   click('profile:0');click('sale:0');fit();click('collect:yes');click('addMethod');fit();click('collect:no');click('profile:0');click('pay:0');fit();click('dismiss');click('activity');fit();click('alerts');fit();click('stock');fit()
   }
   say(x+' × '+y+' pass')
   await new Promise(resolve=>requestAnimationFrame(resolve))
  }
  click('settings');click('dark');click('lang');click('theme:');click('home')
- say('PASS '+checks+' checks')
+ ok(!errors.length,'browser errors '+errors.join(', '));say('PASS '+checks+' checks')
  }catch(e){say('FAIL '+e.stack)}
 }
 document.querySelector('iframe').onload=run

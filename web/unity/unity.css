@@ -586,3 +586,115 @@ div.columns{padding:10px 0;background:var(--bg);box-shadow:var(--p) 0 var(--bg),
 .task-profile .panel .cap{padding-inline:0}
 .task-profile .record small{color:var(--muted)}
 .task-profile .record b small{color:inherit}
+
+/* Al-Faris customer sequence, using Unity's existing palettes and type scale. */
+.profileHead,.profileLinks,.partsHead,.partSummary,.segments{display:flex;align-items:center;gap:10px}
+.profileHead{padding:18px 22px;background:var(--nav);color:white;border-radius:var(--radius);gap:14px}
+.profileHead .avatar{background:#ffffff18;color:var(--gold);height:49px;width:49px;font-size:20px;border:1px solid #ffffff38}
+.profileHead h1{font-size:21px;line-height:1.4}
+.profileHead h1+span,.profileDue>small{font-size:13px;color:#dde7f0}
+.profileDue{margin-inline-start:auto;text-align:end;flex:none}
+.profileDue strong{display:block;font-size:26px;line-height:1.35}
+.profileDue strong small{color:var(--gold);font-size:14px}
+.profileLinks{margin:14px 0 8px;flex-wrap:wrap}
+.profileLinks button{min-width:110px}
+.profileLinks button[data-a^=ledger]{margin-inline-start:auto}
+.segments{padding:3px;background:var(--bg);border-radius:10px;gap:2px;flex-wrap:wrap;margin:10px 0}
+.segments button{padding:5px 10px;font-size:13px;color:var(--muted);min-height:38px}
+.segments button[aria-pressed=true]{background:var(--paper);box-shadow:0 1px 3px #10294c12;color:var(--accent);border-color:var(--line)}
+.task-profile .segments{border-bottom:1px solid var(--line);border-radius:0;margin:4px 0 15px;padding:0;gap:4px}
+.task-profile .segments button{border:none;border-radius:0;border-bottom:3px solid transparent;padding:7px 15px;font-size:14px}
+.task-profile .segments button[aria-pressed=true]{border-bottom-color:var(--accent);background:transparent;box-shadow:none}
+.customerSplit{display:grid;grid-template-columns:minmax(300px,1fr) minmax(0,1.35fr);align-items:start;gap:16px}
+.customerSplit h2,.followForm b{font-size:16px}
+.customerSplit .panel{margin-bottom:14px}
+.daySummary,.facts{padding:16px 19px}
+.daySummary h2,.facts h2{margin-bottom:10px}
+.daySummary>.row{border-top:1px solid var(--line);font-size:14px}
+.daySummary .lastPaid{margin:6px 0 0;background:var(--bg);padding:9px;border-radius:8px;font-size:12px}
+.facts dl{margin:0}.facts dl>div{display:grid;grid-template-columns:minmax(92px,35%) 1fr;gap:8px;align-items:baseline;padding:5px 0}
+.facts dt{color:var(--muted);font-size:13px}.facts dd{margin:0;font-weight:bold}
+.followup{padding-bottom:14px}
+.followCard{border-top:1px solid var(--line);padding-bottom:14px;overflow-wrap:anywhere}
+.followCard .row span,.followCard .shortrow button{font-size:12px}
+.followCard p{margin-bottom:10px}
+.followForm label,.discountBox label,.partEdit label{display:grid;gap:5px;min-width:0}
+.followForm label{margin:12px 0}
+.followForm input,.followForm select,.partEdit input,.partEdit select,.discountBox input{width:100%;padding-inline:8px}
+.followForm p{overflow-wrap:anywhere}
+.followForm [role=alert]{color:var(--warn)}
+.customerName small,.info .lastInfo,.partSummary small{display:block;color:var(--muted);font-size:11.5px;font-weight:400;margin-top:3px}
+.info .lastInfo{display:block!important}
+.lineup .info.area{display:block}
+.panel summary,.movement summary{cursor:pointer;color:var(--accent);font-weight:700;padding-block:8px}
+summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.discountBox{border-bottom:1px solid var(--line);padding-bottom:6px;font-size:13px}
+.cart .line small.issued{display:block;font-size:12px;color:var(--muted)}
+.partsHead,.partSummary{justify-content:space-between;gap:8px}
+.partsHead button{font-size:12px;padding:4px}
+.partEdit{display:grid;grid-template-columns:minmax(0,1fr) minmax(72px,.85fr) auto;align-items:end;font-size:13px;gap:8px 4px;padding-block:8px;border-top:1px solid var(--line)}
+.partEdit label:only-child,.partEdit label:first-child:not(:has(+label input[data-part])),.spanAll{grid-column:1/-1}
+.partEdit .icon{width:34px}
+.partSummary{padding:6px 0;font-size:13px;overflow-wrap:anywhere}
+.partSummary b{flex:none}
+.dayPayments{margin-top:15px;border-top:1px solid var(--line)}
+.dayPayments h2{font-size:15px;margin-top:12px}
+.work .summary .segments button{flex:1 1 auto;padding-inline:5px}
+#parts{padding-bottom:10px}
+#quote{margin-top:8px}
+.work .movement .expander td{padding:0 10px 3px;background:var(--bg);text-align:start}
+.movement .expander summary{font-size:12px}
+.taskbar:has(.profileJump) #dialogTitle,.taskbar:has(.profileJump) .hint{display:none}
+.taskbar .profileJump{flex:1;font-size:12px;padding-inline:3px;overflow-wrap:anywhere}
+#prepared{margin-block:12px}
+#prepared small{display:block;margin-top:12px}
+@media(min-width:981px){
+ .lineup{grid-template-columns:minmax(180px,1.8fr) var(--parts,) 192px;padding-inline:8px}
+ .shortrow button{padding-inline:6px}
+}
+@media(max-width:980px){
+ .customerName .avatar{display:none}
+ .task-profile .segments button{font-size:13px;padding-inline:8px}
+ .profileLinks{gap:6px}
+ .profileLinks button{min-width:0;flex:auto;font-size:13px;padding-inline:7px;gap:4px}
+ .work .summary{position:static}
+ .work .saleEditor{grid-template-columns:minmax(0,1.15fr) minmax(280px,1fr)}
+}
+@media(max-width:760px){
+ .customerSplit{display:flex;flex-direction:column;gap:0}
+ .customerSplit>*{width:100%}
+ .customerName .avatar{display:grid}
+ .lineup .info.area{display:flex;gap:7px}
+ .info .lastInfo{display:none!important}
+ .customerName small{font-size:11px}
+ .profileHead{padding:14px;gap:7px}
+ .profileHead .monogram{display:none}
+ .profileHead h1{font-size:17px}
+ .profileHead h1+span,.profileDue>small{font-size:11px}
+ .profileDue strong{font-size:19px}
+ .profileDue strong small{font-size:11px}
+ .task-profile .segments{display:grid;grid-template-columns:1fr .9fr .85fr 1.6fr;gap:0}
+ .task-profile .segments button{padding:6px 2px;font-size:12px;min-height:45px;height:100%}
+ .profileLinks{display:grid;grid-template-columns:1fr 1fr;margin:10px 0 2px}
+ .profileLinks button{margin:0!important;min-height:44px}
+ .profileLinks button:last-child:nth-child(odd){grid-column:1/-1}
+ .customerSplit .panel{margin-bottom:10px}
+ .work .segments button,.work .filters button{min-height:42px}
+ .segments button{font-size:12px;flex:1 auto;padding-inline:5px}
+ .workBody .heading .actions button{font-size:12px}
+ .task-invoice .heading .actions{display:grid;grid-template-columns:1fr 1fr}
+ .work .movement td,.work .movement th{font-size:12px;overflow-wrap:anywhere;padding-inline:3px}
+ .movement td button{font-size:12px;white-space:normal;padding-inline:0}
+ .movement .partSummary{font-size:12px}
+ .summary .row{font-size:13px}
+ .bottom [data-a="pick:sale"] .plus{height:31px;width:41px;padding:5px}
+}
+@media print{.expander:has(details:not([open])){display:none}.dayPayments{break-inside:avoid}}
+@media(min-width:721px){
+ .work .saleEditor .summary{position:static}
+}
+@media(max-width:720px){
+ .work .dock{bottom:0}
+ .task-profile .profileDue strong{overflow-wrap:anywhere}
+ .task-profile .profileDue{max-width:47%}
+}
