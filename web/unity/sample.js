@@ -6,7 +6,7 @@ const catalog=[
  ['سيروم فيتامين سي','Vitamin C serum',32000,6],['واقي شمس SPF 50','Sunscreen SPF 50',39000,6],
  ['شامبو للعناية بالشعر','Care shampoo',16500,12],['بلسم مغذٍّ','Nourishing conditioner',14500,12],
  ['صابون زيت الزيتون','Olive soap',6500,24],['ماء ميسيلار','Micellar water',21000,6]
-].map(([ar,en,price,pack_size],id)=>({id,ar,en,price,pack_size,category:[0,0,0,1,2,2,1,0][id],sku:'P-'+(101+id),wholesale_price:price-1000,active:true}))
+].map(([ar,en,price,pack_size],id)=>({id,ar,en,price,pack_size,category:[0,0,0,1,2,2,1,0][id],sku:'P-'+(101+id),retail_price:price+500,wholesale_price:price-1000,active:true}))
 const dateAt=(day,offset=0)=>new Date(Date.parse(day+'T12:00:00Z')+86400000*offset).toISOString().slice(0,10)
 const total=(arr,fn)=>arr.reduce((s,x)=>s+fn(x),0)
 const lineCost=l=>l.qty*l.expected_pack_size*(l.expected_unit_price-l.discount_per_unit)
@@ -22,12 +22,12 @@ function samplePort(org,role){
  ['صيدلية الكوثر','Spring Pharmacy','العجمي','Agami'],['مخازن النيل','Nile Stores','العصافرة','Asafra'],
  ['صيدلية الريحان','Basil Pharmacy','سان ستيفانو','San Stefano'],['مركز روز','Rose Center','كفر عبده','Kafr Abdo'],
  ['المجموعة المصرية لمستحضرات العناية والتجميل','Egyptian Personal Care & Cosmetics Group','محطة الرمل','Raml Station'],['صيدلية البستان','Garden Pharmacy','الشاطبي','Shatby']]
- const customers=names.map((x,id)=>({id,code:`C-${org+1}${String(id+1).padStart(3,'0')}`,ar:x[0],en:x[1],area:x.slice(2),phone:'000'+String(org+1)+String(1000100+id),
-  agent:id<6?['مروان علي','Marwan Ali']:['ريم أحمد','Reem Ahmed'],
+ const defaults=names.map((x,id)=>({id,code:`C-${org+1}${String(id+1).padStart(3,'0')}`,ar:x[0],en:x[1],area:x.slice(2),phone:'000'+String(org+1)+String(1000100+id),
+  rep:id<6?'0':'1',revision:0,agent:id<6?['مروان علي','Marwan Ali']:['ريم أحمد','Reem Ahmed'],
   address:['شارع التوزيع، مبنى '+(id+1),'Distribution St, building '+(id+1)],
   source:id%2?['ترشيح عميل','Referral']:['زيارة ميدانية','Field visit'],
   notes:id%2?['التسليم صباحًا','Morning delivery']:['التواصل قبل التسليم','Call before delivery'],
-  lastContact:dateAt(today,-id-1),price_tier:id%3===1?'wholesale':'standard'})).filter(c=>role!=='rep'||c.id<6)
+  lastContact:dateAt(today,-id-1),price_tier:id%3===1?'wholesale':'standard'}))
  const find=id=>customers.find(c=>c.id===id)
  const price=(p,c)=>p[c.price_tier+'_price']||p.price
  const seed=()=>{
@@ -52,6 +52,42 @@ function samplePort(org,role){
   state=next
  }
  save(state)
+
+ const agents=[['مروان علي','Marwan Ali'],['ريم أحمد','Reem Ahmed']]
+ const all=[...defaults,...(state.customers||[]).slice(defaults.length)].map((c,i)=>state.customers?.[i]||c)
+ const customers=all.filter(c=>role!=='rep'||c.rep==='0')
+ const canManage=role==='owner'
+ function saveCustomer(id,input){
+  if(!canManage)throw Error('scope')
+  const existing=id===null?null:find(id)
+  if(id!==null&&(!existing||input.revision!==existing.revision))throw Error('revision')
+  const clean=(k,max)=>String(input[k]??'').trim().slice(0,max)
+  const phone=madarArabicAmount(clean('phone',40)).replace(/[\s-]/g,'')
+  if(phone&&!/^000\d{8}$/.test(phone))throw Error('phone')
+  if(phone&&all.some(x=>x.phone===phone&&x.id!==id))throw Error('duplicate')
+  const label=clean('name',100)
+  if(!label)throw Error('name')
+  const {rep,price_tier}=input
+  if(!['0','1',''].includes(rep)||!['standard','retail','wholesale'].includes(price_tier))throw Error('selection')
+  const key=id??all.length
+  const pair=(field,max)=>{
+   const value=clean(field,max),before=existing?.[field]
+   return before?.includes(value)?before:[value,value]
+  }
+  const record={...existing,id:key,revision:existing?existing.revision+1:0,
+   ...(!existing||![existing.ar,existing.en].includes(label)?{ar:label,en:label}:{}),
+   code:existing?.code||`C-${org+1}${String(key+1).padStart(3,'0')}`,business:pair('business',100),
+   phone,rep,agent:rep===''?['بدون تعيين','Unassigned']:agents[+rep],price_tier,
+   area:pair('area',80),source:pair('source',80),address:pair('address',250),notes:pair('notes',250),
+   lastContact:existing?.lastContact||'',created:existing?existing.created:today}
+  const next=all.slice()
+  next[key]=record
+  save({...state,customers:next})
+  all[key]=record;customers[key]=record
+  return record
+ }
+
+
  const events=()=>state.entries.filter(e=>find(e.customer))
  function account(id){
   if(!find(id))throw Error('scope')
@@ -140,7 +176,7 @@ function samplePort(org,role){
   save(next)
   return invoice
  }
- return {tasks,follow,today,customers,find,events,price,available,account,draft,quote,post,canSell:role!=='accountant',
+ return {agents,canManage,saveCustomer,tasks,follow,today,customers,find,events,price,available,account,draft,quote,post,canSell:role!=='accountant',
   seen:()=>state.read[role]||0,mark:()=>save({...state,read:{...state.read,[role]:state.seq}}),
   visited:id=>state.visits[id]===today,visit:id=>{if(role==='rep'&&find(id))save({...state,visits:{...state.visits,[id]:today}})}}
 }

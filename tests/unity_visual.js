@@ -40,6 +40,7 @@ async function run(){
  click('pin:2');click('up:2');click('up:1');click('savepins')
  ok($('.heading .actions button').dataset.a==='pick:ledger','pinned order')
  click('clients')
+ if(target==='new'){click('newClient:profile');return}
  if(target==='directory')return
  click('columns');$('dialog input[value=area]').click();click('savecols')
  ok(!$('.info.area')&&$('.info.code'),'columns')
@@ -161,6 +162,42 @@ async function run(){
  click('dismiss');click('choose');click('role:owner')
  ok($('.heading .actions button').dataset.a==='pick:ledger','owner preferences retained')
  click('settings');click('custom');click('defaults');click('home')
+
+ click('clients');click('newClient:profile')
+ click('saveClient');ok($('#clientError').textContent,'required name')
+ const sampleName='متجر تجريبي للمنتجات <العناية>'
+ fill('#client-name',sampleName);fill('#client-phone','00011000100');click('saveClient')
+ ok($('[data-a="existing:0"]'),'duplicate prompt');fit();click('existing:0')
+ ok($('.profileHead').innerText.includes('الياسمين'),'return to existing customer')
+ click('dismiss');click('newClient:profile')
+ fill('#client-name','شركة تجريبية '+ 'المنتجات'.repeat(10));click('saveClient')
+ ok($('.profileHead'),'minimal customer');fit()
+ click('dismiss');click('viewClients:missing');ok($('.clientReminders [data-a="editClient:12"]'),'missing customer contact')
+ click('editClient:12');fill('#client-address','العنوان');fill('#client-phone','000 2222 3333')
+ click('saveClient');click('dismiss');ok(!$('.accountRow'),'completed leaves missing view')
+ click('viewClients:all')
+ click('pick:sale');fill('#dialogQuery',sampleName);click('newClient:sale')
+ ok($('#client-name').value===sampleName,'prefill from picker')
+ click('close');ok($('#dialogQuery').value===sampleName,'cancel returns to search')
+ click('newClient:sale');fill('#client-rep','0','change');fill('#client-price_tier','wholesale','change')
+ fill('#client-phone','٠٠٠١٢٣٤٥٦٧٨');click('saveClient')
+ ok($('#sku')&&$('dialog').innerText.includes(sampleName),'start sale with new customer')
+ click('add:0');ok($('#subtotal0 bdi').innerText==='175','wholesale')
+ click('profile:13');click('editClient:13');fill('#client-price_tier','retail','change');fill('#client-address','عنوان تجريبي');click('saveClient')
+ click('sale:13');ok($('.priceNotice')&&$('#quote [data-a="review"]').disabled,'price change blocks review')
+ if(target==='changed')return
+ click('refreshPrices');ok($('#subtotal0 bdi').innerText==='190','updated retail price')
+ click('review');click('confirm');click('profile:13');click('contact:13');click('channel:call');click('interval:7')
+ ok($('[data-a="interval:7"]').getAttribute('aria-pressed')==='true','week')
+ click('saveFollow:0');ok($('.followCard'),'contact saved')
+ click('dismiss');click('viewClients:follow');ok($('.accountRow [data-a="track:13"]'),'filtered upcoming')
+ click('track:13');ok($('.followCard'),'direct follow-up from list')
+ click('dismiss');click('home');ok($('.followStrip'),'upcoming on home')
+ click('choose');click('role:rep');click('clients');ok(!$('[data-a="newClient:profile"]'),'no create')
+ click('profile:13');ok(!$('[data-a="editClient:13"]'),'no edit')
+ click('dismiss');click('choose');click('role:owner')
+ say('customer intake, repricing, follow-ups and scope pass')
+
  for(const [x,y] of [[360,800],[390,844],[768,1024],[1280,800],[1440,960]]){
   size(x,y)
   for(const en of [false,true]){
@@ -174,7 +211,7 @@ async function run(){
      click('settings')
     }
    }
-   click('quick');fit();click('custom');fit();click('close');click('clients');fit();click('next:8');fit();fill('#query','zzz');ok($('.empty'),'empty')
+   click('quick');fit();click('custom');fit();click('close');click('clients');fit();click('newClient:profile');fit();$('.clientExtras').open=true;fit();click('close');click('next:8');fit();fill('#query','zzz');ok($('.empty'),'empty')
    fill('#query','الياسمين');click('profile:0');fit();click('section:sales');fit();click('section:account');fit();click('section:followup');fit();click('ledger:0');fit();click('invoice:'+invoice);fit()
    click('profile:0');click('sale:0');fit();click('collect:yes');click('addMethod');fit();click('collect:no');click('profile:0');click('pay:0');fit();click('dismiss');click('activity');fit();click('alerts');fit();click('stock');fit()
   }

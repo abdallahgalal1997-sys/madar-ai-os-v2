@@ -698,3 +698,72 @@ summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
  .task-profile .profileDue strong{overflow-wrap:anywhere}
  .task-profile .profileDue{max-width:47%}
 }
+
+/* Customer intake, contact and pending work */
+.directoryViews,.intervals,.clientReminders,.editFoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.directoryViews{border-bottom:1px solid var(--line);margin-bottom:16px;gap:12px}
+.directoryViews button{border-radius:0;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:9px 12px;gap:7px;min-height:46px}
+.directoryViews bdi{font-size:12px;border-radius:6px;background:var(--paper);padding:1px 6px}
+.directoryViews button[aria-pressed=true]{color:var(--ink);border-color:var(--accent)}
+.directoryViews [aria-pressed=true] bdi{background:var(--nav);color:white}
+.clientReminders{grid-column:1/-1;width:100%;font-size:12px;color:var(--warn)}
+.clientReminders:empty{display:none}
+.clientReminders button{padding:2px 5px;font-size:13px;min-height:36px}
+.customerName>span,.profileHead>div,.followStrip .record span,.workBody .heading>div,#dialogTitle{min-width:0;overflow-wrap:anywhere}
+.followStrip .record span{flex:1}
+.followStrip .record strong,.followStrip .record small{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.followStrip .record b{flex:none;font-size:13px}
+#results+.createCustomer{margin-top:8px;width:100%;min-height:46px;position:sticky;bottom:0}
+.clientDialog{width:min(690px,94vw);max-height:92dvh;padding-bottom:0;scroll-padding-block:20px 84px}
+.testHint{font-size:13px;color:var(--muted);margin-block:6px 16px}
+.clientFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+.clientFields label{display:block;font-weight:bold}
+.clientFields :is(input,select,textarea){display:block;width:100%;margin-top:4px;padding-inline:11px}
+.clientFields textarea{font:inherit;font-weight:400;padding-block:8px;background:var(--paper);color:var(--ink);resize:vertical;border:1px solid var(--line);border-radius:9px}
+.clientFields textarea:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.clientFields .spanAll{grid-column:1/-1}
+.clientFields [aria-invalid=true]{border-color:var(--warn)}
+#clientError:not(:empty){margin-block:10px;color:var(--warn);font-weight:bold;overflow-wrap:anywhere}
+#clientError button{max-width:100%;text-align:start;overflow-wrap:anywhere}
+.editFoot{position:sticky;bottom:0;margin-top:15px;z-index:2;border-top:1px solid var(--line);background:var(--paper);padding:12px 0 calc(12px + env(safe-area-inset-bottom))}
+.editFoot button,.intervals button{min-height:44px}
+.intervals{gap:4px;margin:8px 0}
+.intervals button{font-size:13px;flex:1 auto;padding:4px 6px;border-color:var(--line)}
+.intervals button[aria-pressed=true]{border-color:var(--accent);background:var(--bg)}
+.contactPreview{margin-top:12px;overflow-wrap:anywhere}
+.contactPreview bdi{margin-inline-start:12px;color:var(--muted)}
+.contactPreview p{margin:10px 0 15px}
+.priceNotice{border-inline-start:4px solid var(--gold);margin-bottom:18px}
+.priceNotice .row{flex-wrap:wrap;gap:4px;margin-block:6px}
+@media(max-width:760px){
+ .directoryViews{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin-bottom:12px;border-bottom:0}
+ .directoryViews button{justify-content:space-between;min-height:44px;padding:5px 9px;font-size:13px;border-radius:6px;border:1px solid var(--line)}
+ .directoryViews button[aria-pressed=true]{background:var(--paper)}
+ .clientReminders button{min-height:44px}
+ .clientDialog{width:100%;max-height:96dvh}
+ .editFoot .primary{flex:1}
+ .clientFields :is(input,select,textarea){font-size:16px;min-height:44px}
+ .clientFields{gap:10px}
+ .intervals button{font-size:12px}
+}
+@media(max-width:540px){
+ .clientFields{grid-template-columns:1fr}
+ .clientFields label>span{font-size:13px}
+ .testHint{font-size:12px;margin:4px 0 12px}
+}
+.clientExtras{margin-top:14px;border-top:1px solid var(--line)}
+.clientExtras summary{font-weight:bold;cursor:pointer;padding-block:12px;color:var(--accent)}
+.clientExtras summary:focus-visible{outline:3px solid var(--focus)}
+.clientExtras[open]{padding-bottom:6px}
+.clientFields>div,.clientFields>label{min-width:0}
+.clientFields>#clientError{grid-column:1/-1;grid-row:2}
+@media(max-width:540px){
+ .actions:has(.createCustomer){display:grid;grid-template-columns:1.23fr 1fr 1fr}
+ .heading .actions:has(.createCustomer) button{font-size:13px;min-height:44px;padding-inline:3px;gap:4px}
+ .actions:has(.createCustomer) .i{width:17px}
+}
+@media(max-width:390px){
+ .actions:has(.createCustomer) .i{display:none}
+}
+#clientError:empty{display:none}
+.facts dd,.workBody,.record,.taskbar .crumb,.person,.workBody .summary{min-width:0;overflow-wrap:anywhere}

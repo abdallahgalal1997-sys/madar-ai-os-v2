@@ -2,6 +2,7 @@
 'use strict'
 const $=s=>document.querySelector(s), root=$('#workspace'), modal=$('dialog')
 const paths={
+ phone:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4q0 2-2 2A18 18 0 0 1 3 5q0-2 2-2Z',chat:'M4 4h16v13H9l-5 4V4Zm4 5h8m-8 4h5',edit:'M4 16 16 4l4 4L8 20H4v-4Zm9-9 4 4',
  download:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',share:'M10 13l5-5m-5-2h7v7M7 6H4v14h14v-4',
  up:'M5 15l7-7 7 7',more:'M4 12h.25M12 12h.25M20 12h.25',star:'M12 3l3 6 6.5 1-4.75 4.6L18 21l-6-3.2L6 21l1.25-6.4L2.5 10 9 9Z',
  home:'M3 10 12 3l9 7v10h-6v-7H9v7H3Z',users:'M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0M16 4a3.5 3.5 0 0 1 0 7m1 3q5 0 5 6',
@@ -22,7 +23,7 @@ const ib=(a,k,label,cls='')=>btn(a,'',k,'icon '+cls,`title="${label}" aria-label
 const pref=JSON.parse(localStorage.getItem('unity.visual.pref')||'{}')
 let en=!!pref.en,org=0,role='',api,page='login',id=0,docId,query='',filter='all',offset=0,period=7,chartMode=0,compact=false,from='',until='',draft,confirmAction,timer,sort=false,auth=0
 const t=(ar,english)=>en?english:ar
-const name=x=>en?x.en:x.ar, area=c=>c.area[+en], company=()=>companies[org][+en]
+const rawName=x=>en?x.en:x.ar, name=x=>esc(rawName(x)), area=c=>esc(c.area[+en]||'—'), company=()=>companies[org][+en]
 const fmt=(n,full=false)=>Number.isSafeInteger(n)?(n/100).toLocaleString('en-US',{minimumFractionDigits:full||n%100?2:0,maximumFractionDigits:2}):'—'
 const cash=(n,full=false)=>`<bdi dir="ltr">${fmt(n,full)}</bdi> <small>${t('ج.م','EGP')}</small>`
 const date=(d,long=false)=>new Intl.DateTimeFormat(en?'en-GB':'ar-EG-u-nu-latn',{day:'numeric',month:long?'long':'short',...(long?{year:'numeric',weekday:'long'}:{}),timeZone:'Africa/Cairo'}).format(new Date(d))
@@ -30,7 +31,7 @@ const roles=()=>({owner:t('مالك الشركة','Business owner'),rep:t('من�
 const dirName=()=>t('العملاء','Customers'),saleName=()=>t('فاتورة جديدة','New invoice'),payName=()=>t('تسجيل تحصيل','Collect payment'),ledgerName=()=>t('كشف الحساب','Statement'),settings=()=>t('الإعدادات','Settings'),alerts=()=>t('الإشعارات','Notifications')
 const home=()=>role==='rep'?t('يومي','My day'):role==='accountant'?t('الحسابات','Accounts'):t('نظرة عامة','Overview')
 const titles=()=>({home:home(),clients:dirName(),settings:settings(),alerts:alerts(),invoice:t('فاتورة بيع','Sales invoice'),sale:saleName(),pay:payName(),ledger:ledgerName(),profile:t('ملف العميل','Customer profile'),activity:t('سجل الحركات','Transactions'),stock:t('المخزون','Stock')})
-const avatar=c=>`<span aria-hidden="true" class="avatar hue${c.id%5}">${name(c).split(' ').at(-1).replace(/^ال/,'')[0]||name(c)[0]}</span>`
+const avatar=c=>`<span aria-hidden="true" class="avatar hue${c.id%5}">${esc(rawName(c).split(' ').at(-1).replace(/^ال/,'')[0]||rawName(c)[0])}</span>`
 const person=c=>`<span class="person">${avatar(c)}<span><strong>${name(c)}</strong><small>${area(c)} · <bdi>${c.code}</bdi></small></span></span>`
 const logo=`<span class="logo" role="img" aria-label="MADAR"></span><b dir="ltr" class="word">MADAR <em>OS</em></b>`
 const demo=()=>t('بيانات تجريبية','Sample data')
@@ -186,14 +187,14 @@ function routeDay(){
  const v=nums(api.today,records)
  return `<div class="fieldday"><section><div class="routeHero night">
  <div class="row"><div><small>${date(api.today,true)}</small><h1 tabindex="-1">${home()}</h1></div>
- <div class="ring" style="--fill:${done/count*360}deg"><bdi dir="ltr">${done} / ${count}</bdi><small>${t('زيارات','Visits')}</small></div></div>
+ <div class="ring" style="--fill:${count?done/count*360:0}deg"><bdi dir="ltr">${done} / ${count}</bdi><small>${t('زيارات','Visits')}</small></div></div>
  <div class="routeTotals"><div>${t('مبيعات اليوم','Sales today')}<b>${cash(v[0])}</b></div><div>${t('تحصيلات اليوم','Collected today')}<b>${cash(v[1])}</b></div></div></div>
  
  ${next?`<div class="upnext panel">${rowTitle(t('الزيارة التالية','Next visit'),'profile:'+next.id,t('فتح الملف','Open profile'))}
- ${rowClient(next)}<div class="row">${btn('sale:'+next.id,saleName(),'plus','primary')}${btn('pay:'+next.id,payName(),'coin','',due(next)?'':'disabled')}</div></div>`:`<p class="complete">${icon('check')}${t('اكتملت زيارات اليوم','All visits complete')}</p>`}</section>
+ ${rowClient(next)}<div class="row">${btn('sale:'+next.id,saleName(),'plus','primary')}${btn('pay:'+next.id,payName(),'coin','',due(next)?'':'disabled')}</div></div>`:`<p class="complete">${icon('check')}${count?t('اكتملت زيارات اليوم','All visits complete'):t('لم يتم تعيين عملاء لك بعد','No customers assigned yet')}</p>`}</section>
  <section class="panel route">${rowTitle(t('خطة الزيارات','Visit plan'),'quick',t('إجراء سريع','Quick actions'))}
  ${api.customers.map((c,i)=>btn('profile:'+c.id,`<span class="stop ${api.visited(c.id)?'done':''}">${api.visited(c.id)?icon('check'):i+1}</span>${person(c)}<b>${cash(due(c))}</b>${icon('next')}`,'','record '+(c===next?'current':''))).join('')}</section></div>
- ${activityPanel()}`
+ ${activeFollowups()}${activityPanel()}`
 }
 let feed='all'
 function activityPanel(){
@@ -213,11 +214,11 @@ function overview(){
  ${list(ranked.slice(0,5),c=>`<div class="rank">${btn('profile:'+c.id,`${person(c)}<b>${cash(due(c))}</b>`,'','record')}
  ${ib('pay:'+c.id,'coin',t('تحصيل من ','Collect from ')+name(c),'collect')}</div>`)}</section></div>
  <div class="todaystrip">${btn('day:'+api.today,`<span>${t('مبيعات اليوم','Sales today')}</span><b>${cash(v[0])}</b>`,'bars','ghost')}${btn('day:'+api.today,`<span>${t('تحصيلات اليوم','Payments today')}</span><b class="good">${cash(v[1])}</b>`,'coin','ghost')}${btn('debt',`<span>${t('حسابات عليها رصيد','Open balances')}</span><b>${ranked.length}</b>`,'users','ghost')}</div>
- ${activityPanel()}`
+ ${activeFollowups()}${activityPanel()}`
 }
 
 const norm=s=>madarArabicAmount(s).toLowerCase().replace(/[أإآ]/g,'ا').replace(/[َ-ْ]/g,'').trim()
-const matches=(c,q)=>norm([c.ar,c.en,c.code,c.phone,...c.agent,...c.area].join(' ')).includes(norm(q))
+const matches=(c,q)=>norm([c.ar,c.en,c.code,c.phone,...c.agent,...c.area,...c.address,...(c.business||[])].join(' ')).includes(norm(q))
 const searchField=(placeholder,value='',fieldId='query')=>`<label class="field">${icon('search')}<input type="search" id="${fieldId}" autocomplete="off" aria-label="${placeholder}" placeholder="${placeholder}" value="${esc(value)}"></label>`
 
 // Preferences shape the view only. Available actions are derived from the active role.
@@ -277,7 +278,7 @@ ${active?btn('bookmark',t('حفظ الفلتر','Save filter'),'star','ghost')+b
  ${views.map((x,i)=>`<span class="saved">${btn('apply:'+i,esc(x.title),'','ghost',`aria-pressed="${x.filter===filter&&x.query===query&&x.sort===sort}"`)}${ib('forget:'+i,'x',t('حذف الفلتر ','Remove filter ')+esc(x.title),'ghost')}</span>`).join('')}</div>`
 }
 function filterDialog(){
- const title=[query.trim(),filter==='all'?'':({debt:t('مديونيات','Outstanding'),clear:t('مسدّد','Settled'),follow:t('متابعات','Follow-ups'),visit:t('زيارات','Visits'),invoice:t('فواتير','Invoices'),receipt:t('تحصيلات','Payments')})[filter],sort?t('الأعلى أولًا','Highest first'):''].filter(Boolean).join(' · ')
+ const title=[query.trim(),filter==='all'?'':({debt:t('مديونيات','Outstanding'),clear:t('مسدّد','Settled'),follow:t('متابعات','Follow-ups'),missing:t('بيانات ناقصة','Incomplete'),visit:t('زيارات','Visits'),invoice:t('فواتير','Invoices'),receipt:t('تحصيلات','Payments')})[filter],sort?t('الأعلى أولًا','Highest first'):''].filter(Boolean).join(' · ')
  showDialog(t('حفظ الفلتر','Save filter'),`<label>${t('اسم الفلتر','Filter name')}<input id="savedName" value="${esc(title.slice(0,36))}" maxlength="36" autocomplete="off"></label><p role="alert" id="saveError"></p>${btn('savefilter',t('حفظ','Save'),'check','primary wide')}`)
  $('#savedName').select()
 }
@@ -318,6 +319,132 @@ function adjust(action,n){
  ;(next?.offsetWidth?next:root.querySelector('#query')||root.querySelector('h1'))?.focus({preventScroll:true})
  if(!['apply','resetfilter','forget'].includes(action))toast(t('تم حفظ التفضيلات','Preferences saved'))
 }
+
+const tierNames=()=>({standard:t('السعر الأساسي','Standard price'),wholesale:t('سعر الجملة','Wholesale'),retail:t('سعر التجزئة','Retail price')})
+const missingContact=c=>!c.phone||!c.address[0]
+const nextOpen=c=>api.tasks(c.id).filter(x=>!x.outcome).sort((a,b)=>a.date.localeCompare(b.date))[0]
+const lastTouch=c=>contactDay(c)?date(contactDay(c)):t('لم يحدث بعد','No contact yet')
+const newClient=(dest='profile')=>api.canManage?btn('newClient:'+dest,t('إضافة عميل','Add customer'),'users','createCustomer'):''
+function customerFields(c){
+ const view=k=>c?.[k]?.[+en]||''
+ const field=(k,l,v,max=100,attrs='')=>`<label><span>${l}</span><input id="client-${k}" maxlength="${max}" value="${esc(v)}" ${attrs}></label>`
+ const select=(k,l,v,pairs)=>`<label><span>${l}</span><select id="client-${k}">${pairs.map(([key,label])=>`<option value="${key}" ${key===v?'selected':''}>${label}</option>`).join('')}</select></label>`
+ return `<p class="testHint">${t('محاكاة محلية · استخدم بيانات وهمية فقط.','Local simulation · Use fictional data only.')}</p>
+ <div class="clientFields">
+ ${field('name',t('اسم العميل *','Customer name *'),c?rawName(c):'',100,'required')}
+ <div>${field('phone',t('الهاتف التجريبي','Sample phone'),c?.phone||'',20,'type="tel" dir="ltr" inputmode="tel" placeholder="000 1234 5678" aria-describedby="phoneHint"')}<small id="phoneHint">${t('اختياري · ١١ رقمًا تبدأ بـ 000','Optional · 11 digits starting with 000')}</small></div>
+ ${select('rep',t('المندوب المسؤول','Assigned rep'),c?.rep||'',[['',t('بدون تعيين','Unassigned')],...api.agents.map((a,i)=>[String(i),a[+en]])])}
+ ${select('price_tier',t('فئة السعر','Price tier'),c?.price_tier||'standard',Object.entries(tierNames()))}
+ </div><details class="clientExtras" ${c?'open':''}><summary>${t('النشاط والعنوان والملاحظات','Business, address and notes')}</summary><div class="clientFields">
+ ${field('business',t('اسم النشاط','Business name'),view('business'))}
+ ${field('area',t('المنطقة','District'),view('area'),80)}
+ ${field('address',t('العنوان','Address'),view('address'),250)}
+ ${field('source',t('المصدر','Source'),view('source'),80)}
+ <label class="spanAll"><span>${t('ملاحظات العميل','Notes')}</span><textarea id="client-notes" maxlength="250" rows="2">${esc(view('notes'))}</textarea></label></div></details>`
+}
+let clientEditor=null
+function openClientEditor(c,dest='profile'){
+ if(!api.canManage)return
+ const picker=$('#dialogQuery')
+ clientEditor={id:c?.id??null,revision:c?.revision,dest,search:picker?.value,mode:$('#results')?.dataset.mode}
+ showDialog(c?t('تعديل بيانات العميل','Edit customer')+' · '+c.code:t('إضافة عميل','Add customer'),
+  `<form id="clientForm" novalidate autocomplete="off">${customerFields(c)}
+  <div id="clientError" role="alert"></div>
+  <div class="editFoot">${btn('saveClient',c?t('حفظ التغييرات','Save changes'):dest==='sale'?t('حفظ وبدء البيع','Save & start sale'):t('حفظ وفتح الملف','Save & open'),'check','primary')}${btn('close',t('إلغاء','Cancel'),'','ghost')}</div></form>`)
+ modal.className='clientDialog'
+ if(picker?.value){
+  const text=picker.value.trim()
+  const value=madarArabicAmount(text).replace(/[ -]/g,'')
+  if(/^000\d{8}$/.test(value))$('#client-phone').value=value
+  else if(!/^\d+$/.test(value))$('#client-name').value=text.slice(0,100)
+ }
+}
+function submitClient(){
+ if(!clientEditor||!api.canManage)return
+ const {id:key,revision,dest}=clientEditor
+ const prior=$('#clientForm [aria-invalid]')
+ if(prior){
+  prior.removeAttribute('aria-invalid')
+  if(prior.id==='client-phone')prior.setAttribute('aria-describedby','phoneHint')
+  else prior.removeAttribute('aria-describedby')
+ }
+ const read=k=>$('#client-'+k).value.trim()
+ const data=Object.fromEntries(['name','business','phone','area','address','source','notes','rep','price_tier'].map(k=>[k,read(k)]))
+ let saved
+ try{saved=api.saveCustomer(key,{...data,revision})}
+ catch(e){
+  const msgs={name:t('اكتب اسم العميل.','Enter a name.'),phone:t('استخدم رقم اختبار من ١١ رقمًا يبدأ بـ 000 أو اتركه فارغًا.','Use a mock number beginning with 000 or leave it blank.'),duplicate:t('الرقم مسجّل لعميل آخر.','Phone already in use.'),revision:t('تغيّرت البيانات. أعد فتح الملف.','Record changed. Reopen the customer.')}
+  const box=$('#clientError')
+  box.textContent=msgs[e.message]||t('تعذّر الحفظ. أعد المحاولة.','Could not save. Retry.')
+  const target=e.message==='name'?$('#client-name'):$('#client-phone')
+  target.closest('label').after(box)
+  target.setAttribute('aria-invalid','true');target.setAttribute('aria-describedby','clientError')
+  if(e.message==='duplicate'){
+   const phone=madarArabicAmount(data.phone).replace(/[\s-]/g,'')
+   const match=api.customers.find(c=>c.phone===phone)
+   if(match&&key===null)box.insertAdjacentHTML('beforeend',btn('existing:'+match.id,t('استخدام العميل الموجود','Use existing')+' · '+name(match),'users','ghost text'))
+  }
+  target.focus();box.scrollIntoView({block:'nearest'});return
+ }
+ clientEditor=null
+ go(dest,saved.id)
+ toast(t('تم الحفظ في المحاكاة','Saved in simulation'))
+}
+function directoryViews(){
+ const all=api.customers
+ const items=[['all',t('العملاء','Customers'),all.length],['missing',t('استكمال البيانات','Incomplete'),all.filter(missingContact).length],
+ ['visit',t('زيارات اليوم','Visited today'),all.filter(c=>api.visited(c.id)).length],['follow',t('المتابعات','Follow-ups'),all.filter(nextOpen).length]]
+ return `<div class="directoryViews" role="group" aria-label="${t('قوائم العملاء','Customer views')}">${items.map(([k,l,n])=>btn('viewClients:'+k,`${l}<bdi>${n}</bdi>`,'','ghost',`aria-pressed="${(filter==='debt'||filter==='clear'?'all':filter)===k}"`)).join('')}</div>`
+}
+function reminders(c){
+ const next=nextOpen(c)
+ const missing=missingContact(c)
+ return `<div class="clientReminders">${missing?`<span>${t('ناقص','Missing')} · ${[!c.phone?t('الهاتف','Phone'):'',!c.address[0]?t('العنوان','Address'):''].filter(Boolean).join(' + ')}</span>${api.canManage?btn('editClient:'+c.id,t('استكمال البيانات','Complete details'),'','ghost text'):''}`:''}
+ ${next?btn('track:'+c.id,`${reasons()[next.reason]} · ${date(next.date)}`,'day','ghost text'):''}</div>`
+}
+function openTracker(customer){
+ go('profile',customer)
+ section='followup';render(true)
+}
+function activeFollowups(){
+ const scope=api.customers.map(c=>[c,nextOpen(c)]).filter(([,x])=>x).sort((a,b)=>a[1].date.localeCompare(b[1].date))
+ if(!scope.length)return ''
+ return `<section class="panel followStrip">${rowTitle(t('أقرب المتابعات','Upcoming follow-ups'),'viewClients:follow')}
+ ${scope.slice(0,3).map(([c,x])=>btn('track:'+c.id,`<span><strong>${name(c)}</strong><small>${reasons()[x.reason]} · ${esc(x.note)}</small></span><b>${x.date===api.today?t('اليوم','Today'):date(x.date)}</b>${icon('next')}`,'day','record')).join('')}</section>`
+}
+function intervals(){
+ return `<div class="intervals">${[['3',t('٣ أيام','3 days')],['7',t('أسبوع','1 week')],['14',t('أسبوعين','2 weeks')],['21',t('٣ أسابيع','3 weeks')],['month',t('شهر','1 month')]].map(([k,l])=>btn('interval:'+k,l,'','ghost','aria-pressed="false"')).join('')}</div>`
+}
+function chooseInterval(v){
+ let next
+ if(v==='month'){
+  const d=new Date(api.today+'T12:00Z'),day=d.getUTCDate()
+  d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+2);d.setUTCDate(0)
+  d.setUTCDate(Math.min(day,d.getUTCDate()))
+  next=d.toISOString().slice(0,10)
+ }else next=dateAt(api.today,+v)
+ $('#followDate').value=next
+ for(const b of modal.querySelectorAll('.intervals button'))b.setAttribute('aria-pressed',String(b.dataset.a==='interval:'+v))
+}
+function startContact(c){
+ if(!api.canManage)return
+ showDialog(t('تواصل مع العميل','Contact customer'),`<div class="contactPreview"><strong>${name(c)}</strong><bdi>${c.phone||'—'}</bdi>
+ <p class="sub">${t('محاكاة فقط. اختر الوسيلة لتجهيز متابعة، من غير مكالمة أو إرسال رسالة.','Simulation only. Choose a method to prepare a follow-up. No call or message is sent.')}</p>
+ ${c.phone?`<div class="choices">${btn('channel:call',t('اتصال','Call'),'phone')}${btn('channel:whatsapp','WhatsApp','chat')}</div>`:btn('editClient:'+c.id,t('أضف رقم اختبار','Add sample number'),'plus','wide')}</div>`)
+}
+function checkPrices(customer){
+ const c=api.find(customer)
+ return draft.lines.some(l=>l.expected_unit_price!==api.price(catalog[l.product],c))
+}
+function priceNotice(c){
+ if(!checkPrices(c.id))return ''
+ const lines=draft.lines.filter(l=>l.expected_unit_price!==api.price(catalog[l.product],c))
+ return `<section class="panel priceNotice"><h2>${t('تغيّرت أسعار المسودة','Draft prices changed')}</h2>
+ ${lines.map(l=>`<div class="row"><span>${name(catalog[l.product])}</span><span><del>${fmt(l.expected_unit_price)}</del> · <b>${cash(api.price(catalog[l.product],c))}</b></span></div>`).join('')}
+ ${btn('refreshPrices',t('اعتماد الأسعار الحالية','Use current prices'),'check','primary wide')}</section>`
+}
+
+
 function customerGrid(rows){
  const cols=columns()
  const quick=(c)=>`${api.canSell?btn('sale:'+c.id,t('بيع','Sell'),'plus','smallAction',`aria-label="${saleName()} · ${name(c)}"`):''}
@@ -327,25 +454,27 @@ function customerGrid(rows){
  <div class="lineup colheads"><span>${t('العميل','Customer')}</span>${cols.map(([,l])=>`<span>${l}</span>`).join('')}<span>${t('إجراءات','Actions')}</span></div>
  ${list(rows,c=>{
   const paid=api.account(c.id).entries.filter(e=>e.kind==='receipt').at(-1)
-  const val={area:area(c)+`<small class="lastInfo">${t("آخر تواصل","Last contact")} · ${date(contactDay(c))}</small>`,code:`<bdi>${c.code}</bdi>`,amount:`<b>${cash(due(c))}</b>`,last:paid?date(paid.posted_at):'—'}
-  return `<div class="lineup accountRow">${btn('profile:'+c.id,avatar(c)+`<span><strong>${name(c)}</strong><small>${assigned(c)} · <bdi>${c.phone}</bdi></small></span>`,'','ghost customerName')}
+  const val={area:area(c)+`<small class="lastInfo">${t("آخر تواصل","Last contact")} · ${lastTouch(c)}</small>`,code:`<bdi>${c.code}</bdi>`,amount:`<b>${cash(due(c))}</b>`,last:paid?date(paid.posted_at):'—'}
+  return `<div class="lineup accountRow">${btn('profile:'+c.id,avatar(c)+`<span><strong>${name(c)}</strong><small>${assigned(c)} · <bdi>${c.phone||'—'}</bdi></small></span>`,'','ghost customerName')}
    <span class="clientMeta">${cols.filter(([k])=>k!=='amount').map(([k,l])=>`<span class="info ${k}"><small>${l}</small>${val[k]}</span>`).join('')}</span>
    ${cols.some(([k])=>k==='amount')?`<span class="info amount">${val.amount}</span>`:''}
-   <div class="shortrow">${quick(c)}</div></div>`
+   <div class="shortrow">${quick(c)}</div>${reminders(c)}</div>`
  })}</div>`
 }
 function customerTools(c){
- showDialog(name(c),`<p class="sub">${assigned(c)} · ${area(c)} · ${c.code} · <bdi>${c.phone}</bdi></p>${summaryLine(t('مستحق','Outstanding'),due(c),true)}
+ showDialog(name(c),`<p class="sub">${assigned(c)} · ${area(c)} · ${c.code} · <bdi>${c.phone||'—'}</bdi></p>${summaryLine(t('مستحق','Outstanding'),due(c),true)}
  <div class="choices">${btn('profile:'+c.id,t('فتح ملف العميل','Open customer'),'users')}${btn('ledger:'+c.id,ledgerName(),'doc')}
- ${api.canSell?btn('sale:'+c.id,saleName(),'plus','primary'):''}${btn('pay:'+c.id,payName(),'coin','',due(c)?'':'disabled')}</div>`)
+ ${api.canSell?btn('sale:'+c.id,saleName(),'plus','primary'):''}${btn('pay:'+c.id,payName(),'coin','',due(c)?'':'disabled')}
+ ${btn('track:'+c.id,t('المتابعات','Follow-ups'),'day')}${api.canManage?btn('contact:'+c.id,t('تواصل','Contact'),'phone')+btn('editClient:'+c.id,t('تعديل البيانات','Edit details'),'edit'):''}</div>`)
 }
 
 function directory(){
- const rows=api.customers.filter(c=>matches(c,query)&&(filter==='all'||(filter==='debt'?due(c)>0:filter==='follow'?api.tasks(c.id).some(x=>!x.outcome):filter==='visit'?api.visited(c.id):!due(c))))
+ const direct=api.canManage?newClient()+btn('pick:sale',t('فاتورة','Invoice'),'plus','primary')+btn('pick:pay',t('تحصيل','Collect'),'coin'):actions()
+ const rows=api.customers.filter(c=>matches(c,query)&&(filter==='all'||(filter==='debt'?due(c)>0:filter==='missing'?missingContact(c):filter==='follow'?api.tasks(c.id).some(x=>!x.outcome):filter==='visit'?api.visited(c.id):!due(c))))
  if(sort)rows.sort((a,b)=>due(b)-due(a))
  offset=Math.min(offset,8*Math.floor(Math.max(0,rows.length-1)/8))
- return heading(dirName(),`${rows.length} ${t('حساب','accounts')}`,actions())+`<section class="panel"><div class="filters">${searchField(t('الاسم، الهاتف، الكود أو المنطقة','Name, phone, code or district'),query)}
- <select id="filter" aria-label="${t('تصفية العملاء','Filter customers')}">${[['all',t('كل العملاء','All customers')],['debt',t('عليهم مستحقات','Outstanding')],['clear',t('مسدّد بالكامل','Settled')],['follow',t('متابعات مفتوحة','Open follow-ups')],['visit',t('زيارات اليوم','Visited today')]].map(([v,l])=>`<option value="${v}" ${v===filter?'selected':''}>${l}</option>`).join('')}</select>
+ return heading(dirName(),`${rows.length} ${t('حساب','accounts')}`,direct)+directoryViews()+`<section class="panel"><div class="filters">${searchField(t('الاسم، الهاتف، الكود أو المنطقة','Name, phone, code or district'),query)}
+ <select id="filter" aria-label="${t('تصفية العملاء','Filter customers')}">${[['all',t('كل العملاء','All customers')],['debt',t('عليهم مستحقات','Outstanding')],['clear',t('مسدّد بالكامل','Settled')],['missing',t('بيانات ناقصة','Incomplete')],['follow',t('متابعات مفتوحة','Open follow-ups')],['visit',t('زيارات اليوم','Visited today')]].map(([v,l])=>`<option value="${v}" ${v===filter?'selected':''}>${l}</option>`).join('')}</select>
  ${btn('sort',sort?t('الأعلى مديونية','Highest due'):t('حسب الكود','By code'),'down')}${columnsButton()}</div>
  ${filtersBar()}${customerGrid(rows.slice(offset,offset+8))}${pager(rows,8)}</section>`
 }
@@ -367,8 +496,8 @@ function sections(action,items,selected,label){
  return `<div class="segments" role="group" aria-label="${label}">${items.map(([k,l])=>btn(action+':'+k,l,'','ghost',`aria-pressed="${selected===k}"`)).join('')}</div>`
 }
 function facts(c){
- const rows=[[t('اسم النشاط','Business'),name(c)],[t('آخر تواصل','Last contact'),date(contactDay(c))],[t('الهاتف التجريبي','Sample phone'),`<bdi>${c.phone}</bdi>`],[t('المنطقة','District'),area(c)],[t('العنوان','Address'),c.address[+en]],[t('المصدر','Source'),c.source[+en]],[t('ملاحظات العميل','Notes'),c.notes[+en]]]
- return `<section class="panel facts"><h2>${t('بيانات العميل','Customer information')}</h2><dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`
+ const rows=[[t('اسم النشاط','Business'),esc(c.business?.[+en]||rawName(c))],[t('آخر تواصل','Last contact'),lastTouch(c)],[t('الهاتف التجريبي','Sample phone'),`<bdi>${c.phone||'—'}</bdi>`],[t('المنطقة','District'),area(c)],[t('العنوان','Address'),esc(c.address[+en]||'—')],[t('المصدر','Source'),esc(c.source[+en]||'—')],[t('ملاحظات العميل','Notes'),esc(c.notes[+en]||'—')]]
+ return `<section class="panel facts"><div class="row"><h2>${t('بيانات العميل','Customer information')}</h2><small>${tierNames()[c.price_tier]}</small></div><dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`
 }
 function followups(c){
  const all=api.tasks(id).sort((a,b)=>Number(!!a.outcome)-Number(!!b.outcome)||a.date.localeCompare(b.date))
@@ -383,6 +512,7 @@ function schedule(action,key){
  showDialog(adding?t('إضافة متابعة','Add follow-up'):done?t('إغلاق المتابعة','Complete follow-up'):t('تأجيل المتابعة','Reschedule'),`<div class="followForm"><b>${name(api.find(id))}</b>
  ${item?`<p>${esc(item.note)}</p>`:''}
  ${done?'':`<label>${t('موعد المتابعة','Due date')}<input id="followDate" type="date" min="${api.today}" value="${item?.date||api.today}"></label>`}
+ ${done?'':intervals()}
  ${adding?`<label>${t('السبب','Reason')}<select id="reason">${Object.entries(reasons()).map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select></label>`:''}
  ${done||adding?`<label>${done?t('نتيجة المتابعة','Outcome'):t('البيان','Note')}<input id="followNote" maxlength="250" required autocomplete="off"></label>`:''}
  <p id="followError" role="alert"></p>${btn('saveFollow:'+(item?.key||0),t('حفظ','Save'),'check','primary wide',`data-op="${adding?'add':done?'done':'later'}"`)}</div>`)
@@ -402,7 +532,7 @@ function profile(c){
  <span>${assigned(c)} · ${area(c)} · <bdi>${c.code}</bdi></span></div>
  <div class="profileDue"><small>${due(c)?t('مستحق عليه','Amount due'):t('مسدّد','Settled')}</small><strong>${cash(due(c),true)}</strong></div></section>`
  const tabs=sections('section',[['overview',t('نظرة عامة','Overview')],['sales',t('المبيعات','Sales')],['account',t('الحساب','Account')],['followup',t('المتابعات والبيانات','Follow-ups & data')]],section,t('أقسام العميل','Customer sections'))
- const links=`<div class="profileLinks">${tools}${btn('ledger:'+id,ledgerName(),'doc')}${role==='rep'?btn('visit',api.visited(id)?t('تمت الزيارة','Visited'):t('إنهاء الزيارة','Complete visit'),'check','',api.visited(id)?'disabled':''):''}</div>`
+ const links=`<div class="profileLinks">${tools}${btn('ledger:'+id,ledgerName(),'doc')}${api.canManage?btn('contact:'+id,t('تواصل','Contact'),'phone')+btn('editClient:'+id,t('تعديل','Edit'),'edit'):''}${role==='rep'?btn('visit',api.visited(id)?t('تمت الزيارة','Visited'):t('إنهاء الزيارة','Complete visit'),'check','',api.visited(id)?'disabled':''):''}</div>`
  const sales=rows.filter(e=>e.kind==='invoice')
  const summary=`<section class="panel daySummary"><h2>${t('حساب اليوم','Today’s account')}</h2>${day?summaryLine(t('رصيد أول اليوم','Day opening'),day.opening)+summaryLine(t('مبيعات اليوم','Sales today'),day.invoices)+summaryLine(t('تحصيلات اليوم','Collected today'),day.receipts):''}
  ${last?`<div class="lastPaid">${icon('clock')}<span>${t('آخر تحصيل','Last payment')} · ${date(last.posted_at)}</span><b>${cash(last.credit)}</b></div>`:''}</section>`
@@ -435,7 +565,7 @@ function catalogPane(c){
 function dock(){
  const q=api.quote(id,page,draft)
  return `<div class="dock"><span>${t('صافي الفاتورة','Net total')}<b>${cash(q.error&&!['amount','method','split'].includes(q.error)?NaN:q.net,true)}</b></span>
- ${btn(q.error?'checkout':'review',t('مراجعة الفاتورة','Review invoice')+icon('arrow'),'','primary')}</div>`
+ ${btn(q.error?'checkout':'review',(checkPrices(id)?t('راجع الأسعار','Review prices'):t('مراجعة الفاتورة','Review invoice'))+icon('arrow'),'','primary')}</div>`
 }
 
 function summaryLine(label,n,strong=false){
@@ -529,7 +659,7 @@ async function prepareImages(){
    }
    line(title,'MADAR OS',65,'#ffffff',40,true)
    line(company()+' · '+demo(),`${i+1} / ${count}`,119,'#e9c875',28)
-   line(name(c)+' · '+c.code,'EGP',220,'#102b4e',36,true)
+   line(rawName(c)+' · '+c.code,'EGP',220,'#102b4e',36,true)
    rows.forEach(([label,v],j)=>{
     ctx.fillStyle=j%2?'#ffffff':'#f2f5fa';ctx.fillRect(34,256+80*j,1132,80)
     line(label,v,308+j*80,'#132c4a',28)
@@ -628,11 +758,11 @@ function quoteView(){
  const q=api.quote(id,page,draft)
  if(q.error){q.remaining=NaN;if(!["amount","method","split"].includes(q.error))q.net=NaN}
  const errors={document:t('راجع خصم الفاتورة. يجب أن يكون أقل من إجمالي الأصناف.','Check invoice discount. It must be below the subtotal.'),method:t('اختر الحساب الخاص بكل وسيلة غير نقدية.','Select an account for each non-cash payment.'),split:t('كل مبلغ يجب أن يكون موجبًا ومجموع الوسائل يساوي السداد.','Use positive amounts that add up to the payment.'),terms:t('الخصم يجب أن يكون أقل من سعر القطعة.','Discount must be below the unit price.'),empty:t('أضف صنفًا للمتابعة','Add an item to continue'),stock:t('راجع الكمية والرصيد المتاح','Check quantities and stock'),amount:t('أدخل مبلغًا موجبًا في حدود المستحق، بمنزلتين عشريتين كحد أقصى.','Enter a positive amount up to the balance with up to two decimals.')}
- return `${totals(q)}<div role="alert" id="error">${errors[q.error]||''}</div>${btn('review',t('مراجعة وتأكيد','Review & confirm')+icon('arrow'),'','primary wide',q.error?'disabled':'')}`
+ return `${totals(q)}<div role="alert" id="error">${checkPrices(id)?t('راجع تغيّر الأسعار أعلى الفاتورة.','Review changed prices above.'):errors[q.error]||''}</div>${btn('review',t('مراجعة وتأكيد','Review & confirm')+icon('arrow'),'','primary wide',q.error?'disabled':'')}`
 }
 function editor(c){
  const sale=page==='sale'
- return heading(titles()[page],`${name(c)} · ${c.code} · ${t('الرصيد','Balance')} ${cash(due(c))}${sale?' · '+(c.price_tier==='wholesale'?t('سعر الجملة','Wholesale'):t('السعر الأساسي','Standard price')):''}`)+`<div class="editor ${sale?'saleEditor':'payment'}">
+ return (sale?priceNotice(c):'')+heading(titles()[page],`${name(c)} · ${c.code} · ${t('الرصيد','Balance')} ${cash(due(c))}${sale?' · '+(tierNames()[c.price_tier]):''}`)+`<div class="editor ${sale?'saleEditor':'payment'}">
  ${sale?`<div class="composer ${draft.lines.length?'haslines':''}">${catalogPane(c)}${draft.lines.length?`<section class="panel cart">${rowTitle(t('أصناف الفاتورة','Invoice items'),'catalog',t('إضافة صنف','Add item'))}
  ${draft.lines.map(l=>{
  const p=catalog[l.product],k=p.id
@@ -692,6 +822,14 @@ function restoreList(){
  target?.focus({preventScroll:true})
 }
 function closeDialog(){
+ if(clientEditor){
+  const {search,mode}=clientEditor
+  clientEditor=null
+  if(search!==undefined){
+   lookup(mode);$('#dialogQuery').value=search
+   $('#results').innerHTML=results(search,mode);return
+  }
+ }
  if(sub){
   const {scroll,key}=sub
   sub=false;render()
@@ -726,6 +864,7 @@ function render(focus=false){
  if(focus){scrollTo(0,0);$('h1')?.focus({preventScroll:true})}
 }
 function go(dest,customer=0,ref=0,push=true){
+ clientEditor=null
  if(!api&&!['login','choose'].includes(dest))return
  if(dest==='sale'&&!api.canSell||dest==='stock'&&role!=='owner')return
  if(['profile','ledger','sale','pay','invoice'].includes(dest)){
@@ -765,7 +904,7 @@ function results(q,mode){
 }
 const recentOrNone=rows=>rows.length?recent(rows):''
 function lookup(mode=''){
- showDialog(mode?t('اختر العميل','Choose customer'):t('بحث عام','Search'),searchField(mode?t('الاسم أو الهاتف أو الكود','Name, phone or code'):t('عميل، فاتورة، أمر','Customer, invoice, command'),'','dialogQuery')+`<div id="results" data-mode="${mode}">${results('',mode)}</div>`)
+ showDialog(mode?t('اختر العميل','Choose customer'):t('بحث عام','Search'),searchField(mode?t('الاسم أو الهاتف أو الكود','Name, phone or code'):t('عميل، فاتورة، أمر','Customer, invoice, command'),'','dialogQuery')+`<div id="results" data-mode="${mode}">${results('',mode)}</div>${mode==='sale'?newClient('sale'):''}`)
 }
 function syncDraft(){
  try{
@@ -793,6 +932,37 @@ function review(){
 function handle(key,b){
  const [a,v]=key.split(':'),n=Number(v)
  if(a==='close'||a==='dismiss')return closeDialog()
+
+
+ if(a==='newClient')return openClientEditor(null,v)
+ if(a==='editClient'&&api.canManage){
+  if(!task)go('profile',n)
+  return openClientEditor(api.find(n))
+ }
+ if(a==='saveClient')return submitClient()
+ if(a==='existing'&&clientEditor){const dest=clientEditor.dest;clientEditor=null;return go(dest,n)}
+ if(a==='viewClients'){
+  if(page!=='clients')go('clients')
+  filter=v;offset=0;render()
+  root.querySelector(`[data-a="${key}"]`)?.focus({preventScroll:true});return
+ }
+ if(a==='track')return openTracker(n)
+ if(a==='interval')return chooseInterval(v)
+ if(a==='contact'&&api.canManage){
+  if(!task)go('profile',n)
+  return startContact(api.find(id))
+ }
+ if(a==='channel'&&api.canManage){
+  schedule('follow')
+  chooseInterval('3')
+  $('#followNote').value=v==='call'?t('محاولة اتصال','Attempted call'):t('محاولة تواصل عبر واتساب','WhatsApp contact attempt')
+  $('#followNote').focus();$('#followNote').select();return
+ }
+ if(a==='refreshPrices'&&page==='sale'){
+  for(const line of draft.lines)line.expected_unit_price=api.price(catalog[line.product],api.find(id))
+  render(true);syncDraft();return
+ }
+
 
  if(a==='section'){
   section=v;render(true)
@@ -858,9 +1028,10 @@ function handle(key,b){
  if(Object.hasOwn(titles(),a))return go(a,n||0)
  if(a==='checkout'){
   const bad=api.quote(id,page,draft).error
-  const el=bad?$('#error'):$('#amount')
+  const el=checkPrices(id)?$('.priceNotice'):bad?$('#error'):$('#amount')
   el.scrollIntoView({block:'center'})
   if(el.id==='amount')el.focus({preventScroll:true})
+  else el.querySelector('[data-a=refreshPrices]')?.focus({preventScroll:true})
   return
  }
  if(a==='catalog'){group='all';return showDialog(t('اختيار الأصناف','Select products'),searchField(t('ابحث عن صنف','Find product'),'','dialogQuery')+chooseGroup()+`<div id="results" data-mode="catalog">${products()}</div>`)}
@@ -905,8 +1076,21 @@ function handle(key,b){
  render();root.querySelector(`[data-a="${key}"]`)?.focus({preventScroll:true})
 }
 document.addEventListener('click',e=>{const b=e.target.closest('button[data-a]');if(b){if(root.contains(b))opener=b;handle(b.dataset.a,b)}})
+document.addEventListener('submit',e=>{
+ if(e.target.id==='clientForm'){e.preventDefault();submitClient()}
+})
 document.addEventListener('input',e=>{
  const x=e.target
+ if(x.closest('#clientForm')){
+  if(x.hasAttribute('aria-invalid')){
+   $('#clientError').replaceChildren()
+   x.removeAttribute('aria-invalid')
+   if(x.id==='client-phone')x.setAttribute('aria-describedby','phoneHint')
+   else x.removeAttribute('aria-describedby')
+  }
+  return
+ }
+ if(x.id==='followDate')for(const b of modal.querySelectorAll('.intervals button'))b.setAttribute('aria-pressed','false')
  if(x.id==='wholeDiscount'){
   const raw=madarArabicAmount(x.value.trim())
   draft.discountText=raw
@@ -951,6 +1135,9 @@ document.addEventListener('change',e=>{
  if(x.id)document.getElementById(x.id)?.focus({preventScroll:true})
 })
 document.addEventListener('keydown',e=>{
+ if(e.key==='Enter'&&e.target.closest('#clientForm')&&e.target.tagName==='INPUT'&&!e.isComposing){
+  e.preventDefault();submitClient();return
+ }
  if(e.key==='Enter'&&e.target.id==='sku')$('#quickItems button:not(:disabled)')?.click()
  if(e.key==='Enter'&&e.target.matches?.('[data-qty]')){
   if($('#paymentBody').hidden)modal.querySelector('[data-a="collect:yes"]').focus()

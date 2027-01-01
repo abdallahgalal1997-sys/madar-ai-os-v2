@@ -145,3 +145,12 @@ Explicit owner direction after Site 11. Use Al-Faris for UX detail and MADAR for
 | App mobile navigation | Direct sale at center for reps and More drawer. Other roles retain their pinned quick menu. | The activity destination remains available. A separate custody workspace is beyond the current review gate. |
 
 No new package. Reuse local Canvas and file sharing with a download fallback. API references https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob and https://developer.mozilla.org/en-US/docs/Web/API/Navigator/share . Explicit payment choice adds one button activation on the tested paid path. Full parity and user acceptance are open. Control carries the single run record.
+
+### V6 review 13 • Customer windows and visual continuity
+
+The owner reaffirmed frontend-only review. Preserve all existing backend conditions for later binding once the interfaces are finished and approved. No service integration, operational writes or Android changes. The existing Unity preview uses in-browser synthetic data only.
+
+- Product base 2b648ab885c052c42b3a9c3361751d06d5adf519. Al-Faris 48 CustomerEditor (447–471), ContactButton (338–339), CustomerEntries (774–837) and lib/operational-ux.ts supply the interaction reference.
+- MADAR web/app.js customer input, contact and tier controls supply the field and role references. Preview creation and editing are restricted to the owner. The sale picker carries the search into the form, returns on cancel and opens the sale on save. Optional details expand in place. The previous draft price stays visible until the user accepts the current price.
+- Directory views expose incomplete contact details, visits and follow-ups. The home list opens the customer's follow-up section. Contact choices prepare a local note and send nothing.
+- Synthetic phone format, retail examples, assignment and revisions are preview fixtures only. No claim of production parity or real authorization checks. No new dependency.
