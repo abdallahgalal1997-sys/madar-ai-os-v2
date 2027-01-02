@@ -32,6 +32,37 @@ async function run(){
  if(target==='choose')return
  click('role:'+(target==='rep'?'rep':'owner'))
  if(target==='rep'||target==='owner')return
+ const extraEntries=key=>[...d.querySelectorAll('button[data-a="'+key+'"]')].filter(b=>b.getClientRects().length&&!b.disabled).length
+ for(const kind of ['invoice','receipt']){
+  click('today:'+kind)
+  ok($('dialog [aria-pressed=true]').dataset.a==='today:'+kind,'daily scope')
+  ok([...d.querySelectorAll('dialog .transaction')].every(b=>b.dataset.a.startsWith(kind+':')),'daily category')
+  fit()
+  if(target==='daily'&&kind==='receipt')return
+  const row=$('dialog .transaction')
+  if(row){
+   const key=row.dataset.a
+   row.focus();row.click()
+   ok(kind==='receipt'?$('.movement [aria-current=true]'):$('.invoice'),'daily detail')
+   click('dismiss')
+   ok(d.activeElement.dataset.a===key&&$('.dailySwitch'),'return to original daily record')
+  }
+  click('close')
+ }
+ click('clients');click('profile:0')
+ const receiptKeys=[...d.querySelectorAll('dialog [data-a^="receipt:"]')].map(b=>b.dataset.a)
+ ok(new Set(receiptKeys).size>1,'independent receipt links')
+ for(const key of [receiptKeys[0],receiptKeys.at(-1)]){
+  click(key)
+  const selected=$('.movement [aria-current=true]')
+  ok(selected&&selected.dataset.receipt===key.split(':')[1]&&selected===d.activeElement,'specific receipt')
+  ok(d.querySelectorAll('.movement [aria-current=true]').length===1,'only one selection')
+  fit()
+  if(target==='selected')return
+  click('profile:0')
+ }
+ click('ledger:0');ok(!$('.movement [aria-current=true]'),'normal statement retains no selection');click('dismiss');click('home')
+ say('daily segmentation and two distinct receipt links pass')
  ok(d.querySelectorAll('.graph .series').length===2,'sales and collections')
  click('feed:receipt');ok(!$('.feed [data-a^="invoice:"]'),'filtered receipts')
  click('feed:all');ok($('.feed [data-a^="invoice:"]'),'restored invoices')
@@ -55,6 +86,7 @@ async function run(){
  ok($('.paired .peek')&&$('.dense')&&$('.fieldRow')===null,'split and density')
  ok([...d.querySelectorAll('.grip')].map(x=>x.dataset.col).join(',')==='area,code,bill,amount,last','column order')
  const grip=$('.grip');grip.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))
+ ok(['alerts','choose','profile:0'].every(k=>extraEntries(k)===1),'desktop single entry points')
  click('peek:1');ok($('.peek').innerText.includes('الشروق')&&!$('dialog[open]'),'inline selection');fit()
  if(target==='splitGrid')return
  click('profile:1');click('dismiss');ok($('.peek').innerText.includes('الشروق'),'selection restored')
@@ -184,6 +216,7 @@ async function run(){
  click('dismiss');click('choose');fill('#org','0','change');click('role:accountant')
  ok(!$('[data-a="pick:sale"]')&&$('.heading .actions button').dataset.a==='pick:pay','accountant')
  click('choose');click('role:rep');ok(!$('[data-a="stock"]')&&!$('[data-a="profile:7"]'),'rep scope')
+ ok(extraEntries('menu')===1&&extraEntries('profile:0')===2,'mobile rep navigation and schedule')
  click('profile:0');click('visit');ok($('.upnext [data-a="sale:1"]'),'next visit');click('profile:0');ok($('[data-a="visit"]').disabled,'visit')
  click('dismiss');click('choose');click('role:owner')
  ok($('.heading .actions button').dataset.a==='pick:ledger','owner preferences retained')

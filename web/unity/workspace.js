@@ -85,16 +85,17 @@ ${orbital()}</section>
 function navItems(){
  return [['home',home(),'home'],['clients',dirName(),'users'],['activity',titles().activity,'doc'],...(role==='owner'?[['stock',titles().stock,'box']]:[]),['alerts',alerts(),'bell'],['settings',settings(),'gear']]
 }
-function nav(){
- return navItems().map(([a,l,k])=>(a==='home'||a==='alerts'?`<small class="groupName">${a==='home'?t('مساحة العمل','Workspace'):t('الحساب','Account')}</small>`:'')+btn(a,`<span>${l}</span>${a==='alerts'&&unread()?`<i>${unread()}</i>`:''}`,k,'navitem',`aria-label="${l}" title="${l}" ${page===a?'aria-current="page"':''}`)).join('')
+function nav(drawer=false){
+ return navItems().filter(([k])=>drawer||k!=='alerts').map(([a,l,k])=>(a==='home'||a===(drawer?'alerts':'settings')?`<small class="groupName">${a==='home'?t('مساحة العمل','Workspace'):t('الحساب','Account')}</small>`:'')+btn(a,`<span>${l}</span>${a==='alerts'&&unread()?`<i>${unread()}</i>`:''}`,k,'navitem',`aria-label="${l}" title="${l}" ${page===a?'aria-current="page"':''}`)).join('')
 }
 const actions=()=>`${api.canSell?btn('pick:sale',saleName(),'plus','primary'):''}${btn('pick:pay',payName(),'coin')}`
 function shell(content){
- return `<div data-page="${page}" class="shell ${compact?'mini':''}"><aside><div class="brand">${logo}</div>
+ return `<div data-page="${page}" data-role="${role}" class="shell ${compact?'mini':''}"><aside><div class="brand">${logo}</div>
  ${btn('choose',`<span>${company()}<small>${roles()[role]}</small></span>${icon('down')}`,'city','org',`aria-label="${t('تبديل مساحة العمل','Switch workspace')}"`)}
  <nav>${nav()}</nav><div class="foot">${btn('logout',`<span>${t('تسجيل الخروج','Sign out')}</span>`,'exit','navitem',`aria-label="${t('تسجيل الخروج','Sign out')}"`)}</div></aside>
- <div class="body"><header><div class="devicebrand">${logo}</div>${ib('menu','menu',t('القائمة','Menu'),'ghost')}${btn('search',`<span>${t('ابحث عن عميل أو فاتورة أو أمر','Find a customer, invoice or command')}</span><kbd dir="ltr">Ctrl K</kbd>`,'search','global',`aria-label="${t('بحث عام','Search')}"`)}
- <div class="spacer"></div>${ib('quick','plus',t('إجراءات سريعة','Quick actions'),'desktopQuick')}<span class="sample">${demo()}</span>${ib('alerts','bell',alerts(),'ghost '+(unread()?'dot':''))}${btn('choose',`<span class="avatar">${t('ع','A')}</span><span>${t('عمر عادل','Omar Adel')}</span>${icon('down')}`,'','user ghost',`aria-label="${t('مساحة العمل','Workspace')}"`)}</header>
+ <div class="body"><header><div class="devicebrand">${logo}</div>${ib('menu','menu',t('القائمة','Menu'),'ghost')}${btn('search',`<span>${t('ابحث عن عميل أو حركة أو أمر','Find a customer, transaction or command')}</span><kbd dir="ltr">Ctrl K</kbd>`,'search','global',`aria-label="${t('بحث عام','Search')}"`)}
+ <div class="spacer"></div>${ib('quick','plus',t('إجراءات سريعة','Quick actions'),'desktopQuick')}<span class="sample">${demo()}</span>${btn('alerts',unread()?`<bdi>${unread()}</bdi>`:'','bell','ghost bellCount',`aria-label="${alerts()} ${unread()||''}" title="${alerts()}" ${page==='alerts'?'aria-current="page"':''}`)}
+ <span class="user"><span class="avatar">${t('ع','A')}</span><span>${t('عمر عادل','Omar Adel')}</span></span></header>
  <div id="offline" role="status" ${navigator.onLine?'hidden':''}>${t('غير متصل · المحاكاة محلية ولا تتم مزامنتها','Offline · Local simulation, no sync')}</div>
  <article>${content}</article></div>
  <nav class="bottom">${[...navItems().slice(0,2),role==='rep'?['pick:sale',t('بيع','Sell'),'plus']:['quick',t('إجراء','Quick actions'),'plus'],navItems()[2],role==='rep'?['menu',t('المزيد','More'),'menu']:navItems().at(-1)].map(([a,l,k])=>btn(a,a==='activity'?t('الحركات','Activity'):l,k,'ghost',`aria-label="${l}" ${page===a?'aria-current="page"':''}`)).join('')}</nav></div>`
@@ -126,8 +127,17 @@ const rowClient=(c,a='profile')=>btn(a+':'+c.id,`${person(c)}<b>${cash(due(c))}<
 const rowTitle=(label,a='',more=t('عرض الكل','View all'))=>`<div class="row cap"><h2>${label}</h2>${a?btn(a,more+icon('next'),'','ghost text'):''}</div>`
 const evName=e=>({invoice:t('فاتورة بيع','Invoice'),receipt:t('تحصيل','Payment'),opening_balance:t('رصيد افتتاحي','Opening')})[e.kind]
 const events=()=>api.events().filter(e=>e.kind!=='opening_balance').reverse()
+const entryTarget=e=>e.kind==='receipt'?'receipt:'+e.id:e.kind==='invoice'?'invoice:'+e.id:'ledger:'+e.customer
+function todayList(kind){
+ const receipts=kind==='receipt'
+ const rows=events().filter(e=>e.kind===kind&&luxeInvoiceDay(e.posted_at)===api.today)
+ const tabs=['invoice','receipt'].map((k,i)=>btn('today:'+k,i?t('التحصيلات','Payments'):t('الفواتير','Invoices'),'','ghost',`aria-pressed="${k===kind}"`)).join('')
+ showDialog(receipts?t('تحصيلات اليوم','Payments today'):t('مبيعات اليوم','Sales today'),
+  `<div class="row dailySwitch"><div class="pills">${tabs}</div><small>${date(api.today)}</small></div>
+  <div class="row dailyTotal"><span>${t('الإجمالي','Total')} · ${rows.length}</span><b>${cash(total(rows,e=>receipts?e.credit:e.debit),true)}</b></div>${recent(rows)}`)
+}
 function recent(rows,withinAccount=false){
- return list(rows,e=>btn(e.kind==='invoice'?'invoice:'+e.id:'ledger:'+e.customer,`<span class="badge ${e.credit?'green':''}">${icon(e.credit?'coin':'doc')}</span><span><strong>${withinAccount?evName(e):name(api.find(e.customer))}</strong><small>${withinAccount?date(e.posted_at):evName(e)} · <bdi>#${e.id}</bdi></small></span><span class="when">${date(e.posted_at)}</span><b class="${e.credit?'good':''}">${cash(e.credit||e.debit,true)}</b>${icon('next')}`,'','record transaction'))
+ return list(rows,e=>btn(entryTarget(e),`<span class="badge ${e.credit?'green':''}">${icon(e.credit?'coin':'doc')}</span><span><strong>${withinAccount?evName(e):name(api.find(e.customer))}</strong><small>${withinAccount?date(e.posted_at):evName(e)} · <bdi>#${e.id}</bdi></small></span><span class="when">${date(e.posted_at)}</span><b class="${e.credit?'good':''}">${cash(e.credit||e.debit,true)}</b>${icon('next')}`,'','record transaction'))
 }
 const nums=(d,rows)=>[total(rows,e=>e.debit),total(rows,e=>e.credit),total(api.customers,c=>balanceOf(api.account(c.id).entries.filter(e=>luxeInvoiceDay(e.posted_at)<=d)))]
 
@@ -191,7 +201,7 @@ function routeDay(){
  <div class="ring" style="--fill:${count?done/count*360:0}deg"><bdi dir="ltr">${done} / ${count}</bdi><small>${t('زيارات','Visits')}</small></div></div>
  <div class="routeTotals"><div>${t('مبيعات اليوم','Sales today')}<b>${cash(v[0])}</b></div><div>${t('تحصيلات اليوم','Collected today')}<b>${cash(v[1])}</b></div></div></div>
  
- ${next?`<div class="upnext panel">${rowTitle(t('الزيارة التالية','Next visit'),'profile:'+next.id,t('فتح الملف','Open profile'))}
+ ${next?`<div class="upnext panel">${rowTitle(t('الزيارة التالية','Next visit'))}
  ${rowClient(next)}<div class="row">${btn('sale:'+next.id,saleName(),'plus','primary')}${btn('pay:'+next.id,payName(),'coin','',due(next)?'':'disabled')}</div></div>`:`<p class="complete">${icon('check')}${count?t('اكتملت زيارات اليوم','All visits complete'):t('لم يتم تعيين عملاء لك بعد','No customers assigned yet')}</p>`}</section>
  <section class="panel route">${rowTitle(t('خطة الزيارات','Visit plan'),'quick',t('إجراء سريع','Quick actions'))}
  ${api.customers.map((c,i)=>btn('profile:'+c.id,`<span class="stop ${api.visited(c.id)?'done':''}">${api.visited(c.id)?icon('check'):i+1}</span>${person(c)}<b>${cash(due(c))}</b>${icon('next')}`,'','record '+(c===next?'current':''))).join('')}</section></div>
@@ -203,7 +213,7 @@ function activityPanel(){
  return `<section class="panel feed"><div class="row activityHead"><h2>${t('آخر الحركات','Recent activity')}</h2><div class="pills">${['all','invoice','receipt'].map((f,i)=>btn('feed:'+f,[t('الكل','All'),t('المبيعات','Sales'),t('التحصيلات','Payments')][i],'','ghost',`aria-pressed="${f===feed}"`)).join('')}</div>
  ${btn('activity',t('عرض الكل','View all')+icon('next'),'','text ghost')}</div>
  <div class="columns">${[t('العميل','Customer'),t('العملية','Type'),t('المرجع','Reference'),t('التاريخ','Date'),t('المبلغ','Amount'),''].map(l=>`<span>${l}</span>`).join('')}</div>
- ${list(subset,e=>btn(e.kind==='invoice'?'invoice:'+e.id:'ledger:'+e.customer,`${person(api.find(e.customer))}<span class="kind ${e.credit?'good':''}">${icon(e.credit?'coin':'doc')}${evName(e)}</span><bdi>#${e.id}</bdi><span class="when">${date(e.posted_at)}</span><b class="${e.credit?'good':''}">${cash(e.credit||e.debit,true)}</b>${icon('next')}`,'','record columns'))}</section>`
+ ${list(subset,e=>btn(entryTarget(e),`${person(api.find(e.customer))}<span class="kind ${e.credit?'good':''}">${icon(e.credit?'coin':'doc')}${evName(e)}</span><bdi>#${e.id}</bdi><span class="when">${date(e.posted_at)}</span><b class="${e.credit?'good':''}">${cash(e.credit||e.debit,true)}</b>${icon('next')}`,'','record columns'))}</section>`
 }
 function overview(){
  if(role==='rep')return routeDay()
@@ -211,10 +221,10 @@ function overview(){
  const today=events().filter(e=>luxeInvoiceDay(e.posted_at)===api.today)
  const v=nums(api.today,today)
  return heading(home(),date(api.today,true),favoritesBar())+
- `<div class="overview">${chart()}<section class="panel priority">${rowTitle(t('أعلى المديونيات','Top receivables'),'debt')}
+ `<div class="overview">${chart()}<section class="panel priority">${rowTitle(t('أعلى المديونيات','Top receivables'),'debt',t('عرض الكل','View all')+' ('+ranked.length+')')}
  ${list(ranked.slice(0,5),c=>`<div class="rank">${btn('profile:'+c.id,`${person(c)}<b>${cash(due(c))}</b>`,'','record')}
  ${ib('pay:'+c.id,'coin',t('تحصيل من ','Collect from ')+name(c),'collect')}</div>`)}</section></div>
- <div class="todaystrip">${btn('day:'+api.today,`<span>${t('مبيعات اليوم','Sales today')}</span><b>${cash(v[0])}</b>`,'bars','ghost')}${btn('day:'+api.today,`<span>${t('تحصيلات اليوم','Payments today')}</span><b class="good">${cash(v[1])}</b>`,'coin','ghost')}${btn('debt',`<span>${t('حسابات عليها رصيد','Open balances')}</span><b>${ranked.length}</b>`,'users','ghost')}</div>
+ <div class="todaystrip">${btn('today:invoice',`<span>${t('مبيعات اليوم','Sales today')}</span><b>${cash(v[0])}</b>`,'bars','ghost')}${btn('today:receipt',`<span>${t('تحصيلات اليوم','Payments today')}</span><b class="good">${cash(v[1])}</b>`,'coin','ghost')}</div>
  ${activeFollowups()}${activityPanel()}`
 }
 
@@ -310,10 +320,9 @@ function scopeOptions(customers){
 function sidePreview(c){
  const events=api.account(c.id).entries.filter(x=>x.kind!=='opening_balance').reverse()
  return `<section class="panel peek" aria-label="${t('ملخص العميل','Customer summary')}">
- <div class="peekTop"><div class="row">${avatar(c)}${ib('profile:'+c.id,'expand',t('فتح الملف الكامل','Open full profile'),'ghost')}</div><h2>${name(c)}</h2>
+ <div class="peekTop"><div class="row">${avatar(c)}${btn('profile:'+c.id,t('ملف العميل','Full profile'),'expand','ghost')}</div><h2>${name(c)}</h2>
  <p>${area(c)} · ${assigned(c)}</p><small>${t('الرصيد الحالي','Current balance')}</small><strong>${cash(due(c))}</strong></div>
  <div class="peekBody"><div class="peekActions">${api.canSell?btn('sale:'+c.id,t('فاتورة','Sell'),'plus','primary'):''}${btn('pay:'+c.id,t('تحصيل','Collect'),'coin','',due(c)?'':'disabled')}</div>
- ${btn('profile:'+c.id,t('ملف العميل','Customer profile')+icon('next'),'users','record')}
  ${btn('ledger:'+c.id,ledgerName()+icon('next'),'doc','record')}
  ${btn('track:'+c.id,t('المتابعات','Follow-ups')+icon('next'),'day','record')}
  <h3>${t('آخر الحركات','Recent activity')}</h3>${recent(events.slice(0,3),true)}</div></section>`
@@ -685,8 +694,9 @@ function ledger(c){
  balance+=e.debit-e.credit
  const title=evName(e)+' #'+e.id
  const line=e.kind==='invoice'?detailsFor(e):paymentText(e.parts)
- return `<tr><td>${e.kind==='invoice'?btn('invoice:'+e.id,title,'','ghost text'):title}<small>${date(e.posted_at)}</small></td><td>${e.debit?fmt(e.debit):'—'}</td><td>${e.credit?fmt(e.credit):'—'}</td><td><b>${fmt(balance)}</b></td></tr>
- ${line?`<tr class="expander"><td colspan="4"><details><summary>${e.kind==='invoice'?t('تفاصيل الأصناف','Items'):t('وسائل التحصيل','Payment methods')}</summary>${line}</details></td></tr>`:''}`}).join('')}</tbody></table>
+ const selected=e.kind==='receipt'&&e.id===docId
+ return `<tr${selected?` tabindex="-1" aria-current="true" data-receipt="${e.id}"`:''}><td>${e.kind==='invoice'?btn('invoice:'+e.id,title,'','ghost text'):title}<small>${date(e.posted_at)}</small></td><td>${e.debit?fmt(e.debit):'—'}</td><td>${e.credit?fmt(e.credit):'—'}</td><td><b>${fmt(balance)}</b></td></tr>
+ ${line?`<tr class="expander"><td colspan="4"><details${selected?' open':''}><summary>${e.kind==='invoice'?t('تفاصيل الأصناف','Items'):t('وسائل التحصيل','Payment methods')}</summary>${line}</details></td></tr>`:''}`}).join('')}</tbody></table>
  ${rows.length?'':list([],()=>{})}${summaryLine(t('رصيد آخر المدة','Closing balance'),closing,true)}${summaryLine(t('الرصيد الحالي','Current balance'),current)}`}</section>`
 }
 function statementLines(c){
@@ -889,13 +899,14 @@ function other(){
  ${btn('theme:',t('استعادة هوية الشركة','Restore company default'),'','ghost text')}
  <div class="row">${btn('dark',pref.dark?t('الوضع الفاتح','Light mode'):t('الوضع الداكن','Dark mode'),pref.dark?'sun':'moon')}${btn('lang',t('English','العربية'))}</div>
  ${btn('custom',t('تخصيص الاختصارات','Edit shortcuts'),'star','wide')}${btn('columns',t('عرض العملاء','Customer view'),'users','wide')}
- <div class="row">${btn('choose',t('تبديل مساحة العمل','Switch workspace'),'city')}${btn('logout',t('خروج','Sign out'),'exit','ghost')}</div></section>`
+ <div class="row mobileAccount">${btn('choose',t('تبديل مساحة العمل','Switch workspace'),'city')}${btn('logout',t('خروج','Sign out'),'exit','ghost')}</div></section>`
 }
 
 let task=null,sub=false,opener=null
 function markOrigin(){
  const source=opener||root.querySelector(':focus')
- return {origin:page,gridScroll:$('.gridlist')?.scrollLeft||0,scroll:scrollY,focus:source?.dataset.a,context:source?.closest('article')?'article':source?.closest('header')?'header':'',index:[...root.querySelectorAll('button')].indexOf(source)}
+ const daily=modal.querySelector('.dailySwitch [aria-pressed=true]')?.dataset.a.split(':')[1]
+ return {origin:page,daily,dailyScroll:daily?modal.scrollTop:0,dailyKey:daily?modal.querySelector(':focus')?.dataset.a:null,gridScroll:$('.gridlist')?.scrollLeft||0,scroll:scrollY,focus:source?.dataset.a,context:source?.closest('article')?'article':source?.closest('header')?'header':'',index:[...root.querySelectorAll('button')].indexOf(source)}
 }
 function restoreList(){
  const s=task
@@ -909,6 +920,12 @@ function restoreList(){
  const matching=candidate&&candidate.dataset.a===s.focus?candidate:s.focus&&root.querySelector(`${s.context} [data-a="${s.focus}"]`)
  const target=matching?.offsetWidth&&!matching.disabled?matching:root.querySelector('#query,h1')
  target?.focus({preventScroll:true})
+ if(s.daily){
+  opener=target
+  todayList(s.daily)
+  modal.scrollTop=s.dailyScroll
+  if(s.dailyKey)modal.querySelector(`[data-a="${s.dailyKey}"]`)?.focus({preventScroll:true})
+ }
 }
 function closeDialog(){
  if(clientEditor){
@@ -989,7 +1006,7 @@ function results(q,mode){
  const choices=[...navItems(),...(api.canSell?[['pick:sale',saleName(),'plus']]:[]),['pick:pay',payName(),'coin']]
  const cmds=mode?'':choices.filter(x=>norm(x[1]).includes(norm(q))).map(([a,l,k])=>btn(a,l,k,'record')).join('')
  const clients=api.customers.filter(c=>matches(c,q)&&!(mode==='pay'&&!due(c))).map(c=>rowClient(c,mode||'profile')).join('')
- const docs=!mode&&q?recentOrNone(events().filter(e=>e.kind==='invoice'&&(String(e.id).includes(norm(q).replace('#',''))||matches(api.find(e.customer),q))).slice(0,5)):''
+ const docs=!mode&&q?recentOrNone(events().filter(e=>['invoice','receipt'].includes(e.kind)&&(String(e.id).includes(norm(q).replace('#',''))||matches(api.find(e.customer),q))).slice(0,5)):''
  return (cmds+docs+clients)||list([],()=>{})
 }
 const recentOrNone=rows=>rows.length?recent(rows):''
@@ -1117,12 +1134,30 @@ function handle(key,b){
  }
  if(a==='choose')return go('choose')
  if(a==='menu'){
-  if(matchMedia('(max-width:980px)').matches)showDialog(company(),`<nav class="drawer">${nav()}${btn('choose',t('تبديل الدور','Switch role'),'city','navitem')}${btn('logout',t('خروج','Sign out'),'exit','navitem')}</nav>`)
+  if(matchMedia('(max-width:980px)').matches)showDialog(company(),`<nav class="drawer">${nav(true)}${btn('choose',t('تبديل الدور','Switch role'),'city','navitem')}${btn('logout',t('خروج','Sign out'),'exit','navitem')}</nav>`)
   else{compact=!compact;render()}
   return
  }
  if(a==='quick')return quickMenu()
  if(a==='search'||a==='pick')return lookup(v)
+ if(a==='today'&&['invoice','receipt'].includes(v)){
+  const switching=modal.open
+  todayList(v)
+  if(switching)modal.querySelector('.dailySwitch [aria-pressed=true]').focus({preventScroll:true})
+  return
+ }
+ if(a==='receipt'){
+  const receipt=events().find(e=>e.id===n&&e.kind==='receipt')
+  if(!receipt||!api.find(receipt.customer))return
+  from=until=''
+  go('ledger',receipt.customer,receipt.id)
+  const line=modal.querySelector('tr[aria-current=true]')
+  if(line){
+   line.focus({preventScroll:true})
+   line.scrollIntoView({block:'center',behavior:'instant'})
+  }
+  return
+ }
  if(a==='invoice'){const e=events().find(x=>x.id===n);return go(a,e.customer,n)}
  if(a==='debt'){go('clients');filter='debt';sort=true;return render()}
  if(Object.hasOwn(titles(),a))return go(a,n||0)
