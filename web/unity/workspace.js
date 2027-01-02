@@ -2,6 +2,7 @@
 'use strict'
 const $=s=>document.querySelector(s), root=$('#workspace'), modal=$('dialog')
 const paths={
+ expand:'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',shrink:'M10 4v6H4m10-6v6h6m0 4h-6v6m-4 0v-6H4',
  phone:'M5 3h4l2 5-3 2a13 13 0 0 0 6 6l2-3 5 2v4q0 2-2 2A18 18 0 0 1 3 5q0-2 2-2Z',chat:'M4 4h16v13H9l-5 4V4Zm4 5h8m-8 4h5',edit:'M4 16 16 4l4 4L8 20H4v-4Zm9-9 4 4',
  download:'M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6',share:'M10 13l5-5m-5-2h7v7M7 6H4v14h14v-4',
  up:'M5 15l7-7 7 7',more:'M4 12h.25M12 12h.25M20 12h.25',star:'M12 3l3 6 6.5 1-4.75 4.6L18 21l-6-3.2L6 21l1.25-6.4L2.5 10 9 9Z',
@@ -260,25 +261,99 @@ function customize(focus){
  <div class="row toolfoot">${btn('savepins',t('حفظ الترتيب','Save shortcuts'),'check','primary')}${btn('defaults',t('استعادة الافتراضي','Use defaults'),'','ghost')}</div>`)
  if(focus)modal.querySelector(`[data-a="${focus}"]`)?.focus()
 }
-const columnsButton=()=>btn('columns',t('الأعمدة','Columns'),'bars','ghost')
-const fields=()=>[['area',t('المنطقة','District')],['code',t('الكود','Code')],['last',t('آخر تحصيل','Last payment')],['amount',t('الرصيد','Balance')]]
-const columns=()=>fields().filter(([key])=>!(layout().hidden||[]).includes(key))
-function columnPicker(){
- const selected=columns().map(x=>x[0])
- showDialog(t('أعمدة العملاء','Customer columns'),`<div class="checklist">${fields().map(([k,l])=>`<label><input type="checkbox" value="${k}" ${selected.includes(k)?'checked':''}>${l}</label>`).join('')}</div>
- <div class="row toolfoot">${btn('savecols',t('حفظ العرض','Save view'),'check','primary')}${btn('resetcols',t('استعادة الافتراضي','Use defaults'),'','ghost')}</div>`)
+
+let focusCustomer=null,scopeRep='*',scopeArea='',wideTask=false
+const useSplit=()=>layout().clientMode==='split'&&matchMedia('(min-width:1080px)').matches
+const columnsButton=()=>btn('columns',t('العرض','View'),'gear','ghost')
+const fields=()=>[['area',t('المنطقة','District')],['code',t('الكود','Code')],['bill',t('آخر فاتورة','Last invoice')],['last',t('آخر تحصيل','Last payment')],['amount',t('الرصيد','Balance')]]
+function fieldOrder(){
+ const order=layout().order||[]
+ return fields().sort(([a],[b])=>(order.includes(a)?order.indexOf(a):99)-(order.includes(b)?order.indexOf(b):99))
 }
+const columns=()=>fieldOrder().filter(([key])=>!(layout().hidden||[]).includes(key))
+function columnPicker(){
+ const prefs=layout()
+ const toggle=(k,v,l)=>`<button type="button" data-a="setView:${v}" data-pref="${k}" aria-pressed="${(prefs[k]||({clientMode:'dialog',spacing:'normal'})[k])===v}">${l}</button>`
+ const selected=columns().map(x=>x[0])
+ showDialog(t('تفضيلات العملاء','Customer preferences'),`<div class="clientPrefs">
+ <h3>${t('فتح ملف العميل','Open a customer')}</h3>
+ <div class="segments">${toggle('clientMode','dialog',t('نافذة منبثقة','Pop-up'))}${toggle('clientMode','split',t('عرض منقسم','Split view'))}</div>
+ <small>${t('على الشاشات الضيقة، يفتح الملف في نافذة.','Small screens always use a pop-up.')}</small>
+ <h3>${t('كثافة الجدول','Row density')}</h3><div class="segments">${toggle('spacing','normal',t('مريح','Comfortable'))}${toggle('spacing','dense',t('مكثّف','Compact'))}</div>
+ <h3>${t('الأعمدة وترتيبها','Columns and order')}</h3>
+ <div class="checklist">${fieldOrder().map(([k,l])=>`<div class="fieldRow"><label><input type="checkbox" value="${k}" ${selected.includes(k)?'checked':''}>${l}</label>
+ ${ib('moveUp:'+k,'up',t('رفع ','Move up ')+l,'ghost')}${ib('moveDown:'+k,'down',t('خفض ','Move down ')+l,'ghost')}</div>`).join('')}</div>
+ <div class="row toolfoot">${btn('savecols',t('حفظ العرض','Save view'),'check','primary')}${btn('resetcols',t('استعادة الافتراضي','Use defaults'),'','ghost')}</div></div>`)
+}
+function tablePrefs(reset){
+ if(reset)return {hidden:[],order:[],clientMode:'dialog',spacing:'normal',widths:{}}
+ const read=k=>modal.querySelector(`[data-pref="${k}"][aria-pressed=true]`).dataset.a.split(':')[1]
+ const inputs=[...modal.querySelectorAll('.fieldRow input')]
+ return {order:inputs.map(el=>el.value),hidden:inputs.filter(el=>!el.checked).map(el=>el.value),clientMode:read('clientMode'),spacing:read('spacing')}
+}
+function adjustView(a,b){
+ if(a==='setView'){
+  for(const x of modal.querySelectorAll('[data-pref="'+b.dataset.pref+'"]'))x.setAttribute('aria-pressed',x===b?'true':'false')
+  return
+ }
+ const row=b.closest('.fieldRow'),up=a==='moveUp',peer=up?row.previousElementSibling:row.nextElementSibling
+ if(peer){if(up)peer.before(row);else peer.after(row);b.focus()}
+}
+function scopeOptions(customers){
+ const choices=(key,pairs,label,val)=>`<select id="${key}" aria-label="${label}"><option value="${key==='byRep'?'*':''}">${label}</option>${pairs.map(([v,l])=>`<option value="${esc(v)}" ${val===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`
+ const reps=[...new Map(customers.map(c=>[c.rep,assigned(c)]))]
+ const areas=[...new Map(customers.filter(c=>c.area[0]).map(c=>[c.area[0],c.area[+en]]))]
+ if(!reps.some(([v])=>v===scopeRep))scopeRep='*'
+ if(!areas.some(([v])=>v===scopeArea))scopeArea=''
+ return (reps.length>1?choices('byRep',reps,t('كل المناديب','All reps'),scopeRep):'')+choices('byArea',areas,t('كل المناطق','All districts'),scopeArea)
+}
+function sidePreview(c){
+ const events=api.account(c.id).entries.filter(x=>x.kind!=='opening_balance').reverse()
+ return `<section class="panel peek" aria-label="${t('ملخص العميل','Customer summary')}">
+ <div class="peekTop"><div class="row">${avatar(c)}${ib('profile:'+c.id,'expand',t('فتح الملف الكامل','Open full profile'),'ghost')}</div><h2>${name(c)}</h2>
+ <p>${area(c)} · ${assigned(c)}</p><small>${t('الرصيد الحالي','Current balance')}</small><strong>${cash(due(c))}</strong></div>
+ <div class="peekBody"><div class="peekActions">${api.canSell?btn('sale:'+c.id,t('فاتورة','Sell'),'plus','primary'):''}${btn('pay:'+c.id,t('تحصيل','Collect'),'coin','',due(c)?'':'disabled')}</div>
+ ${btn('profile:'+c.id,t('ملف العميل','Customer profile')+icon('next'),'users','record')}
+ ${btn('ledger:'+c.id,ledgerName()+icon('next'),'doc','record')}
+ ${btn('track:'+c.id,t('المتابعات','Follow-ups')+icon('next'),'day','record')}
+ <h3>${t('آخر الحركات','Recent activity')}</h3>${recent(events.slice(0,3),true)}</div></section>`
+}
+function adjustable(key,title,width){
+ return `<span class="colTitle">${title}<span class="grip" role="separator" aria-orientation="vertical" aria-label="${title}" tabindex="0" data-col="${key}" aria-valuemin="86" aria-valuemax="280" aria-valuenow="${width}"></span></span>`
+}
+function resizeField(el,w,end){
+ const key=el.dataset.col,width=Math.max(86,Math.min(280,Math.round(w)))
+ el.closest('.gridlist').style.setProperty('--size-'+key,width+'px')
+ el.setAttribute('aria-valuenow',String(width))
+ if(end)saveLayout({widths:{...layout().widths,[key]:width}})
+}
+root.addEventListener('pointerdown',e=>{
+ const el=e.target.closest('.grip')
+ if(!el||e.button!==0)return
+ e.preventDefault();el.setPointerCapture(e.pointerId)
+ const start=e.clientX,width=el.parentElement.offsetWidth
+ el.onpointermove=x=>resizeField(el,width+(x.clientX-start)*(en?1:-1),false)
+ el.onlostpointercapture=()=>{el.onpointermove=null;el.onlostpointercapture=null;resizeField(el,+el.getAttribute('aria-valuenow'),true)}
+})
+root.addEventListener('keydown',e=>{
+ if(!e.target.matches('.grip')||!['ArrowLeft','ArrowRight'].includes(e.key))return
+ e.preventDefault()
+ resizeField(e.target,e.target.parentElement.offsetWidth+((e.key==='ArrowRight')===en?10:-10),true)
+})
+matchMedia('(min-width:1080px)').addEventListener('change',()=>{if(page==='clients'&&!modal.open)render()})
+
+
 function savedViews(){return layout()[page]||[]}
 function filtersBar(){
  const views=savedViews()
- const active=query||filter!=='all'||sort
+ const active=query||filter!=='all'||sort||scopeRep!=='*'||scopeArea
  if(!views.length&&!active)return ''
  return `<div class="viewbar">
 ${active?btn('bookmark',t('حفظ الفلتر','Save filter'),'star','ghost')+btn('resetfilter',t('مسح','Clear'),'x','ghost'):''}
- ${views.map((x,i)=>`<span class="saved">${btn('apply:'+i,esc(x.title),'','ghost',`aria-pressed="${x.filter===filter&&x.query===query&&x.sort===sort}"`)}${ib('forget:'+i,'x',t('حذف الفلتر ','Remove filter ')+esc(x.title),'ghost')}</span>`).join('')}</div>`
+ ${views.map((x,i)=>`<span class="saved">${btn('apply:'+i,esc(x.title),'','ghost',`aria-pressed="${x.filter===filter&&x.query===query&&x.sort===sort&&(x.scopeRep??'*')===scopeRep&&(x.scopeArea||'')===scopeArea}"`)}${ib('forget:'+i,'x',t('حذف الفلتر ','Remove filter ')+esc(x.title),'ghost')}</span>`).join('')}</div>`
 }
 function filterDialog(){
- const title=[query.trim(),filter==='all'?'':({debt:t('مديونيات','Outstanding'),clear:t('مسدّد','Settled'),follow:t('متابعات','Follow-ups'),missing:t('بيانات ناقصة','Incomplete'),visit:t('زيارات','Visits'),invoice:t('فواتير','Invoices'),receipt:t('تحصيلات','Payments')})[filter],sort?t('الأعلى أولًا','Highest first'):''].filter(Boolean).join(' · ')
+ const title=[query.trim(),scopeArea,scopeRep!=='*'?$('#byRep')?.selectedOptions[0]?.textContent:'',filter==='all'?'':({today:t('متابعات اليوم','Due today'),debt:t('مديونيات','Outstanding'),clear:t('مسدّد','Settled'),follow:t('متابعات','Follow-ups'),missing:t('بيانات ناقصة','Incomplete'),visit:t('زيارات','Visits'),invoice:t('فواتير','Invoices'),receipt:t('تحصيلات','Payments')})[filter],sort==='asc'?t('الأقل أولًا','Lowest first'):sort?t('الأعلى أولًا','Highest first'):''].filter(Boolean).join(' · ')
  showDialog(t('حفظ الفلتر','Save filter'),`<label>${t('اسم الفلتر','Filter name')}<input id="savedName" value="${esc(title.slice(0,36))}" maxlength="36" autocomplete="off"></label><p role="alert" id="saveError"></p>${btn('savefilter',t('حفظ','Save'),'check','primary wide')}`)
  $('#savedName').select()
 }
@@ -297,8 +372,8 @@ function adjust(action,n){
  if(action==='bookmark')return filterDialog()
  if(action==='apply'){
   const x=savedViews()[n]
-  query=x.query;filter=x.filter;sort=x.sort;offset=0
- }else if(action==='resetfilter'){query='';filter='all';sort=false;offset=0}
+  query=x.query;filter=x.filter;sort=x.sort;scopeRep=x.scopeRep??'*';scopeArea=x.scopeArea||'';offset=0
+ }else if(action==='resetfilter'){query='';filter='all';sort=false;scopeRep='*';scopeArea='';offset=0}
  else if(action==='forget'){
   if(!saveLayout({[page]:savedViews().filter((_,i)=>i!==n)}))return
  }else if(action==='savefilter'){
@@ -306,10 +381,9 @@ function adjust(action,n){
   if(!title||saved.some(x=>x.title===title)){
    $('#saveError').textContent=t('اختر اسمًا جديدًا للفلتر.','Enter a unique name.');return
   }
-  if(!saveLayout({[page]:[...saved,{title,filter,sort,query}]}))return
+  if(!saveLayout({[page]:[...saved,{title,filter,sort,query,scopeRep,scopeArea}]}))return
  }else if(action==='savecols'||action==='resetcols'){
-  const hidden=action==='resetcols'?[]:[...modal.querySelectorAll('input:not(:checked)')].map(el=>el.value)
-  if(!saveLayout({hidden}))return
+  if(!saveLayout(tablePrefs(action==='resetcols')))return
  }else if(!saveLayout({pins:action==='defaults'?[]:pins}))return
  const original=opener?.dataset.a
  if(modal.open)closeDialog()
@@ -390,12 +464,15 @@ function submitClient(){
  go(dest,saved.id)
  toast(t('تم الحفظ في المحاكاة','Saved in simulation'))
 }
-function directoryViews(){
- const all=api.customers
- const items=[['all',t('العملاء','Customers'),all.length],['missing',t('استكمال البيانات','Incomplete'),all.filter(missingContact).length],
- ['visit',t('زيارات اليوم','Visited today'),all.filter(c=>api.visited(c.id)).length],['follow',t('المتابعات','Follow-ups'),all.filter(nextOpen).length]]
- return `<div class="directoryViews" role="group" aria-label="${t('قوائم العملاء','Customer views')}">${items.map(([k,l,n])=>btn('viewClients:'+k,`${l}<bdi>${n}</bdi>`,'','ghost',`aria-pressed="${(filter==='debt'||filter==='clear'?'all':filter)===k}"`)).join('')}</div>`
+
+function directoryViews(all){
+ const debt=all.filter(c=>due(c)>0)
+ const items=[['all',t('كل العملاء','All customers'),all.length],['debt',t('المديونية','Outstanding'),cash(total(debt,due))],
+ ['today',t('متابعات اليوم','Due today'),all.filter(todayFollow).length],['follow',t('كل المتابعات','Open follow-ups'),all.filter(nextOpen).length],['missing',t('بيانات ناقصة','Incomplete'),all.filter(missingContact).length],['visit',t('زيارات اليوم','Visited today'),all.filter(c=>api.visited(c.id)).length]]
+ return `<div class="metrics14" role="group" aria-label="${t('قوائم العملاء','Customer views')}">${items.map(([k,l,n])=>btn('viewClients:'+k,`<small>${l}</small><b>${n}</b>`,'','ghost',`aria-pressed="${filter===k}"`)).join('')}</div>`
 }
+const todayFollow=c=>api.tasks(c.id).some(x=>!x.outcome&&x.date===api.today)
+
 function reminders(c){
  const next=nextOpen(c)
  const missing=missingContact(c)
@@ -445,22 +522,26 @@ function priceNotice(c){
 }
 
 
-function customerGrid(rows){
- const cols=columns()
- const quick=(c)=>`${api.canSell?btn('sale:'+c.id,t('بيع','Sell'),'plus','smallAction',`aria-label="${saleName()} · ${name(c)}"`):''}
+function customerGrid(rows,split){
+ const prefs=layout(),cols=columns(),sizes=prefs.widths||{}
+ const size=k=>Math.max(86,Math.min(280,Number(sizes[k])||(k==='area'?130:k==='amount'?115:90)))
+ const quick=c=>`${api.canSell?btn('sale:'+c.id,t('بيع','Sell'),'plus','smallAction',`aria-label="${saleName()} · ${name(c)}"`):''}
  ${btn('pay:'+c.id,t('تحصيل','Collect'),'coin','smallAction',`aria-label="${payName()} · ${name(c)}" ${due(c)?'':'disabled'}`)}
  ${ib('tools:'+c.id,'more',t('خيارات ','Options for ')+name(c),'ghost')}`
- return `<div class="gridlist" style="--parts:${cols.map(([k])=>k==='amount'?'1.18fr':'1fr').join(' ')}">
- <div class="lineup colheads"><span>${t('العميل','Customer')}</span>${cols.map(([,l])=>`<span>${l}</span>`).join('')}<span>${t('إجراءات','Actions')}</span></div>
+ const style=cols.map(([k])=>`var(--size-${k},${size(k)}px)`).join(' ')
+ return `<div class="gridlist ${prefs.spacing==='dense'?'dense':''}" style="--parts:${style}" role="region" aria-label="${dirName()}" tabindex="0">
+ <div class="lineup colheads"><span>${t('العميل','Customer')}</span>${cols.map(([k,l])=>adjustable(k,l,size(k))).join('')}<span>${t('إجراءات','Actions')}</span></div>
  ${list(rows,c=>{
-  const paid=api.account(c.id).entries.filter(e=>e.kind==='receipt').at(-1)
-  const val={area:area(c)+`<small class="lastInfo">${t("آخر تواصل","Last contact")} · ${lastTouch(c)}</small>`,code:`<bdi>${c.code}</bdi>`,amount:`<b>${cash(due(c))}</b>`,last:paid?date(paid.posted_at):'—'}
-  return `<div class="lineup accountRow">${btn('profile:'+c.id,avatar(c)+`<span><strong>${name(c)}</strong><small>${assigned(c)} · <bdi>${c.phone||'—'}</bdi></small></span>`,'','ghost customerName')}
-   <span class="clientMeta">${cols.filter(([k])=>k!=='amount').map(([k,l])=>`<span class="info ${k}"><small>${l}</small>${val[k]}</span>`).join('')}</span>
-   ${cols.some(([k])=>k==='amount')?`<span class="info amount">${val.amount}</span>`:''}
+  const lines=api.account(c.id).entries
+  const latest=kind=>{const e=lines.findLast(x=>x.kind===kind);return e?date(e.posted_at):'—'}
+  const val={area:area(c)+`<small class="lastInfo">${t("آخر تواصل","Last contact")} · ${lastTouch(c)}</small>`,code:`<bdi>${c.code}</bdi>`,bill:latest('invoice'),last:latest('receipt'),amount:`<b>${cash(due(c))}</b>`}
+  const active=c.id===focusCustomer
+  return `<div class="lineup accountRow ${active?'highlight':''}">${btn((split?'peek:':'profile:')+c.id,avatar(c)+`<span><strong>${name(c)}</strong><small>${assigned(c)} · <bdi>${c.phone||'—'}</bdi></small></span>`,'','ghost customerName',split?'aria-pressed="'+active+'"':'')}
+   ${cols.map(([k,l])=>`<span class="info ${k}"><small>${l}</small>${val[k]}</span>`).join('')}
    <div class="shortrow">${quick(c)}</div>${reminders(c)}</div>`
  })}</div>`
 }
+
 function customerTools(c){
  showDialog(name(c),`<p class="sub">${assigned(c)} · ${area(c)} · ${c.code} · <bdi>${c.phone||'—'}</bdi></p>${summaryLine(t('مستحق','Outstanding'),due(c),true)}
  <div class="choices">${btn('profile:'+c.id,t('فتح ملف العميل','Open customer'),'users')}${btn('ledger:'+c.id,ledgerName(),'doc')}
@@ -470,14 +551,21 @@ function customerTools(c){
 
 function directory(){
  const direct=api.canManage?newClient()+btn('pick:sale',t('فاتورة','Invoice'),'plus','primary')+btn('pick:pay',t('تحصيل','Collect'),'coin'):actions()
- const rows=api.customers.filter(c=>matches(c,query)&&(filter==='all'||(filter==='debt'?due(c)>0:filter==='missing'?missingContact(c):filter==='follow'?api.tasks(c.id).some(x=>!x.outcome):filter==='visit'?api.visited(c.id):!due(c))))
- if(sort)rows.sort((a,b)=>due(b)-due(a))
+ const opts=scopeOptions(api.customers)
+ const scoped=api.customers.filter(c=>matches(c,query)&&(scopeRep==='*'||scopeRep===c.rep)&&(!scopeArea||scopeArea===c.area[0]))
+ const rows=scoped.filter(c=>filter==='all'||(filter==='debt'?due(c)>0:filter==='today'?todayFollow(c):filter==='missing'?missingContact(c):filter==='follow'?nextOpen(c):filter==='visit'?api.visited(c.id):!due(c)))
+ if(sort)rows.sort((a,b)=>(due(b)-due(a))*(sort==='asc'?-1:1))
  offset=Math.min(offset,8*Math.floor(Math.max(0,rows.length-1)/8))
- return heading(dirName(),`${rows.length} ${t('حساب','accounts')}`,direct)+directoryViews()+`<section class="panel"><div class="filters">${searchField(t('الاسم، الهاتف، الكود أو المنطقة','Name, phone, code or district'),query)}
- <select id="filter" aria-label="${t('تصفية العملاء','Filter customers')}">${[['all',t('كل العملاء','All customers')],['debt',t('عليهم مستحقات','Outstanding')],['clear',t('مسدّد بالكامل','Settled')],['missing',t('بيانات ناقصة','Incomplete')],['follow',t('متابعات مفتوحة','Open follow-ups')],['visit',t('زيارات اليوم','Visited today')]].map(([v,l])=>`<option value="${v}" ${v===filter?'selected':''}>${l}</option>`).join('')}</select>
- ${btn('sort',sort?t('الأعلى مديونية','Highest due'):t('حسب الكود','By code'),'down')}${columnsButton()}</div>
- ${filtersBar()}${customerGrid(rows.slice(offset,offset+8))}${pager(rows,8)}</section>`
+ const slice=rows.slice(offset,offset+8),split=useSplit()&&slice.length>0
+ if(split&&!slice.some(c=>c.id===focusCustomer))focusCustomer=slice[0].id
+ const states=[['all',t('كل العملاء','All customers')],['debt',t('عليهم مستحقات','Outstanding')],['clear',t('مسدّد بالكامل','Settled')],['missing',t('بيانات ناقصة','Incomplete')],['follow',t('متابعات مفتوحة','Open follow-ups')],['visit',t('زيارات اليوم','Visited today')],['today',t('متابعات اليوم','Due today')]]
+ return heading(dirName(),`${rows.length} ${t('حساب','accounts')}`,direct)+directoryViews(scoped)+`<div class="directory14 ${split?'paired':''}"><section class="panel"><div class="filters">${searchField(t('الاسم، النشاط، الهاتف أو الكود','Name, business, phone or code'),query)}
+ <select id="filter" aria-label="${t('تصفية العملاء','Filter customers')}">${states.map(([v,l])=>`<option value="${v}" ${v===filter?'selected':''}>${l}</option>`).join('')}</select>${opts}
+ ${btn('sort',sort==='asc'?t('الأقل أولًا','Lowest due'):sort?t('الأعلى أولًا','Highest due'):t('بالكود','By code'),sort==='asc'?'up':'down')}${columnsButton()}</div>
+ ${filtersBar()}${customerGrid(slice,split)}${pager(rows,8)}</section>${split?sidePreview(api.find(focusCustomer)):''}</div>`
 }
+
+
 function pager(rows,n){
  return rows.length<=n?'':`<div class="row cap">${btn('prev:'+n,t('السابق','Previous'),'back','ghost',!offset?'disabled':'')}<bdi>${offset+1}–${Math.min(rows.length,offset+n)} / ${rows.length}</bdi>${btn('next:'+n,t('التالي','Next')+icon('next'),'','ghost',offset+n>=rows.length?'disabled':'')}</div>`
 }
@@ -538,7 +626,7 @@ function profile(c){
  ${last?`<div class="lastPaid">${icon('clock')}<span>${t('آخر تحصيل','Last payment')} · ${date(last.posted_at)}</span><b>${cash(last.credit)}</b></div>`:''}</section>`
  const transactions=(label,list)=>`<section class="panel">${rowTitle(label)}${recent(list,true)}</section>`
  const body=section==='sales'?`<div class="customerSplit"><section class="panel daySummary">${rowTitle(t('ملخص المبيعات','Sales summary'))}${summaryLine(t('إجمالي الفواتير','Invoice total'),total(sales,e=>e.debit),true)}
- <p class="sub">${sales.length} ${t('فاتورة','invoices')} · ${c.price_tier==='wholesale'?t('سعر الجملة','Wholesale'):t('السعر الأساسي','Standard pricing')}</p></section>${transactions(t('الفواتير','Invoices'),sales)}</div>`:
+ <p class="sub">${sales.length} ${t('فاتورة','invoices')} · ${tierNames()[c.price_tier]}</p></section>${transactions(t('الفواتير','Invoices'),sales)}</div>`:
  section==='account'?`<div class="customerSplit">${summary}<section class="panel daySummary">${rowTitle(t('حركة الحساب','Account activity'))}
  ${summaryLine(t('الرصيد الافتتاحي','Opening balance'),total(account.entries.filter(e=>e.kind==='opening_balance'),e=>e.debit-e.credit))}
  ${summaryLine(t('إجمالي المبيعات','Total sales'),total(rows,e=>e.debit))}${summaryLine(t('إجمالي التحصيلات','Total payments'),total(rows,e=>e.credit))}
@@ -800,21 +888,22 @@ function other(){
  <div class="themes">${unityTokens.palettes.map(p=>btn('theme:'+p.id,`<i style="background:${p.brand}"></i>${p.label}${(pref[org]||companies[org][2])===p.id?icon('check'):''}`,'','',`aria-pressed="${(pref[org]||companies[org][2])===p.id}"`)).join('')}</div>
  ${btn('theme:',t('استعادة هوية الشركة','Restore company default'),'','ghost text')}
  <div class="row">${btn('dark',pref.dark?t('الوضع الفاتح','Light mode'):t('الوضع الداكن','Dark mode'),pref.dark?'sun':'moon')}${btn('lang',t('English','العربية'))}</div>
- ${btn('custom',t('تخصيص الاختصارات','Edit shortcuts'),'star','wide')}
+ ${btn('custom',t('تخصيص الاختصارات','Edit shortcuts'),'star','wide')}${btn('columns',t('عرض العملاء','Customer view'),'users','wide')}
  <div class="row">${btn('choose',t('تبديل مساحة العمل','Switch workspace'),'city')}${btn('logout',t('خروج','Sign out'),'exit','ghost')}</div></section>`
 }
 
 let task=null,sub=false,opener=null
 function markOrigin(){
  const source=opener||root.querySelector(':focus')
- return {origin:page,scroll:scrollY,focus:source?.dataset.a,context:source?.closest('article')?'article':source?.closest('header')?'header':'',index:[...root.querySelectorAll('button')].indexOf(source)}
+ return {origin:page,gridScroll:$('.gridlist')?.scrollLeft||0,scroll:scrollY,focus:source?.dataset.a,context:source?.closest('article')?'article':source?.closest('header')?'header':'',index:[...root.querySelectorAll('button')].indexOf(source)}
 }
 function restoreList(){
  const s=task
  task=null;sub=false;opener=null
  modal.close();modal.replaceChildren()
- page=s.origin
+ page=s.origin;wideTask=false
  render()
+ if($('.gridlist'))$('.gridlist').scrollLeft=s.gridScroll
  scrollTo(0,s.scroll)
  const candidate=root.querySelectorAll('button')[s.index]
  const matching=candidate&&candidate.dataset.a===s.focus?candidate:s.focus&&root.querySelector(`${s.context} [data-a="${s.focus}"]`)
@@ -849,10 +938,10 @@ function render(focus=false){
   const c=api.find(id),scroll=focus?0:sub?sub.scroll:modal.scrollTop
   sub=false
   const body=page==='profile'?profile(c):page==='ledger'?ledger(c):page==='invoice'?invoice(c):editor(c)
-  modal.className='work task-'+page
+  modal.className='work task-'+page+(wideTask&&page==='profile'?' spread':'')
   modal.innerHTML=`<div class="taskbar">${page==='profile'?icon('users'):backClient(c)}
    <span id="dialogTitle">${page==='profile'?titles().profile:titles()[page]}</span>
-   <span class="hint">${demo()}</span>${ib('dismiss','x',t('إغلاق والعودة','Close and return'),'ghost')}</div>
+   <span class="hint">${demo()}</span>${page==='profile'?ib('expand',wideTask?'shrink':'expand',wideTask?t('استعادة الحجم','Restore size'):t('ملء الشاشة','Full screen'),'ghost'):''}${ib('dismiss','x',t('إغلاق والعودة','Close and return'),'ghost')}</div>
    <div class="workBody">${body}</div><div class="taskNotice" role="status"></div>`
   if(!modal.open)modal.showModal()
   modal.scrollTop=scroll
@@ -870,7 +959,7 @@ function go(dest,customer=0,ref=0,push=true){
  if(['profile','ledger','sale','pay','invoice'].includes(dest)){
   if(!api.find(customer))return
   if(dest==='invoice'&&!events().some(e=>e.id===ref&&e.kind==='invoice'&&e.customer===customer))return
-  if(!task){task=markOrigin();from=until='';section='overview';originLedger=false}
+  if(!task){if(page==='clients')focusCustomer=customer;task=markOrigin();from=until='';section='overview';originLedger=false}
   originLedger=dest==='invoice'&&page==='ledger'
   if(dest==='sale')group='all'
   page=dest;id=customer;docId=ref
@@ -881,6 +970,7 @@ function go(dest,customer=0,ref=0,push=true){
  if(modal.open)modal.close()
  modal.replaceChildren()
  if(dest==='login'||dest==='choose'){auth++;role='';api=null;feed='all';period=7;chartMode=0}
+ focusCustomer=null;scopeRep='*';scopeArea='';wideTask=false
  page=dest;id=customer;docId=ref;query='';offset=0;filter='all';sort=false;from=until=''
  if(push)history.pushState({page,id,docId,auth},'')
  render(true)
@@ -934,6 +1024,16 @@ function handle(key,b){
  if(a==='close'||a==='dismiss')return closeDialog()
 
 
+ if(a==='expand'&&page==='profile'){
+  wideTask=!wideTask;render();modal.querySelector('[data-a=expand]').focus({preventScroll:true});return
+ }
+ if(a==='peek'){
+  if(!useSplit())return go('profile',n)
+  const left=$('.gridlist').scrollLeft
+  focusCustomer=n;render();$('.gridlist').scrollLeft=left
+  root.querySelector('[data-a="peek:'+n+'"]').focus({preventScroll:true});return
+ }
+ if(['setView','moveUp','moveDown'].includes(a))return adjustView(a,b)
  if(a==='newClient')return openClientEditor(null,v)
  if(a==='editClient'&&api.canManage){
   if(!task)go('profile',n)
@@ -1070,7 +1170,7 @@ function handle(key,b){
  }
  if(a==='period')period=n
  if(a==='chart')chartMode=n
- if(a==='sort'){sort=!sort;offset=0}
+ if(a==='sort'){sort=page==='clients'&&sort===true?'asc':!sort;offset=0}
  if(a==='type'){filter=v;offset=0}
  if(a==='prev'||a==='next'){offset+=a==='next'?n:-n;scrollTo(0,0)}
  render();root.querySelector(`[data-a="${key}"]`)?.focus({preventScroll:true})
@@ -1123,7 +1223,9 @@ document.addEventListener('change',e=>{
  if(x.dataset.method!==undefined)return changeParts('method',+x.dataset.method,x.value)
  if(x.dataset.account!==undefined)return changeParts('account',+x.dataset.account,x.value)
  if(x.id==='org'){org=+x.value;theme();return}
- if(x.id==='filter'){filter=x.value;offset=0}
+ if(x.id==='byRep'){scopeRep=x.value;offset=0}
+ else if(x.id==='byArea'){scopeArea=x.value;offset=0}
+ else if(x.id==='filter'){filter=x.value;offset=0}
  else if(x.id==='from')from=x.value
  else if(x.id==='until')until=x.value
  else if(x.dataset.unit){

@@ -42,6 +42,32 @@ async function run(){
  click('clients')
  if(target==='new'){click('newClient:profile');return}
  if(target==='directory')return
+
+ const originalWidth=frame.width
+ click('profile:0');click('expand');ok($('.spread'),'maximized');click('expand');ok(!$('.spread'),'restored');click('dismiss')
+ fill('#byRep','0','change');fill('#byArea','سموحة','change');ok(d.querySelectorAll('.accountRow').length===1,'scope intersection')
+ click('bookmark');fill('#savedName','مندوب ومنطقة');click('savefilter');click('resetfilter');click('apply:0')
+ ok($('#byRep').value==='0'&&$('#byArea').value==='سموحة','scoped favorite')
+ click('forget:0');click('resetfilter');click('viewClients:debt');ok($('#filter').value==='debt','debt metric')
+ click('viewClients:all');click('columns');click('moveUp:amount');click('setView:dense');click('setView:split');click('savecols')
+ size(1440,960);await new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)))
+ click('clients')
+ ok($('.paired .peek')&&$('.dense')&&$('.fieldRow')===null,'split and density')
+ ok([...d.querySelectorAll('.grip')].map(x=>x.dataset.col).join(',')==='area,code,bill,amount,last','column order')
+ const grip=$('.grip');grip.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}))
+ click('peek:1');ok($('.peek').innerText.includes('الشروق')&&!$('dialog[open]'),'inline selection');fit()
+ if(target==='splitGrid')return
+ click('profile:1');click('dismiss');ok($('.peek').innerText.includes('الشروق'),'selection restored')
+ ok(+$('.grip').getAttribute('aria-valuenow')===140,'persist keyboard width')
+ size(360,800);await new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)))
+ click('clients');ok(!$('.paired'),'mobile fallback')
+ click('profile:1');click('dismiss')
+ click('columns');click('resetcols')
+ size(originalWidth,844);await new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)))
+ click('clients')
+ say('C01 pop-up, split, scope, persistence, responsive and reset pass')
+
+
  click('columns');$('dialog input[value=area]').click();click('savecols')
  ok(!$('.info.area')&&$('.info.code'),'columns')
  fill('#query','00011000100');ok($('.customerName')&&d.querySelectorAll('.customerName').length===1,'phone search');fill('#query','الياسمين');fill('#filter','debt','change');click('sort')
@@ -190,7 +216,7 @@ async function run(){
  click('review');click('confirm');click('profile:13');click('contact:13');click('channel:call');click('interval:7')
  ok($('[data-a="interval:7"]').getAttribute('aria-pressed')==='true','week')
  click('saveFollow:0');ok($('.followCard'),'contact saved')
- click('dismiss');click('viewClients:follow');ok($('.accountRow [data-a="track:13"]'),'filtered upcoming')
+ click('dismiss');click('viewClients:today');ok(!$('.accountRow [data-a="track:13"]'),'future follow-up excluded today');click('viewClients:follow');ok($('.accountRow [data-a="track:13"]'),'filtered upcoming')
  click('track:13');ok($('.followCard'),'direct follow-up from list')
  click('dismiss');click('home');ok($('.followStrip'),'upcoming on home')
  click('choose');click('role:rep');click('clients');ok(!$('[data-a="newClient:profile"]'),'no create')

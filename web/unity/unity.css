@@ -767,3 +767,89 @@ summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 }
 #clientError:empty{display:none}
 .facts dd,.workBody,.record,.taskbar .crumb,.person,.workBody .summary{min-width:0;overflow-wrap:anywhere}
+/* C01 — directory controls */
+.metrics14{display:grid;grid-template-columns:1fr 1.35fr repeat(4,1fr);gap:0;border:1px solid var(--line);background:var(--paper);border-radius:var(--radius);overflow:hidden;margin-bottom:16px}
+.metrics14 button{display:grid;justify-content:start;text-align:start;gap:3px;padding:12px 18px;border-radius:0;border:0;border-inline-end:1px solid var(--line)}
+.metrics14 button:last-child{border-inline-end:none}
+.metrics14 button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 7%,var(--paper));box-shadow:inset 0 -3px var(--accent)}
+.metrics14 small{color:var(--muted);font-size:13px;font-weight:normal}
+.metrics14 b{font-size:21px;line-height:1.42;overflow-wrap:anywhere}
+.metrics14 b small{font-size:12px}
+.directory14,.directory14>.panel,.directory14 .filters>*{min-width:0}
+.directory14 .filters{gap:7px;border:none}
+.directory14 .filters>select{max-width:156px;padding-inline:8px}
+.directory14 .filters .field{min-width:180px}
+.directory14 .filters input{width:100%;padding-inline:0}
+.directory14 .gridlist{overflow:auto;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.directory14 .highlight{background:color-mix(in srgb,var(--accent) 8%,var(--paper));box-shadow:inset 0 -1px var(--line)}
+.customerName strong{display:block;overflow-wrap:anywhere}
+.clientPrefs h3,.peekBody h3{margin:14px 0 7px;font-size:14px}
+.clientPrefs .segments{display:flex;gap:5px;margin:0 0 6px}
+.clientPrefs .segments button{flex:1;min-height:44px}
+.clientPrefs .segments button[aria-pressed=true]{background:var(--nav);color:white}
+.clientPrefs .checklist{display:block}
+.fieldRow{display:flex;align-items:center;border-top:1px solid var(--line)}
+.fieldRow label{flex:1}
+.fieldRow:first-child [data-a^=moveUp],.fieldRow:last-child [data-a^=moveDown]{visibility:hidden}
+.clientPrefs .toolfoot{position:sticky;bottom:0;background:var(--paper);padding-block:10px;z-index:3;gap:6px;flex-wrap:wrap}
+.work.task-profile.spread{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+.spread .workBody{max-width:1460px;margin-inline:auto}
+.directory14.paired{display:grid;grid-template-columns:minmax(0,1fr) minmax(305px,33%);align-items:start;gap:16px}
+.paired .filters .field{min-width:100%}
+.peek{padding:0;overflow:hidden}
+.peekTop{background:var(--nav);color:white;padding:13px 19px 17px;overflow-wrap:anywhere}
+.peekTop .row{margin-bottom:5px}.peekTop button{color:white;border:1px solid #ffffff50}
+.peekTop button:hover:not(:disabled){background:#ffffff16}
+.peekTop .avatar{color:var(--gold);background:#ffffff16}
+.peekTop p,.peekTop small{color:#d7e3f0}
+.peekTop small{display:block;margin-top:12px}
+.peekTop strong{display:flex;align-items:center;gap:5px;font-size:23px}
+.peekTop strong small{margin:0;color:var(--gold);font-size:13px}
+.peekActions{display:flex;gap:8px;margin-bottom:10px}.peekActions button{flex:1}
+.peekBody{padding:15px}
+.peekBody .record{min-height:48px}.peekBody .record>.next{margin-inline-start:auto}
+.peekBody .transaction .when,.peekBody .transaction .badge{display:none}
+@media(min-width:761px){
+ .directory14 .lineup{width:max-content;min-width:100%;grid-template-columns:minmax(190px,1fr) var(--parts) 186px;padding:0;gap:0;background:var(--paper)}
+ .directory14 .colheads{background:var(--bg);border-radius:7px 7px 0 0}
+ .directory14 .lineup>span,.directory14 .shortrow{padding:8px 9px}
+ .directory14 .lineup .customerName,.directory14 .colheads>span:first-child{position:sticky;inset-inline-start:0;z-index:1;background:var(--paper);border-radius:0;padding:9px 8px;border-inline-end:1px solid var(--line);height:100%;max-width:350px}
+ .directory14 .colheads>span:first-child{background:var(--bg);max-width:none}
+ .directory14 .customerName:focus-visible{outline-offset:-3px}
+ .directory14 .highlight,.directory14 .highlight .customerName,.directory14 .accountRow:hover,.directory14 .accountRow:hover .customerName{background:color-mix(in srgb,var(--accent) 7%,var(--paper))}
+ .directory14 .highlight .customerName{box-shadow:inset -3px 0 var(--accent)}
+ .directory14 .shortrow{gap:3px;padding-inline:3px}
+ .directory14 .shortrow button{font-size:13px;padding-inline:6px}
+ .directory14 .colTitle{position:relative;min-width:0;overflow-wrap:anywhere}
+ .grip{position:absolute;inset-inline-end:0;inset-block:0;width:14px;cursor:col-resize;touch-action:none}
+ .grip:after{content:'';position:absolute;inset-inline-end:5px;inset-block:27%;border-inline-start:2px solid color-mix(in srgb,var(--muted) 40%,transparent)}
+ .grip:hover:after,.grip:focus:after{border-color:var(--accent)}
+ .directory14 .dense .customerName,.directory14 .dense .shortrow{padding-block:2px}
+ .directory14 .dense .lastInfo{display:none!important}
+ .directory14 .dense .customerName small{margin:0}
+ .directory14 .dense .avatar{display:none}
+ .directory14 .clientReminders:not(:empty){padding:0 10px 6px}
+ .paired .lineup{grid-template-columns:minmax(198px,1fr) var(--parts) 182px}
+}
+@media(max-width:980px){
+ .metrics14 button{padding:10px 12px}.metrics14 b{font-size:18px}
+}
+@media(max-width:760px){
+ .metrics14{grid-template-columns:repeat(6,minmax(0,1fr));margin-bottom:12px}
+ .metrics14 button{grid-column:span 2;padding:7px 5px;gap:0;min-width:0;white-space:normal}
+ .metrics14 button:nth-child(3){border-inline-end:0}.metrics14 button:nth-child(-n+3){border-bottom:1px solid var(--line)}
+ .metrics14 small{font-size:12px}.metrics14 b{font-size:16px}
+ .directory14 .filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;padding:10px 0}
+ .directory14 .filters .field{grid-column:1/-1;min-width:0}
+ .directory14 .filters select{grid-column:span 2;max-width:none;padding-inline:3px}
+ .directory14 .filters:not(:has(#byRep)) select,.directory14 .filters button{grid-column:span 3}
+ .directory14 .filters button{min-height:40px}
+ .directory14 .lineup .info.bill>small{display:inline}
+ .directory14 .lineup .info.area{flex-basis:100%}
+ .directory14 .dense .customerName .avatar{display:none}
+ .directory14 .dense .accountRow{padding-block:4px}
+ .directory14 .accountRow{padding-inline:5px}
+ .directory14 .customerName small{font-size:11px}
+ .task-profile .taskbar .hint{display:none}
+ .task-profile .taskbar #dialogTitle{margin-inline-end:auto}
+}
